@@ -1,30 +1,53 @@
 import { expect, open, test } from "nsh/test";
 
-test("工位图渲染所有 bot 与状态", async () => {
-  const app = await open("./App.tsx");
+const desktop = () => open("./App.tsx", { platform: "macos", width: 1180, height: 760, colorScheme: "dark" });
+
+test("侧栏、任务列表和详情都渲染出来", async () => {
+  const app = await desktop();
   const texts = app.texts();
   expect(texts).toContain("BotFloor");
-  expect(texts).toContain("小操");
+  expect(texts).toContain("全部任务");
+  expect(texts).toContain("给李伟回复报价邮件");
+  expect(texts).toContain("整理 NSH 文档要点");
+  expect(texts).toContain("打开后台并截图");
   expect(texts).toContain("小研");
-  expect(texts).toContain("小墨");
-  expect(texts).toContain("小审");
-  expect(texts).toContain("小助");
-  expect(texts).toContain("思考中");
-  expect(texts).toContain("等你批准");
-  expect(texts).toContain("休眠");
-  expect(texts).toContain("＋ 招募一个新 bot");
+  expect(texts).toContain("发送邮件");
 });
 
-test("点卡片切换 bot 状态", async () => {
-  const app = await open("./App.tsx");
-  await app.press("小操");
-  expect(app.texts()).toContain("小操：空闲 → 思考中");
+test("批准之后任务继续执行，批准卡消失", async () => {
+  const app = await desktop();
+  await app.press("role:button[批准]");
+  await app.waitFor("text:需要你批准", { state: "gone" });
+  expect(app.texts()).toContain("执行中");
 });
 
-test("派活入口存在且空输入不误派", async () => {
-  const app = await open("./App.tsx");
-  expect(app.texts()).toContain("派活");
-  expect(app.texts()).toContain("给一个任务，派给最合适的人 · 点卡片切换状态");
-  await app.press("派活");
-  expect(app.texts()).toContain("给一个任务，派给最合适的人 · 点卡片切换状态");
+test("拒绝之后任务变成失败，可以重试", async () => {
+  const app = await desktop();
+  await app.press("role:button[拒绝]");
+  await app.waitFor("text:失败原因");
+  await app.press("role:button[重试]");
+  await app.waitFor("text:失败原因", { state: "gone" });
+});
+
+test("派活会新建一条任务并选中它", async () => {
+  const app = await desktop();
+  await app.type("id:dispatch", "帮我写一封感谢信");
+  await app.press("role:button[派活]");
+  await app.waitFor("text:帮我写一封感谢信");
+  expect(app.texts()).toContain("拟定提纲");
+});
+
+test("按 bot 筛选只看它的任务", async () => {
+  const app = await desktop();
+  await app.press("id:bot-research");
+  expect(app.shows("text:给李伟回复报价邮件")).toBe(false);
+  expect(app.shows("text:整理 NSH 文档要点")).toBe(true);
+  await app.press("id:nav-all");
+  expect(app.shows("text:给李伟回复报价邮件")).toBe(true);
+});
+
+test("招募一个 bot 会进名单", async () => {
+  const app = await desktop();
+  await app.press("role:button[招募一个 bot]");
+  await app.waitFor("text:小译");
 });
