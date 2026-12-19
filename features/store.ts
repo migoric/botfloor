@@ -1,14 +1,27 @@
 import { computed, signal, type InputRef } from "nsh";
+import { platform } from "nsh";
+import {
+  fetchBoard,
+  postDecision,
+  postDispatch,
+  type ContentBlock,
+  type TaskRecord,
+  type TraceEvent,
+  type TraceSpan,
+} from "./api";
 
 /**
- * BotFloor 的领域模型：一个入口派活，一群 bot 各自执行。
+ * BotFloor 的领域模型 —— 数据全部来自 superdesk 这个真实的统一入口。
  *
- * 状态只有三处：bot 名单、任务表、当前筛选与选中项。任务自己往前走（定时器），
- * 需要人拍板的地方停在 needs_approval，批准或拒绝都只改这一条任务。
+ * 三件事：
+ * 1. 把 superdesk 的 TaskRecord（状态机 + trace）翻译成界面要的 Task（谁在干、走到哪步、等谁批准）。
+ * 2. 轮询 GET /board，让界面跟着服务走；连不上时如实说连不上，不假装有数据。
+ * 3. dispatch / approve / reject 都打真实端点，成功后立刻重新拉一次看板。
  */
 
 export type TaskState = "queued" | "running" | "needs_approval" | "done" | "failed";
 export type StepState = "pending" | "running" | "done" | "blocked" | "skipped";
+export type Connection = "connecting" | "online" | "offline";
 
 export interface Step {
   id: string;
@@ -16,7 +29,10 @@ export interface Step {
   state: StepState;
 }
 
+/** 一条等待人拍板的工具调用：approve / reject 时按 id 回传决定 */
 export interface Approval {
+  id: string;
+  tool: string;
   action: string;
   detail: string;
 }
@@ -28,13 +44,13 @@ export interface Task {
   state: TaskState;
   steps: Step[];
   tokens: number;
-  startedTick: number;
-  endedTick: number | null;
-  /** 这条任务最后一步会不会动到 bot 之外的世界（发邮件、点窗口） */
-  acts: boolean;
-  approved: boolean;
-  approval: Approval | null;
+  cost: number;
+  createdAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  pending: Approval[];
   error: string | null;
+  resultText: string | null;
 }
 
 export interface Bot {
@@ -43,16 +59,12 @@ export interface Bot {
   role: string;
   /** 身份色，1–5 对应主题的 chart-1…chart-5 */
   hue: number;
-  playbook: string[];
-  /** 它的工作会不会动到外部世界，需要人批准 */
-  acts: boolean;
+  /** 它的活会动到 bot 之外的世界，要人批准 */
+  acts?: boolean;
 }
 
 export type FilterId = "all" | "approval" | "running" | "done";
 export type BotMood = "idle" | "working" | "waiting" | "failed";
-
-const STEP_MS = 900;
-const TOKENS_PER_STEP = 180;
 
 export const STATE_META: Record<TaskState, { label: string; dot: string }> = {
   queued: { label: "排队中", dot: "bg-idle" },
@@ -62,84 +74,265 @@ export const STATE_META: Record<TaskState, { label: string; dot: string }> = {
   failed: { label: "失败", dot: "bg-failed" },
 };
 
-const INITIAL_BOTS: Bot[] = [
-  { id: "research", name: "小研", role: "调研分析", hue: 2, acts: false, playbook: ["收集资料", "交叉比对", "汇总结论"] },
-  { id: "writer", name: "小墨", role: "写稿整理", hue: 1, acts: false, playbook: ["拟定提纲", "撰写初稿", "校对"] },
-  { id: "review", name: "小审", role: "代码审查", hue: 4, acts: false, playbook: ["拉取变更", "逐文件审查", "汇总结论"] },
-  { id: "ops", name: "小操", role: "本机操作", hue: 3, acts: true, playbook: ["定位目标窗口", "执行操作", "校验结果"] },
-  { id: "assistant", name: "小助", role: "日常助理", hue: 5, acts: true, playbook: ["解析请求", "准备动作", "发送"] },
-];
+/**
+ * superdesk 里真实存在的角色：两个纯文本 SubAgent、一个带审批闸的本机操作工具集，
+ * 以及兜底的统一入口本身（不派给专员、自己答的那种活）。
+ */
+export const bots = signal<Bot[]>([
+  { id: "research", name: "小研", role: "调研分析", hue: 2 },
+  { id: "writer", name: "小墨", role: "写稿整理", hue: 1 },
+  { id: "ops", name: "小操", role: "本机操作", hue: 3, acts: true },
+  { id: "assistant", name: "小助", role: "统一入口", hue: 5 },
+]);
 
-const HIREABLE: Bot[] = [
-  { id: "translate", name: "小译", role: "翻译", hue: 1, acts: false, playbook: ["解析原文", "翻译", "校对术语"] },
-  { id: "data", name: "小数", role: "数据分析", hue: 3, acts: false, playbook: ["读取数据源", "计算指标", "给出结论"] },
-  { id: "design", name: "小设", role: "设计", hue: 5, acts: false, playbook: ["理解需求", "出方案", "整理交付"] },
-];
+const HOST_PHONE = platform.os === "ios" || platform.os === "android";
 
-function stepsOf(bot: Bot, prefix: string): Step[] {
-  return bot.playbook.map((label, i) => ({ id: `${prefix}-${i}`, label, state: "pending" as StepState }));
+// ---------------------------------------------------------------- 记录翻译
+
+function parseInput(raw: unknown): Record<string, unknown> {
+  if (typeof raw === "string") {
+    try {
+      const v = JSON.parse(raw) as unknown;
+      return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  }
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  return {};
 }
 
-function seedTask(
-  id: string,
-  botId: string,
-  title: string,
-  state: TaskState,
-  stepStates: StepState[],
-  extra: Partial<Task> = {},
-): Task {
-  const bot = INITIAL_BOTS.find((b) => b.id === botId)!;
-  const steps = stepsOf(bot, id).map((s, i) => ({ ...s, state: stepStates[i] ?? "pending" }));
+function titleOf(rec: TaskRecord): string {
+  for (const m of rec.spec?.messages ?? []) {
+    if (m.role === "user" && typeof m.content === "string" && m.content.trim()) return m.content.trim();
+  }
+  return "（没有描述的任务）";
+}
+
+function toolUsesOf(rec: TaskRecord): Record<string, { tool: string; input: Record<string, unknown> }> {
+  const out: Record<string, { tool: string; input: Record<string, unknown> }> = {};
+  for (const m of rec.spec?.messages ?? []) {
+    if (!Array.isArray(m.content)) continue;
+    for (const block of m.content as ContentBlock[]) {
+      if (block && block.type === "tool_use" && typeof block.id === "string") {
+        out[block.id] = { tool: String(block.name ?? "tool"), input: parseInput(block.input) };
+      }
+    }
+  }
+  return out;
+}
+
+function toolStepLabel(tool: string, input: Record<string, unknown>): string {
+  if (tool === "screen_snapshot") return "读取当前界面";
+  if (tool === "screen_click") return `点击 ${String(input.id ?? "元素")}`;
+  if (tool === "screen_set_text") return `填写 ${String(input.id ?? "输入框")}`;
+  if (tool === "researcher") return "派给小研调研";
+  if (tool === "writer") return "派给小墨写稿";
+  return tool;
+}
+
+function approvalAction(tool: string, input: Record<string, unknown>): string {
+  if (tool === "screen_click") return `点击元素 ${String(input.id ?? "")}`.trim();
+  if (tool === "screen_set_text") return `写入 ${String(input.id ?? "输入框")}`;
+  return tool;
+}
+
+function approvalDetail(tool: string, input: Record<string, unknown>): string {
+  const why = typeof input.why === "string" ? input.why : "";
+  if (tool === "screen_set_text" && typeof input.value === "string") {
+    return why ? `${why} · 内容「${input.value}」` : `内容「${input.value}」`;
+  }
+  return why;
+}
+
+function stateOf(status: string): TaskState {
+  if (status === "queued") return "queued";
+  if (status === "running") return "running";
+  if (status === "suspended") return "needs_approval";
+  if (status === "succeeded") return "done";
+  if (status === "failed" || status === "cancelled") return "failed";
+  return "running";
+}
+
+function errorOf(rec: TaskRecord): string | null {
+  if (rec.status !== "failed" && rec.status !== "cancelled") return null;
+  const raw = rec.error ?? rec.result?.error;
+  if (typeof raw === "string" && raw) return raw;
+  if (raw && typeof raw === "object") {
+    const msg = (raw as { message?: unknown }).message;
+    if (typeof msg === "string" && msg) return msg;
+    try {
+      return JSON.stringify(raw);
+    } catch {
+      return "任务失败";
+    }
+  }
+  return rec.status === "cancelled" ? "任务已取消" : "任务失败，superdesk 没有给出原因";
+}
+
+interface Derived {
+  steps: Step[];
+  pending: Approval[];
+  botId: string;
+}
+
+function derive(rec: TaskRecord): Derived {
+  const spans: TraceSpan[] = rec.result?.trace?.spans ?? [];
+  const events: TraceEvent[] = [];
+  let subBot: string | null = null;
+  let usedOps = false;
+
+  for (const span of spans) {
+    const sub = span.attributes?.subagent;
+    if (typeof sub === "string") {
+      if (/writ/i.test(sub)) subBot = "writer";
+      else if (/research/i.test(sub)) subBot = "research";
+    }
+    for (const ev of span.events ?? []) events.push(ev);
+  }
+  // 按时间排一遍；缺失时间或同一毫秒的保持 span 里的原顺序
+  events.sort((a, b) => (a.time ?? 0) - (b.time ?? 0));
+
+  const steps: Step[] = [];
+  const byId: Record<string, Step> = {};
+  const inputs: Record<string, { tool: string; input: Record<string, unknown> }> = {};
+  const declared = toolUsesOf(rec);
+
+  const ensure = (id: string, tool: string, input: Record<string, unknown>): Step => {
+    let step = byId[id];
+    if (!step) {
+      step = { id, label: toolStepLabel(tool, input), state: "running" };
+      byId[id] = step;
+      steps.push(step);
+      inputs[id] = { tool, input };
+    }
+    return step;
+  };
+
+  for (const ev of events) {
+    const body = (ev.body ?? {}) as Record<string, unknown>;
+    if (ev.name === "tool.input") {
+      const tool = String(body.tool ?? "");
+      const id = String(body.tool_use_id ?? "");
+      if (!id) continue;
+      if (tool.startsWith("screen_")) usedOps = true;
+      ensure(id, tool, parseInput(body.input)).state = "running";
+    } else if (ev.name === "approval.requested") {
+      const ids = Array.isArray(body.tool_use_ids) ? (body.tool_use_ids as string[]) : [];
+      for (const id of ids) {
+        const step = byId[id];
+        if (step) step.state = "blocked";
+      }
+    } else if (ev.name === "approval.decided") {
+      const step = byId[String(body.tool_use_id ?? "")];
+      if (step) step.state = body.approved === false ? "skipped" : "running";
+    } else if (ev.name === "tool.output") {
+      const step = byId[String(body.tool_use_id ?? "")];
+      if (step) step.state = body.ok === false ? "skipped" : "done";
+    }
+  }
+
+  // 挂起的审批：id 来自 pendingApprovals；动作和原因来自 trace 的 tool.input，缺了再翻 spec
+  const pending: Approval[] = [];
+  for (const id of rec.pendingApprovals ?? []) {
+    const known = inputs[id] ?? declared[id] ?? { tool: "操作", input: {} };
+    pending.push({
+      id,
+      tool: known.tool,
+      action: approvalAction(known.tool, known.input),
+      detail: approvalDetail(known.tool, known.input),
+    });
+    // 挂起但 trace 里还没有这条 tool.input 时，补一步在时间线上
+    const existing = byId[id];
+    if (existing) {
+      existing.state = "blocked";
+    } else {
+      const step: Step = { id, label: toolStepLabel(known.tool, known.input), state: "blocked" };
+      byId[id] = step;
+      steps.push(step);
+    }
+  }
+
+  const botId = usedOps ? "ops" : (subBot ?? "assistant");
+  return { steps, pending, botId };
+}
+
+function toTask(rec: TaskRecord): Task {
+  const d = derive(rec);
+  const usage = rec.usageTotal ?? {};
+  const tokens =
+    (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0);
+  const state = stateOf(rec.status);
   return {
-    id,
-    title,
-    botId,
+    id: rec.taskId,
+    title: titleOf(rec),
+    botId: d.botId,
     state,
-    steps,
-    tokens: 0,
-    startedTick: 0,
-    endedTick: null,
-    acts: bot.acts,
-    approved: false,
-    approval: null,
-    error: null,
-    ...extra,
+    steps: d.steps,
+    tokens,
+    cost: usage.costEstimate ?? 0,
+    createdAt: rec.createdAt ?? Date.now(),
+    startedAt: rec.startedAt ?? null,
+    finishedAt: rec.finishedAt ?? null,
+    pending: state === "needs_approval" ? d.pending : [],
+    error: errorOf(rec),
+    resultText: state === "done" && typeof rec.result?.finalText === "string" ? rec.result.finalText : null,
   };
 }
 
-export const bots = signal<Bot[]>(INITIAL_BOTS);
-export const hireable = signal<Bot[]>(HIREABLE);
-export const tasks = signal<Task[]>([
-  seedTask("t-101", "assistant", "给李伟回复报价邮件", "needs_approval", ["done", "done", "blocked"], {
-    tokens: 412,
-    startedTick: 0,
-    approval: { action: "发送邮件", detail: "收件人 li.wei@example.com · 附件 报价单.pdf" },
-  }),
-  seedTask("t-102", "research", "整理 NSH 文档要点", "running", ["done", "running", "pending"], {
-    tokens: 1260,
-    startedTick: 0,
-  }),
-  seedTask("t-103", "ops", "打开后台并截图", "failed", ["done", "skipped", "pending"], {
-    tokens: 205,
-    startedTick: 0,
-    endedTick: 38,
-    error: "找不到目标窗口「后台」，任务已停下",
-  }),
-  seedTask("t-104", "review", "审查 PR #128 的变更", "done", ["done", "done", "done"], {
-    tokens: 2380,
-    startedTick: 0,
-    endedTick: 96,
-  }),
-]);
+// ---------------------------------------------------------------- 状态
 
+export const tasks = signal<Task[]>([]);
+export const connection = signal<Connection>("connecting");
+export const syncError = signal<string | null>(null);
+export const sending = signal(false);
 export const filter = signal<FilterId>("all");
 export const botFilter = signal<string | null>(null);
-export const selectedId = signal<string | null>("t-101");
+export const selectedId = signal<string | null>(null);
 export const draft = signal("");
-/** 每秒加一，用来算任务跑了多久 */
+/** 手机端：列表 / 详情两个页面 */
+export const detailOpen = signal(false);
+/** 每秒加一，用来重算「跑了多久」 */
 export const tick = signal(0);
 /** 派活输入框的 ref：⌘K 和菜单的「派活…」都聚焦到这里 */
 export const composerRef = signal<InputRef>();
+
+function messageOf(e: unknown): string {
+  if (e instanceof Error && e.message) return e.message;
+  const s = String(e ?? "");
+  return s || "请求失败";
+}
+
+let inflight = false;
+let again = false;
+
+/** 拉一次看板。轮询和每个动作之后都走它；连不上就如实标 offline。 */
+export async function refresh(): Promise<void> {
+  if (inflight) {
+    again = true;
+    return;
+  }
+  inflight = true;
+  try {
+    const board = await fetchBoard();
+    const seen: Record<string, TaskRecord> = {};
+    for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
+    const mapped = Object.keys(seen).map((id) => toTask(seen[id]));
+    mapped.sort((a, b) => b.createdAt - a.createdAt);
+    tasks.set(mapped);
+    connection.set("online");
+    syncError.set(null);
+  } catch (e) {
+    connection.set("offline");
+    syncError.set(messageOf(e));
+  } finally {
+    inflight = false;
+    if (again) {
+      again = false;
+      void refresh();
+    }
+  }
+}
 
 export function focusComposer() {
   composerRef()?.focus();
@@ -154,17 +347,12 @@ export function setFilter(id: FilterId) {
 /** 对当前选中的任务执行命令；不适用时静默，菜单的 disabled 负责提示不可用 */
 export function approveSelected() {
   const t = selectedTask();
-  if (t?.state === "needs_approval") approve(t.id);
+  if (t && t.state === "needs_approval") approve(t.id);
 }
 
 export function rejectSelected() {
   const t = selectedTask();
-  if (t?.state === "needs_approval") reject(t.id);
-}
-
-export function retrySelected() {
-  const t = selectedTask();
-  if (t?.state === "failed") retry(t.id);
+  if (t && t.state === "needs_approval") reject(t.id);
 }
 
 export const counts = computed(() => {
@@ -196,10 +384,6 @@ export const MOOD_LABEL: Record<BotMood, string> = {
   failed: "有失败",
 };
 
-export function visibleTasks(): Task[] {
-  return tasks().filter(matchesFilters);
-}
-
 function matchesFilters(t: Task): boolean {
   const b = botFilter();
   if (b && t.botId !== b) return false;
@@ -210,6 +394,10 @@ function matchesFilters(t: Task): boolean {
   return true;
 }
 
+export function visibleTasks(): Task[] {
+  return tasks().filter(matchesFilters);
+}
+
 /** 选中的任务；它被筛掉时退回到列表里的第一条，详情永远说的是屏幕上看得见的任务。 */
 export function selectedTask(): Task | undefined {
   const list = visibleTasks();
@@ -217,151 +405,88 @@ export function selectedTask(): Task | undefined {
   return list.find((t) => t.id === id) ?? list[0];
 }
 
+/**
+ * 每条任务的起点取 startedAt ?? createdAt —— 这段等待是 superdesk 真正耗掉的时间。
+ * 没结束的（running / 待批准）算到此刻；读 tick() 让界面每秒重算。
+ */
 export function elapsed(task: Task): string {
-  const end = task.endedTick ?? tick();
-  const s = Math.max(0, end - task.startedTick);
+  tick();
+  const start = task.startedAt ?? task.createdAt;
+  const end = task.finishedAt ?? Date.now();
+  const s = Math.max(0, Math.round((end - start) / 1000));
   if (s < 60) return `${s}s`;
   return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
 }
 
 export function progressOf(task: Task): number {
-  const done = task.steps.filter((s) => s.state === "done").length;
-  return Math.round((done / task.steps.length) * 100);
+  if (task.steps.length === 0) return task.state === "done" ? 100 : 0;
+  const settled = task.steps.filter((s) => s.state === "done" || s.state === "skipped").length;
+  return Math.round((settled / task.steps.length) * 100);
 }
 
-function patch(id: string, change: (t: Task) => Task) {
-  tasks.update((list) => list.map((t) => (t.id === id ? change(t) : t)));
-}
-
-function schedule(id: string) {
-  setTimeout(() => advance(id), STEP_MS);
-}
-
-/** 任务往前走一步；走到最后一步时，需要人拍板的停下来等批准。 */
-function advance(id: string) {
-  const task = tasks().find((t) => t.id === id);
-  if (!task || task.state !== "running") return;
-
-  const index = task.steps.findIndex((s) => s.state === "running");
-  const next = task.steps[index + 1];
-
-  if (!next) {
-    patch(id, (t) => ({
-      ...t,
-      state: "done",
-      endedTick: tick(),
-      steps: t.steps.map((s) => (s.state === "running" ? { ...s, state: "done" } : s)),
-      tokens: t.tokens + TOKENS_PER_STEP,
-    }));
-    return;
-  }
-
-  if (next.state === "pending" && task.acts && !task.approved && index + 1 === task.steps.length - 1) {
-    const bot = botById(task.botId);
-    patch(id, (t) => ({
-      ...t,
-      state: "needs_approval",
-      steps: t.steps.map((s, i) =>
-        i === index ? { ...s, state: "done" } : i === index + 1 ? { ...s, state: "blocked" } : s,
-      ),
-      tokens: t.tokens + TOKENS_PER_STEP,
-      approval: { action: "执行这一步", detail: `${bot?.name ?? "bot"} 将替你完成：${t.title}` },
-    }));
-    return;
-  }
-
-  patch(id, (t) => ({
-    ...t,
-    steps: t.steps.map((s, i) => (i === index ? { ...s, state: "done" } : i === index + 1 ? { ...s, state: "running" } : s)),
-    tokens: t.tokens + TOKENS_PER_STEP,
-  }));
-  schedule(id);
-}
-
+/** 派活时实时预判：和 superdesk Router 的 system prompt 同一套判断规则。 */
 function pickBot(text: string): Bot {
   const list = bots();
   const want = (id: string) => list.find((b) => b.id === id) ?? list[0];
-  if (/审查|代码|PR|review/i.test(text)) return want("review");
-  if (/打开|点击|截图|安装|操作|窗口/.test(text)) return want("ops");
-  if (/邮件|日程|提醒|预订|发送/.test(text)) return want("assistant");
-  if (/写|润色|起草|提纲|稿/.test(text)) return want("writer");
-  if (/翻译|译/.test(text) && list.some((b) => b.id === "translate")) return want("translate");
-  if (/数据|指标|报表/.test(text) && list.some((b) => b.id === "data")) return want("data");
+  if (/打开|点击|点开|填写|发送|发出去|截图|安装|操作|窗口|邮件/.test(text)) return want("ops");
+  if (/写|整理|润色|起草|提纲|周报|摘要|稿/.test(text)) return want("writer");
   return want("research");
 }
 
-/** 输入时实时预判：这句话会派给谁。空输入不预判。 */
 export function routePreview(): Bot | null {
   const text = draft().trim();
   return text ? pickBot(text) : null;
 }
 
-export function dispatch() {
+export async function dispatch(): Promise<void> {
   const text = draft().trim();
-  if (!text) return;
-  const bot = pickBot(text);
-  const id = `t-${Date.now().toString(36)}`;
-  const task: Task = {
-    id,
-    title: text,
-    botId: bot.id,
-    state: "running",
-    steps: stepsOf(bot, id).map((s, i) => (i === 0 ? { ...s, state: "running" } : s)),
-    tokens: 0,
-    startedTick: tick(),
-    endedTick: null,
-    acts: bot.acts,
-    approved: false,
-    approval: null,
-    error: null,
-  };
-  tasks.update((list) => [task, ...list]);
-  if (!matchesFilters(task)) {
-    filter.set("all");
-    botFilter.set(null);
+  if (!text || sending()) return;
+  sending.set(true);
+  try {
+    const res = await postDispatch(text);
+    draft.set("");
+    // 新任务如果不符合当前筛选就先回到「全部」，保证它出现在屏幕上
+    if (filter() === "done" || filter() === "approval") {
+      filter.set("all");
+      botFilter.set(null);
+    }
+    selectedId.set(res.taskId);
+    await refresh();
+  } catch (e) {
+    connection.set("offline");
+    syncError.set(messageOf(e));
+  } finally {
+    sending.set(false);
   }
-  selectedId.set(id);
-  draft.set("");
-  schedule(id);
+}
+
+async function decide(id: string, allow: boolean): Promise<void> {
+  const task = tasks().find((t) => t.id === id);
+  if (!task || task.pending.length === 0) return;
+  const decisions: Record<string, boolean> = {};
+  for (const p of task.pending) decisions[p.id] = allow;
+  try {
+    await postDecision(id, decisions, HOST_PHONE ? "phone" : "mac");
+    await refresh();
+  } catch (e) {
+    connection.set("offline");
+    syncError.set(messageOf(e));
+  }
 }
 
 export function approve(id: string) {
-  patch(id, (t) => ({
-    ...t,
-    state: "running",
-    approved: true,
-    steps: t.steps.map((s) => (s.state === "blocked" ? { ...s, state: "running" } : s)),
-  }));
-  schedule(id);
+  void decide(id, true);
 }
 
 export function reject(id: string) {
-  patch(id, (t) => ({
-    ...t,
-    state: "failed",
-    endedTick: tick(),
-    error: `你拒绝了这一步：${t.approval?.action ?? "执行"}`,
-    steps: t.steps.map((s) => (s.state === "blocked" ? { ...s, state: "skipped" } : s)),
-  }));
+  void decide(id, false);
 }
 
-export function retry(id: string) {
-  patch(id, (t) => ({
-    ...t,
-    state: "running",
-    error: null,
-    approval: null,
-    approved: false,
-    endedTick: null,
-    startedTick: tick(),
-    steps: t.steps.map((s, i) => ({ ...s, state: i === 0 ? "running" : "pending" })),
-  }));
-  schedule(id);
+export function selectTask(id: string) {
+  selectedId.set(id);
+  detailOpen.set(true);
 }
 
-export function hire() {
-  const next = hireable()[0];
-  if (!next) return;
-  bots.update((list) => [...list, next]);
-  hireable.update((list) => list.slice(1));
+export function openTaskInDesktop(id: string) {
+  selectedId.set(id);
 }

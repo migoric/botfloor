@@ -1,19 +1,33 @@
-import { cleanup, effect, mount, Text, View } from "nsh";
+import { cleanup, effect, mount, platform, Text, View } from "nsh";
 import { TitleBar } from "nsh/base";
 import { Window } from "nsh/desktop";
+import { API_BASE } from "./features/api";
 import { installCommands } from "./features/commands";
 import { Composer } from "./features/composer";
 import { Inspector } from "./features/inspector";
+import { PhoneApp } from "./features/phone";
 import { Sidebar } from "./features/sidebar";
 import { TaskList } from "./features/task-list";
-import { botById, botFilter, bots, counts, filter, setFilter, tick, tasks, type FilterId } from "./features/store";
+import { BrandMark } from "./ui/brand";
+import {
+  botById,
+  botFilter,
+  bots,
+  connection,
+  counts,
+  filter,
+  refresh,
+  tasks,
+  tick,
+  type FilterId,
+} from "./features/store";
 
 /**
- * BotFloor —— 一个入口派活，一群 bot 各自执行。
+ * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
- * 版式是一张安静的三栏工作台：侧栏（视图 + bot 名单）｜派活行 + 任务列表｜详情。
- * 平、无渐变、无阴影、无装饰性动效；层级来自字号、留白和两档灰。
- * 快捷交互：⌘K 聚焦派活、⌘1–4 切视图、⌘⏎ 批准、右键任务看动作、菜单栏里都有。
+ * 桌面：三栏工作台（侧栏｜派活行 + 任务列表｜详情），原生菜单栏 + 快捷键。
+ * 手机：一列（标题 + 文字标签 + 任务卡片 + 底部派活栏），详情是整页。
+ * 两端共用同一个 store：每 1.5 秒拉一次 superdesk 的 GET /board，派活与批准都打真实端点。
  */
 
 const FILTER_TITLE: Record<FilterId, string> = {
@@ -23,32 +37,24 @@ const FILTER_TITLE: Record<FilterId, string> = {
   done: "已结束",
 };
 
-function BrandMark() {
-  return (
-    <View class="gap-[2px]">
-      <View class="flex-row gap-[2px]">
-        <View class="size-[4px] rounded-[1px] bg-foreground" />
-        <View class="size-[4px] rounded-[1px] bg-foreground" />
-      </View>
-      <View class="flex-row gap-[2px]">
-        <View class="size-[4px] rounded-[1px] bg-foreground" />
-        <View class="size-[4px] rounded-[1px] bg-foreground/30" />
-      </View>
-    </View>
-  );
-}
-
-function App() {
+function DesktopApp() {
   installCommands();
-
-  effect(() => {
-    const timer = setInterval(() => tick.update((n) => n + 1), 1000);
-    cleanup(() => clearInterval(timer));
-  });
 
   const title = () => {
     const b = botFilter();
     return b ? `只看 ${botById(b)?.name ?? "Bot"}` : FILTER_TITLE[filter()];
+  };
+
+  const status = () => {
+    if (connection() === "offline") return `未连接 superdesk（${API_BASE}）`;
+    if (connection() === "connecting") return "正在连接 superdesk…";
+    return `${bots().length} 个 bot · ${tasks().length} 个任务 · ${counts().approval} 待批准`;
+  };
+
+  const dot = () => {
+    if (connection() === "offline") return "bg-failed";
+    if (connection() === "connecting") return "animate-pulse bg-idle";
+    return "bg-done";
   };
 
   return (
@@ -92,8 +98,9 @@ function App() {
           <Text class="text-[11px] text-faint">⌘1–4 视图</Text>
           <Text class="text-[11px] text-faint">⌘⏎ 批准</Text>
           <View class="flex-1" />
-          <Text class="text-[11px] tabular-nums text-faint">
-            {`${bots().length} 个 bot · ${tasks().length} 个任务 · ${counts().approval} 待批准`}
+          <View class={`size-1.5 rounded-full ${dot()}`} />
+          <Text class={`text-[11px] tabular-nums ${connection() === "offline" ? "text-failed" : "text-faint"}`}>
+            {status()}
           </Text>
         </View>
       </View>
@@ -101,8 +108,26 @@ function App() {
   );
 }
 
+const IS_PHONE = platform.os === "ios" || platform.os === "android";
+
+export function Root() {
+  effect(() => {
+    void refresh();
+    const poll = setInterval(() => {
+      void refresh();
+    }, 1500);
+    const clock = setInterval(() => tick.update((n) => n + 1), 1000);
+    cleanup(() => {
+      clearInterval(poll);
+      clearInterval(clock);
+    });
+  });
+
+  return IS_PHONE ? <PhoneApp /> : <DesktopApp />;
+}
+
 mount(() => (
   <Window id="main">
-    <App />
+    <Root />
   </Window>
 ));

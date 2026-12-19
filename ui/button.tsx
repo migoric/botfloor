@@ -7,7 +7,7 @@ import { Button as BaseButton } from "nsh/base";
  */
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "sm" | "md";
+export type ButtonSize = "sm" | "md" | "lg";
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
@@ -19,6 +19,7 @@ const VARIANT: Record<ButtonVariant, string> = {
 const SIZE: Record<ButtonSize, string> = {
   sm: "h-6 rounded-md px-2 text-xs",
   md: "h-8 rounded-md px-3 text-[13px]",
+  lg: "h-10 rounded-lg px-4 text-[15px]",
 };
 
 export function Button(props: {

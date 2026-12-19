@@ -9,7 +9,6 @@ import {
   elapsed,
   progressOf,
   reject,
-  retry,
   selectedTask,
   type StepState,
   type Task,
@@ -17,7 +16,8 @@ import {
 
 /**
  * 详情：一列纯文字，没有卡片、没有统计块、没有分隔线以外的装饰。
- * 层级靠字号和留白：bot → 任务名 → 一行元信息 → 进度 → 步骤 → 需要你做的事。
+ * 层级靠字号和留白：bot → 任务名 → 一行元信息 → 进度 → 步骤 → 需要你做的事 → 结果。
+ * 批准 / 拒绝 / 结果都来自 superdesk 真实的 record，不演。
  */
 
 const STEP_LABEL: Record<StepState, string> = {
@@ -58,30 +58,35 @@ function Rule() {
   return <View class="h-px bg-border" />;
 }
 
-function TaskDetail(props: { task: () => Task }) {
-  const bot = () => botById(props.task().botId);
-  const running = () => props.task().state === "running";
-  const percent = () => progressOf(props.task());
+function metaLine(task: Task): string {
+  const parts = [elapsed(task), `${task.tokens.toLocaleString("en-US")} tokens`];
+  if (task.cost > 0) parts.push(`$${task.cost.toFixed(5)}`);
+  return parts.join(" · ");
+}
+
+export function TaskDetail(props: { task: () => Task }) {
+  const task = () => props.task();
+  const bot = () => botById(task().botId);
+  const running = () => task().state === "running";
+  const percent = () => progressOf(task());
 
   return (
     <Scroll class="flex-1" fadingEdgeLength={12}>
       <View class="gap-4 p-5">
         <View class="flex-row items-center gap-2">
-          <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(props.task().botId)} size="md" />
+          <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="md" />
           <Text class="text-[13px] font-medium text-foreground">{bot()?.name}</Text>
           <Text class="flex-1 truncate text-xs text-muted-foreground">{bot()?.role}</Text>
-          <StatusBadge state={props.task().state} pulse={running()} />
+          <StatusBadge state={task().state} pulse={running()} />
         </View>
 
         <Text class="text-base font-semibold leading-snug tracking-[-0.01em] text-foreground" style={{ numberOfLines: 3 }}>
-          {props.task().title}
+          {task().title}
         </Text>
 
         <View class="gap-2">
           <View class="flex-row items-center justify-between">
-            <Text class="text-xs tabular-nums text-muted-foreground">
-              {`${elapsed(props.task())} · ${props.task().tokens.toLocaleString("en-US")} tokens`}
-            </Text>
+            <Text class="text-xs tabular-nums text-muted-foreground">{metaLine(task())}</Text>
             <Text class="text-xs tabular-nums text-faint">{`${percent()}%`}</Text>
           </View>
           <View class="h-0.5 overflow-hidden rounded-full bg-muted">
@@ -92,43 +97,59 @@ function TaskDetail(props: { task: () => Task }) {
           </View>
         </View>
 
-        <Rule />
+        <If when={task().steps.length > 0}>
+          <Rule />
+          <View class="gap-0.5">
+            <Text class="pb-1 text-[11px] font-medium text-faint">步骤</Text>
+            <Each of={task().steps} key={(s) => s.id}>
+              {(step) => <StepRow step={step} />}
+            </Each>
+          </View>
+        </If>
 
-        <View class="gap-0.5">
-          <Text class="pb-1 text-[11px] font-medium text-faint">步骤</Text>
-          <Each of={props.task().steps} key={(s) => s.id}>
-            {(step) => <StepRow step={step} />}
-          </Each>
-        </View>
-
-        <If when={props.task().state === "needs_approval"}>
+        <If when={task().state === "needs_approval"}>
           <View class="gap-3">
             <Rule />
-            <View class="gap-1.5">
+            <View class="gap-2.5">
               <View class="flex-row items-center gap-1.5">
                 <View class="size-1.5 animate-pulse rounded-full bg-approval" />
                 <Text class="text-xs font-medium text-foreground">需要你批准</Text>
               </View>
-              <Text class="text-sm font-medium text-foreground">{props.task().approval?.action}</Text>
-              <Text class="text-xs leading-relaxed text-muted-foreground">{props.task().approval?.detail}</Text>
+              <Each of={task().pending} key={(a) => a.id}>
+                {(approval) => (
+                  <View class="gap-0.5">
+                    <Text class="text-sm font-medium text-foreground">{approval().action}</Text>
+                    <If when={approval().detail.length > 0}>
+                      <Text class="text-xs leading-relaxed text-muted-foreground">{approval().detail}</Text>
+                    </If>
+                  </View>
+                )}
+              </Each>
             </View>
             <View class="flex-row gap-2">
-              <Button label="批准" onPress={() => approve(props.task().id)} class="flex-1" />
-              <Button label="拒绝" variant="danger" onPress={() => reject(props.task().id)} class="flex-1" />
+              <Button label="批准" onPress={() => approve(task().id)} class="flex-1" />
+              <Button label="拒绝" variant="danger" onPress={() => reject(task().id)} class="flex-1" />
             </View>
-            <Text class="text-[11px] text-faint">批准后自动继续剩下的步骤</Text>
+            <Text class="text-[11px] text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
           </View>
         </If>
 
-        <If when={props.task().state === "failed"}>
+        <If when={task().resultText !== null && task().resultText !== ""}>
+          <Rule />
+          <View class="gap-1.5">
+            <Text class="text-[11px] font-medium text-faint">结果</Text>
+            <Text class="text-[13px] leading-relaxed text-foreground">
+              {task().resultText ?? ""}
+            </Text>
+          </View>
+        </If>
+
+        <If when={task().state === "failed"}>
           <View class="gap-3">
             <Rule />
             <View class="gap-1.5">
               <Text class="text-xs font-medium text-destructive">失败原因</Text>
-              <Text class="text-[13px] leading-relaxed text-foreground">{props.task().error}</Text>
-            </View>
-            <View class="flex-row">
-              <Button label="重试" variant="secondary" size="sm" onPress={() => retry(props.task().id)} />
+              <Text class="text-[13px] leading-relaxed text-foreground">{task().error}</Text>
             </View>
           </View>
         </If>

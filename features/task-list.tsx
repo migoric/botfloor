@@ -6,7 +6,6 @@ import {
   botById,
   elapsed,
   reject,
-  retry,
   selectedId,
   selectedTask,
   visibleTasks,
@@ -16,7 +15,7 @@ import {
 /**
  * 任务列表：三条泳道，没有表头、没有列线、没有进度条装饰。
  * 每行是：状态点｜标题｜交给谁｜用时。当前行是一块洗色底。
- * 右键一行能直接批准 / 拒绝 / 重试——和菜单栏、快捷键走同一批动作。
+ * 右键一行能直接批准 / 拒绝——和菜单栏、快捷键走同一批动作。
  */
 
 const SECTIONS: { id: string; title: string; match: (t: Task) => boolean }[] = [
@@ -45,7 +44,7 @@ function TaskRow(props: { task: () => Task }) {
         {task().title}
       </Text>
       <Text class="w-12 truncate text-xs text-muted-foreground">{botById(task().botId)?.name}</Text>
-      <Text class="w-10 text-end text-xs tabular-nums text-faint">{elapsed(task())}</Text>
+      <Text class="w-12 text-end text-xs tabular-nums text-faint">{elapsed(task())}</Text>
     </BaseButton>
   );
 
@@ -57,12 +56,6 @@ function TaskRow(props: { task: () => Task }) {
         </MenuItem>
         <MenuItem class={MENU_ITEM} onSelect={() => reject(task().id)}>
           <Text>拒绝</Text>
-        </MenuItem>
-        <MenuSeparator class="mx-1 my-1 h-px bg-border" />
-      </If>
-      <If when={task().state === "failed"}>
-        <MenuItem class={MENU_ITEM} onSelect={() => retry(task().id)}>
-          <Text>重试</Text>
         </MenuItem>
         <MenuSeparator class="mx-1 my-1 h-px bg-border" />
       </If>

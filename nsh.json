@@ -18,5 +18,15 @@
       "style": "hidden",
       "height": 44
     }
+  },
+  "capabilities": {
+    "network": {
+      "hosts": [
+        "127.0.0.1",
+        "localhost"
+      ]
+    },
+    "windows": true,
+    "application": true
   }
 }

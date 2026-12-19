@@ -1,7 +1,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
-import { botFilter, botMood, bots, counts, filter, hire, hireable, setFilter, type Bot, type FilterId } from "./store";
+import { botFilter, botMood, bots, counts, filter, setFilter, type Bot, type FilterId } from "./store";
 
 const NAV: { id: FilterId; label: string }[] = [
   { id: "all", label: "全部任务" },
@@ -78,21 +78,6 @@ export function Sidebar() {
           </Each>
         </View>
       </Scroll>
-
-      <View class="p-2">
-        <BaseButton
-          onPress={hire}
-          disabled={hireable().length === 0}
-          accessibilityLabel="招募一个 bot"
-          class="h-8 w-full flex-row items-center gap-2 rounded-md px-2 transition-colors duration-100 hover:bg-accent active:bg-selected disabled:opacity-40"
-        >
-          <View class="relative size-3 items-center justify-center">
-            <View class="h-[1.5px] w-2 rounded-full bg-faint" />
-            <View class="absolute h-2 w-[1.5px] rounded-full bg-faint" />
-          </View>
-          <Text class="text-[13px] text-muted-foreground">招募 bot</Text>
-        </BaseButton>
-      </View>
     </View>
   );
 }

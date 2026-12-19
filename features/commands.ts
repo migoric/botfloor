@@ -7,7 +7,6 @@ import {
   filter,
   focusComposer,
   rejectSelected,
-  retrySelected,
   selectedTask,
   setFilter,
 } from "./store";
@@ -15,6 +14,7 @@ import {
 /**
  * 命令只定义一次：键盘快捷键、菜单栏、右键菜单都调用 store 里同一个动作。
  * 菜单栏是原生 NSMenu（Window / Edit / 应用菜单由 NSH 补齐），快捷键在菜单里看得见。
+ * 只在桌面端调用——手机上没有菜单栏。
  */
 export function installCommands() {
   effect(() => {
@@ -26,7 +26,6 @@ export function installCommands() {
       "mod+4": () => setFilter("done"),
       "mod+enter": approveSelected,
       "mod+backspace": rejectSelected,
-      "mod+r": retrySelected,
     });
     cleanup(unbind);
   });
@@ -34,7 +33,6 @@ export function installCommands() {
   effect(() => {
     const current = selectedTask();
     const canApprove = current?.state === "needs_approval";
-    const canRetry = current?.state === "failed";
     const noBot = botFilter() === null;
 
     Menu.setApplicationMenu([
@@ -45,7 +43,6 @@ export function installCommands() {
           { type: "separator" },
           { label: "批准当前任务", shortcut: "mod+enter", disabled: !canApprove, onSelect: approveSelected },
           { label: "拒绝当前任务", shortcut: "mod+backspace", disabled: !canApprove, onSelect: rejectSelected },
-          { label: "重试当前任务", shortcut: "mod+r", disabled: !canRetry, onSelect: retrySelected },
         ],
       },
       {
