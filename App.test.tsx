@@ -46,6 +46,12 @@ test("按 bot 筛选只看它的任务", async () => {
   expect(app.shows("text:给李伟回复报价邮件")).toBe(true);
 });
 
+test("输入时实时预判会派给谁", async () => {
+  const app = await desktop();
+  await app.type("id:dispatch", "帮我写一封感谢信");
+  await app.waitFor("text:将交给 小墨");
+});
+
 test("招募一个 bot 会进名单", async () => {
   const app = await desktop();
   await app.press("role:button[招募一个 bot]");

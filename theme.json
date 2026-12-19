@@ -35,7 +35,12 @@
       "chart-2": "#7a5af8",
       "chart-3": "#12b76a",
       "chart-4": "#f79009",
-      "chart-5": "#ee46bc"
+      "chart-5": "#ee46bc",
+      "ambient-1": "#2f6feb26",
+      "ambient-2": "#7a5af826",
+      "ambient-3": "#12b76a26",
+      "ambient-4": "#f7900926",
+      "ambient-5": "#ee46bc26"
     },
     "dark": {
       "background": "#0d0f12",
@@ -69,7 +74,12 @@
       "chart-2": "#a78bfa",
       "chart-3": "#4ade80",
       "chart-4": "#fbbf24",
-      "chart-5": "#f472b6"
+      "chart-5": "#f472b6",
+      "ambient-1": "#60a5fa26",
+      "ambient-2": "#a78bfa26",
+      "ambient-3": "#4ade8026",
+      "ambient-4": "#fbbf2426",
+      "ambient-5": "#f472b626"
     }
   }
 }

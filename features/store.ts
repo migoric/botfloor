@@ -262,6 +262,12 @@ function pickBot(text: string): Bot {
   return want("research");
 }
 
+/** 输入时实时预判：这句话会派给谁。空输入不预判。 */
+export function routePreview(): Bot | null {
+  const text = draft().trim();
+  return text ? pickBot(text) : null;
+}
+
 export function dispatch() {
   const text = draft().trim();
   if (!text) return;
