@@ -8,15 +8,15 @@
 
 你从一开始就说要用 NSH 做项目，前面我误用 agentia + React 跑了偏，这里纠正回来。NSH 在这里落在它真正擅长的位置：一份 TSX 出各平台原生 UI，Rust 引擎负责响应式、布局、动画，UI 线程跑动画不用 JS 参与。
 
-Bloub 是 React 组件库，塞不进 NSH。头像用 NSH 自己的 `View` + Tailwind 自绘，动画用 `createMotion`（`shake` / `pulse`），效果对齐你描述的"活的 bot"：
+Bloub 是 React 组件库，塞不进 NSH。头像用 NSH 自己的 `View` 自绘成**圆脸 + 眼睛 + 嘴**（柔和的身份色底，不是字符），状态影响脸和角标，动画用 `createMotion`（`shake` / `pulse`）：
 
 | bot 状态 | 表现 |
 |---|---|
-| `idle` | 静止表情 |
-| `thinking` | 三个跳动圆点 + pulse 动画 |
-| `needs_approval` | 右上蓝角标 + 蓝色描边 |
-| `failed` | 感叹号 + shake 动画 |
-| `asleep` | 闭眼（— —）+ Zzz + 灰色 |
+| `idle` | 圆眼 + 横线嘴，安静 |
+| `thinking` | 头顶三个琥珀点 + pulse 动画 + 状态色描边 |
+| `needs_approval` | 蓝色角标 ①（带卡片描边高亮）+ 状态 pill |
+| `failed` | 红色感叹号角标 + shake 动画 |
+| `asleep` | 闭眼（横条）+ Zzz |
 
 ## 跑起来
 
@@ -29,10 +29,14 @@ nsh run . --target web         # 浏览器（若 web 后端可用）
 
 ## 界面
 
-- 顶部：标题 + 实时统计（bot 数、总 tokens、待批准数）
+- 暗色控制室：固定 hex 配色（`#080A0F` 背景 / `#11141B` 卡片），系统无衬线字体（不用等宽中文）
+- 顶部：BotFloor 标题 + `N 个 bot · N 个待批准` 胶囊 + 一句话说明
 - 派活输入框：一句话，按关键词分派给对应 bot（写→writer，操作→ops，其余→research）
-- 工位图：5 个 bot 卡片，头像显示状态，点卡片切换状态（演示用）
-- 派活后 2 秒自动进入 `needs_approval`，演示状态流转
+- 工位图：**2 列 × 3 行**卡片填满窗口（560×184，5 个 bot + 1 个"＋ 招募一个新 bot"格）
+- 每张卡：圆脸头像 / 名字 + 角色 / 状态 pill / 当前任务 / token 用量条
+- 点卡片切换状态（演示用）；派活后 2 秒自动进入 `needs_approval`
+
+截图：`screenshot-macos.png`（`nsh run . --target macos` 的真实原生窗口，用 Swift CoreGraphics 拿窗口 ID 后 `screencapture -l <id>` 抓的；直接 `screencapture` 在这台 Mac Mini 上是全黑）。
 
 ## 关键实现点（踩过的坑）
 
