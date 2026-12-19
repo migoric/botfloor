@@ -1,8 +1,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
-import { Button } from "../ui/button";
-import { botFilter, botMood, bots, counts, filter, hire, hireable, MOOD_LABEL, type Bot, type FilterId } from "./store";
+import { botFilter, botMood, bots, counts, filter, hire, hireable, setFilter, type Bot, type FilterId } from "./store";
 
 const NAV: { id: FilterId; label: string }[] = [
   { id: "all", label: "全部任务" },
@@ -11,10 +10,6 @@ const NAV: { id: FilterId; label: string }[] = [
   { id: "done", label: "已结束" },
 ];
 
-/** 一行 36pt，行距 4pt，滑块按索引走位 */
-const ROW = 36;
-const GAP = 4;
-
 function NavItem(props: { id: FilterId; label: string }) {
   const selected = () => filter() === props.id && botFilter() === null;
   const attention = () => props.id === "approval" && counts().approval > 0;
@@ -22,23 +17,28 @@ function NavItem(props: { id: FilterId; label: string }) {
     <BaseButton
       testID={`nav-${props.id}`}
       selected={selected()}
-      onPress={() => {
-        filter.set(props.id);
-        botFilter.set(null);
-      }}
-      class="h-9 w-full flex-row items-center gap-2 rounded-lg px-2.5 transition-colors hover:bg-sidebar-accent/50 active:bg-sidebar-accent/70"
+      onPress={() => setFilter(props.id)}
+      class="h-7 w-full flex-row items-center rounded-md px-2 transition-colors duration-100 hover:bg-accent active:bg-selected selected:bg-selected"
     >
-      <Text class={`flex-1 text-sm ${selected() ? "font-medium text-sidebar-foreground" : "text-muted-foreground"}`}>
+      <Text
+        class={`flex-1 text-[13px] ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}
+      >
         {props.label}
       </Text>
-      <Text
-        class={`rounded-full px-1.5 py-px text-[11px] tabular-nums ${
-          attention() ? "bg-approval/10 font-medium text-approval" : "text-muted-foreground"
-        }`}
-      >
+      <Text class={`text-[11px] tabular-nums ${attention() ? "text-foreground" : "text-faint"}`}>
         {counts()[props.id]}
       </Text>
     </BaseButton>
+  );
+}
+
+function MoodDot(props: { mood: ReturnType<typeof botMood> }) {
+  const color = () =>
+    props.mood === "waiting" ? "bg-approval" : props.mood === "working" ? "bg-running" : props.mood === "failed" ? "bg-failed" : "";
+  return (
+    <If when={props.mood !== "idle"}>
+      <View class={`size-1.5 shrink-0 rounded-full ${color()} ${props.mood === "working" ? "animate-pulse" : ""}`} />
+    </If>
   );
 }
 
@@ -50,60 +50,48 @@ function BotRow(props: { bot: () => Bot }) {
       testID={`bot-${props.bot().id}`}
       selected={selected()}
       onPress={() => botFilter.set(selected() ? null : props.bot().id)}
-      class="h-10 w-full flex-row items-center gap-2.5 rounded-lg px-2.5 transition-all duration-150 hover:bg-sidebar-accent/50 active:scale-[0.98] selected:bg-sidebar-accent motion-reduce:active:scale-100"
+      class="h-8 w-full flex-row items-center gap-2 rounded-md px-2 transition-colors duration-100 hover:bg-accent active:bg-selected selected:bg-selected"
     >
       <BotAvatar hue={props.bot().hue} mood={mood()} size="sm" />
-      <Text class={`text-sm ${selected() ? "font-medium" : ""} text-sidebar-foreground`}>{props.bot().name}</Text>
-      <Text class="flex-1 truncate text-xs text-muted-foreground">{props.bot().role}</Text>
-      <Text class={`text-[11px] ${mood() === "waiting" ? "text-approval" : mood() === "failed" ? "text-failed" : "text-muted-foreground"}`}>
-        {MOOD_LABEL[mood()]}
-      </Text>
+      <Text class={`text-[13px] ${selected() ? "font-medium" : ""} text-foreground`}>{props.bot().name}</Text>
+      <Text class="flex-1 truncate text-[11px] text-faint">{props.bot().role}</Text>
+      <MoodDot mood={mood()} />
     </BaseButton>
   );
 }
 
 export function Sidebar() {
-  const navIndex = () => Math.max(0, NAV.findIndex((n) => n.id === filter()));
   return (
     <View class="flex-1">
       <Scroll class="flex-1" fadingEdgeLength={12}>
-        <View class="gap-1 px-2 pb-2 pt-3">
-          <Text class="px-2.5 pb-1.5 text-[11px] tracking-widest text-muted-foreground">任务</Text>
-          <View class="relative">
-            {/* 只有一块选中底，跟着当前项滑动，而不是每行各自亮一下 */}
-            <View
-              class="absolute inset-x-0 top-0 h-9 rounded-lg bg-sidebar-accent transition-all duration-200 ease-out"
-              style={{ translate: [0, navIndex() * (ROW + GAP)], opacity: botFilter() === null ? 1 : 0 }}
-            />
-            <View class="gap-1">
-              <Each of={NAV} key={(n) => n.id}>
-                {(nav) => <NavItem id={nav().id} label={nav().label} />}
-              </Each>
-            </View>
-          </View>
+        <View class="gap-px px-2 pt-3">
+          <Text class="px-2 pb-1 text-[11px] font-medium text-faint">任务</Text>
+          <Each of={NAV} key={(n) => n.id}>
+            {(nav) => <NavItem id={nav().id} label={nav().label} />}
+          </Each>
         </View>
 
-        <View class="gap-1 px-2 pb-3 pt-2">
-          <View class="flex-row items-center px-2.5 pb-1.5">
-            <Text class="flex-1 text-[11px] tracking-widest text-muted-foreground">BOT</Text>
-            <Text class="text-[11px] tabular-nums text-muted-foreground">{bots().length}</Text>
-          </View>
+        <View class="gap-px px-2 pb-3 pt-5">
+          <Text class="px-2 pb-1 text-[11px] font-medium text-faint">Bots</Text>
           <Each of={bots()} key={(b) => b.id}>
             {(bot) => <BotRow bot={bot} />}
           </Each>
         </View>
       </Scroll>
 
-      <View class="border-t border-sidebar-border p-2">
-        <Button
-          label="＋ 招募一个 bot"
-          variant="ghost"
-          size="sm"
+      <View class="p-2">
+        <BaseButton
           onPress={hire}
           disabled={hireable().length === 0}
           accessibilityLabel="招募一个 bot"
-          class="w-full justify-start"
-        />
+          class="h-8 w-full flex-row items-center gap-2 rounded-md px-2 transition-colors duration-100 hover:bg-accent active:bg-selected disabled:opacity-40"
+        >
+          <View class="relative size-3 items-center justify-center">
+            <View class="h-[1.5px] w-2 rounded-full bg-faint" />
+            <View class="absolute h-2 w-[1.5px] rounded-full bg-faint" />
+          </View>
+          <Text class="text-[13px] text-muted-foreground">招募 bot</Text>
+        </BaseButton>
       </View>
     </View>
   );

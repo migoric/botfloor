@@ -1,18 +1,19 @@
 import { cleanup, effect, mount, Text, View } from "nsh";
 import { TitleBar } from "nsh/base";
 import { Window } from "nsh/desktop";
+import { installCommands } from "./features/commands";
 import { Composer } from "./features/composer";
 import { Inspector } from "./features/inspector";
 import { Sidebar } from "./features/sidebar";
 import { TaskList } from "./features/task-list";
-import { AMBIENT } from "./ui/surface";
-import { botById, botFilter, counts, filter, selectedTask, tick, type FilterId } from "./features/store";
+import { botById, botFilter, bots, counts, filter, setFilter, tick, tasks, type FilterId } from "./features/store";
 
 /**
  * BotFloor —— 一个入口派活，一群 bot 各自执行。
  *
- * 壳层：侧栏（筛选 + bot 名单）｜派活台 + 任务列表｜详情。窗口标题栏由应用自己画。
- * 主区顶部有一团环境光，颜色跟着选中任务的 bot 走。
+ * 版式是一张安静的三栏工作台：侧栏（视图 + bot 名单）｜派活行 + 任务列表｜详情。
+ * 平、无渐变、无阴影、无装饰性动效；层级来自字号、留白和两档灰。
+ * 快捷交互：⌘K 聚焦派活、⌘1–4 切视图、⌘⏎ 批准、右键任务看动作、菜单栏里都有。
  */
 
 const FILTER_TITLE: Record<FilterId, string> = {
@@ -22,7 +23,24 @@ const FILTER_TITLE: Record<FilterId, string> = {
   done: "已结束",
 };
 
+function BrandMark() {
+  return (
+    <View class="gap-[2px]">
+      <View class="flex-row gap-[2px]">
+        <View class="size-[4px] rounded-[1px] bg-foreground" />
+        <View class="size-[4px] rounded-[1px] bg-foreground" />
+      </View>
+      <View class="flex-row gap-[2px]">
+        <View class="size-[4px] rounded-[1px] bg-foreground" />
+        <View class="size-[4px] rounded-[1px] bg-foreground/30" />
+      </View>
+    </View>
+  );
+}
+
 function App() {
+  installCommands();
+
   effect(() => {
     const timer = setInterval(() => tick.update((n) => n + 1), 1000);
     cleanup(() => clearInterval(timer));
@@ -30,55 +48,53 @@ function App() {
 
   const title = () => {
     const b = botFilter();
-    return b ? (botById(b)?.name ?? "Bot") : FILTER_TITLE[filter()];
-  };
-  const hue = () => {
-    const t = selectedTask();
-    return (t ? botById(t.botId)?.hue : undefined) ?? 1;
-  };
-  const summary = () => {
-    const c = counts();
-    return `${c.running} 个在忙 · ${c.approval} 条待批准`;
+    return b ? `只看 ${botById(b)?.name ?? "Bot"}` : FILTER_TITLE[filter()];
   };
 
   return (
     <View class="flex-1 flex-row bg-background">
-      <View class="w-60 border-e border-sidebar-border bg-sidebar">
-        <TitleBar class="h-14 border-b border-sidebar-border bg-sidebar">
-          <View class="flex-1 flex-row items-center gap-2.5 px-4">
-            <View class="size-6 items-center justify-center rounded-lg bg-linear-to-br from-primary to-chart-2">
-              <View class="size-1.5 rotate-45 rounded-[2px] bg-primary-foreground" />
-            </View>
-            <View class="gap-px">
-              <Text class="text-sm font-semibold tracking-tight text-sidebar-foreground">BotFloor</Text>
-              <Text class="text-[10px] text-muted-foreground">多 bot 派活台</Text>
-            </View>
+      <View class="w-[216px] border-e border-sidebar-border bg-sidebar">
+        <TitleBar class="h-12 border-b border-sidebar-border bg-sidebar">
+          <View class="flex-1 flex-row items-center gap-2 px-4">
+            <BrandMark />
+            <Text class="text-[13px] font-semibold tracking-tight text-sidebar-foreground">BotFloor</Text>
           </View>
         </TitleBar>
         <Sidebar />
       </View>
 
-      <View class="min-w-0 flex-1 overflow-hidden bg-background">
-        {/* 环境光：一团选中 bot 身份色的光，位置靠布局，渐变用 bg-radial */}
-        <View
-          class={`pointer-events-none absolute -top-24 -end-24 size-[420px] rounded-full bg-radial ${AMBIENT[hue()] ?? AMBIENT[1]}`}
-        />
-        <TitleBar class="h-14 border-b border-border/70">
-          <View class="flex-1 flex-row items-center gap-3 px-5">
-            <Text class="text-base font-semibold tracking-tight text-foreground">{title()}</Text>
+      <View class="min-w-0 flex-1 bg-background">
+        <TitleBar class="h-12 border-b border-border">
+          <View class="flex-1 flex-row items-center gap-2 px-4">
+            <Text class="text-[13px] font-medium text-foreground">{title()}</Text>
             <View class="flex-1" />
-            <If when={counts().running > 0}>
-              <View class="size-1.5 animate-pulse rounded-full bg-running" />
+            <If when={botFilter() !== null}>
+              <View
+                testID="clear-bot-filter"
+                onPress={() => botFilter.set(null)}
+                class="rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors duration-100 hover:bg-accent hover:text-foreground active:bg-selected"
+              >
+                <Text>清除筛选</Text>
+              </View>
             </If>
-            <Text class="text-xs tabular-nums text-muted-foreground">{summary()}</Text>
           </View>
         </TitleBar>
 
         <Composer />
 
-        <View class="min-h-0 flex-1 flex-row pt-2">
+        <View class="min-h-0 flex-1 flex-row">
           <TaskList />
           <Inspector />
+        </View>
+
+        <View class="h-7 flex-row items-center gap-4 border-t border-border px-4">
+          <Text class="text-[11px] text-faint">⌘K 派活</Text>
+          <Text class="text-[11px] text-faint">⌘1–4 视图</Text>
+          <Text class="text-[11px] text-faint">⌘⏎ 批准</Text>
+          <View class="flex-1" />
+          <Text class="text-[11px] tabular-nums text-faint">
+            {`${bots().length} 个 bot · ${tasks().length} 个任务 · ${counts().approval} 待批准`}
+          </Text>
         </View>
       </View>
     </View>

@@ -49,7 +49,27 @@ test("按 bot 筛选只看它的任务", async () => {
 test("输入时实时预判会派给谁", async () => {
   const app = await desktop();
   await app.type("id:dispatch", "帮我写一封感谢信");
-  await app.waitFor("text:将交给 小墨");
+  await app.waitFor("text:交给 小墨");
+});
+
+test("⌘2 切到待批准视图", async () => {
+  const app = await desktop();
+  await app.keyboard.press("mod+2");
+  expect(app.shows("text:给李伟回复报价邮件")).toBe(true);
+  expect(app.shows("text:整理 NSH 文档要点")).toBe(false);
+});
+
+test("⌘⏎ 批准当前选中的待批准任务", async () => {
+  const app = await desktop();
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("text:需要你批准", { state: "gone" });
+});
+
+test("右键任务行可以直接批准", async () => {
+  const app = await desktop();
+  await app.rightClick("id:task-t-101");
+  await app.press("role:menuitem[批准]");
+  await app.waitFor("text:需要你批准", { state: "gone" });
 });
 
 test("招募一个 bot 会进名单", async () => {

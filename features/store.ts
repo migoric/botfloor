@@ -1,4 +1,4 @@
-import { computed, signal } from "nsh";
+import { computed, signal, type InputRef } from "nsh";
 
 /**
  * BotFloor 的领域模型：一个入口派活，一群 bot 各自执行。
@@ -54,12 +54,12 @@ export type BotMood = "idle" | "working" | "waiting" | "failed";
 const STEP_MS = 900;
 const TOKENS_PER_STEP = 180;
 
-export const STATE_META: Record<TaskState, { label: string; dot: string; text: string }> = {
-  queued: { label: "排队中", dot: "bg-idle", text: "text-muted-foreground" },
-  running: { label: "进行中", dot: "bg-running", text: "text-foreground" },
-  needs_approval: { label: "待批准", dot: "bg-approval", text: "text-approval" },
-  done: { label: "已完成", dot: "bg-done", text: "text-muted-foreground" },
-  failed: { label: "失败", dot: "bg-failed", text: "text-failed" },
+export const STATE_META: Record<TaskState, { label: string; dot: string }> = {
+  queued: { label: "排队中", dot: "bg-idle" },
+  running: { label: "进行中", dot: "bg-running" },
+  needs_approval: { label: "待批准", dot: "bg-approval" },
+  done: { label: "已完成", dot: "bg-done" },
+  failed: { label: "失败", dot: "bg-failed" },
 };
 
 const INITIAL_BOTS: Bot[] = [
@@ -138,6 +138,34 @@ export const selectedId = signal<string | null>("t-101");
 export const draft = signal("");
 /** 每秒加一，用来算任务跑了多久 */
 export const tick = signal(0);
+/** 派活输入框的 ref：⌘K 和菜单的「派活…」都聚焦到这里 */
+export const composerRef = signal<InputRef>();
+
+export function focusComposer() {
+  composerRef()?.focus();
+}
+
+/** 切视图：同时清掉按 bot 的筛选 */
+export function setFilter(id: FilterId) {
+  filter.set(id);
+  botFilter.set(null);
+}
+
+/** 对当前选中的任务执行命令；不适用时静默，菜单的 disabled 负责提示不可用 */
+export function approveSelected() {
+  const t = selectedTask();
+  if (t?.state === "needs_approval") approve(t.id);
+}
+
+export function rejectSelected() {
+  const t = selectedTask();
+  if (t?.state === "needs_approval") reject(t.id);
+}
+
+export function retrySelected() {
+  const t = selectedTask();
+  if (t?.state === "failed") retry(t.id);
+}
 
 export const counts = computed(() => {
   const list = tasks();

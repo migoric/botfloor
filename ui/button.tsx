@@ -2,8 +2,8 @@ import { Text } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 
 /**
- * 应用自己的按钮：四种语义、两种尺寸，颜色与圆角都来自主题令牌。
- * 反馈分两层：hover 一层洗色（120ms），press 整体缩到 0.97 并加深洗色。
+ * 按钮：四种语义、两种尺寸。平、无阴影、无弹跳——按下只是颜色立刻压深一层，
+ * 像系统原生控件的反馈，而不是网页动效。
  */
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -11,14 +11,14 @@ export type ButtonSize = "sm" | "md";
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
-  secondary: "border border-border bg-background text-foreground hover:bg-accent active:bg-accent/80",
-  ghost: "text-muted-foreground hover:bg-accent hover:text-foreground active:bg-accent/80",
-  danger: "border border-destructive/25 bg-destructive/5 text-destructive hover:bg-destructive/10 active:bg-destructive/15",
+  secondary: "border border-border bg-card text-foreground hover:bg-accent active:bg-selected",
+  ghost: "text-muted-foreground hover:bg-accent hover:text-foreground active:bg-selected",
+  danger: "text-destructive hover:bg-destructive/10 active:bg-destructive/15",
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: "h-7 rounded-md px-2.5 text-xs",
-  md: "h-8 rounded-lg px-3.5 text-sm",
+  sm: "h-6 rounded-md px-2 text-xs",
+  md: "h-8 rounded-md px-3 text-[13px]",
 };
 
 export function Button(props: {
@@ -38,7 +38,7 @@ export function Button(props: {
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}
-      class={`flex-row items-center justify-center font-medium transition-all duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 disabled:opacity-40 ${VARIANT[variant()]} ${SIZE[size()]} ${props.class ?? ""}`}
+      class={`flex-row items-center justify-center font-medium transition-colors duration-100 disabled:opacity-40 ${VARIANT[variant()]} ${SIZE[size()]} ${props.class ?? ""}`}
     >
       <Text>{props.label}</Text>
     </BaseButton>

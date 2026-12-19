@@ -1,21 +1,37 @@
 import { createMotion, effect, View } from "nsh";
 import type { BotMood } from "../features/store";
-import { FACE, INK } from "./surface";
 
 /**
- * bot 的头像：渐变圆脸 + 两只眼睛 + 一张嘴，身份色有体积而不是平涂。
- * 状态不靠颜色单独表达——等批准和失败各带一个角标，在忙会呼吸并带一圈光晕，失败会摇头。
+ * bot 头像：平涂的色块圆脸 + 两只眼睛 + 一张嘴，没有渐变、没有光晕、没有角标。
+ * 身份色只出现在这一处和详情里；状态是旁边文字和圆点的事，不往脸上叠东西。
+ * 在忙：慢慢呼吸。失败：摇一下头。其余时候不动。
  */
 
 export type AvatarSize = "sm" | "md" | "lg";
 
-const BOX: Record<AvatarSize, string> = { sm: "size-5", md: "size-7", lg: "size-11" };
-const EYE: Record<AvatarSize, string> = { sm: "size-[3px]", md: "size-1", lg: "size-1.5" };
-const GAP: Record<AvatarSize, string> = { sm: "gap-[3px]", md: "gap-1", lg: "gap-1.5" };
+const BOX: Record<AvatarSize, string> = { sm: "size-[18px]", md: "size-6", lg: "size-8" };
+const EYE: Record<AvatarSize, string> = { sm: "size-[2px]", md: "size-[3px]", lg: "size-1" };
+const GAP: Record<AvatarSize, string> = { sm: "gap-[2.5px]", md: "gap-[3px]", lg: "gap-1" };
 const MOUTH: Record<AvatarSize, string> = {
-  sm: "mt-[2px] h-[1.5px] w-2",
-  md: "mt-1 h-[2px] w-2.5",
-  lg: "mt-1.5 h-[2px] w-3",
+  sm: "h-px w-[5px] mt-[1.5px]",
+  md: "h-[1.5px] w-[6px] mt-[2px]",
+  lg: "h-[1.5px] w-2 mt-1",
+};
+
+const FACE: Record<number, string> = {
+  1: "bg-chart-1/20",
+  2: "bg-chart-2/20",
+  3: "bg-chart-3/20",
+  4: "bg-chart-4/20",
+  5: "bg-chart-5/20",
+};
+
+const INK: Record<number, string> = {
+  1: "bg-chart-1",
+  2: "bg-chart-2",
+  3: "bg-chart-3",
+  4: "bg-chart-4",
+  5: "bg-chart-5",
 };
 
 export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize }) {
@@ -31,9 +47,6 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
 
   return (
     <View class="relative" style={motion.style}>
-      <If when={props.mood === "working"}>
-        <View class={`absolute -inset-1 animate-pulse rounded-full ${FACE[props.hue] ?? FACE[1]}`} />
-      </If>
       <View class={`items-center justify-center rounded-full ${BOX[size()]} ${FACE[props.hue] ?? FACE[1]}`}>
         <View class={`flex-row items-center ${GAP[size()]}`}>
           <View class={`rounded-full ${EYE[size()]} ${INK[props.hue] ?? INK[1]}`} />
@@ -41,14 +54,6 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
         </View>
         <View class={`rounded-full opacity-60 ${MOUTH[size()]} ${INK[props.hue] ?? INK[1]}`} />
       </View>
-
-      <If when={props.mood === "waiting" || props.mood === "failed"}>
-        <View
-          class={`absolute -top-0.5 -end-0.5 size-2 rounded-full border border-background ${
-            props.mood === "waiting" ? "bg-approval" : "bg-failed"
-          }`}
-        />
-      </If>
     </View>
   );
 }
