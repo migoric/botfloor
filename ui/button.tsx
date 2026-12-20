@@ -1,5 +1,6 @@
 import { Text } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { Icon, type IconName } from "./icon";
 
 /**
  * 按钮：四种语义、两种尺寸。平、无阴影、无弹跳——按下只是颜色立刻压深一层，
@@ -7,7 +8,7 @@ import { Button as BaseButton } from "nsh/base";
  */
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "sm" | "md" | "lg";
+export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80",
@@ -17,7 +18,8 @@ const VARIANT: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: "h-6 rounded-md px-2 text-xs",
+  xs: "h-7 rounded-md px-2.5 text-xs",
+  sm: "h-7 rounded-md px-2.5 text-xs",
   md: "h-8 rounded-md px-3 text-[13px]",
   lg: "h-10 rounded-lg px-4 text-[15px]",
 };
@@ -42,6 +44,33 @@ export function Button(props: {
       class={`flex-row items-center justify-center font-medium transition-colors duration-100 disabled:opacity-40 ${VARIANT[variant()]} ${SIZE[size()]} ${props.class ?? ""}`}
     >
       <Text>{props.label}</Text>
+    </BaseButton>
+  );
+}
+
+/**
+ * 图标按钮：工具栏、侧栏分区头和面板角上的安静动作。
+ * 桌面上紧凑（24 / 28），永远带 accessibilityLabel，图标颜色从主题取。
+ */
+export function IconButton(props: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  testID?: string;
+  size?: "sm" | "md";
+  iconClass?: string;
+  /** 布局由调用方给 */
+  class?: string;
+}) {
+  const box = () => (props.size === "sm" ? "size-6" : "size-7");
+  return (
+    <BaseButton
+      testID={props.testID}
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      class={`shrink-0 flex-row items-center justify-center rounded-md transition-colors duration-100 hover:bg-accent active:bg-selected ${box()} ${props.class ?? ""}`}
+    >
+      <Icon name={props.icon} class={`size-4 ${props.iconClass ?? "tint-muted-foreground"}`} />
     </BaseButton>
   );
 }

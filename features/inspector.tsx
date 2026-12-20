@@ -2,6 +2,7 @@ import { Scroll, Text, View } from "nsh";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { StatusBadge } from "../ui/badge";
+import { Icon, type IconName } from "../ui/icon";
 import {
   approve,
   botById,
@@ -15,9 +16,10 @@ import {
 } from "./store";
 
 /**
- * 详情：一列纯文字，没有卡片、没有统计块、没有分隔线以外的装饰。
- * 层级靠字号和留白：bot → 任务名 → 一行元信息 → 进度 → 步骤 → 需要你做的事 → 结果。
- * 批准 / 拒绝 / 结果都来自 superdesk 真实的 record，不演。
+ * 详情：一列文字，靠字号、留白和两条 hairline 分层。
+ * 从上到下：谁在干 → 任务名 → 用时/tokens/进度 → 执行步骤 → 需要你批准 → 结果 / 失败原因。
+ * 审批是这里最重的决定，所以只有它带一块描边面：写清动作和原因，再给「批准 / 拒绝」。
+ * 所有内容来自 superdesk 真实的 record，不演。
  */
 
 const STEP_LABEL: Record<StepState, string> = {
@@ -29,33 +31,42 @@ const STEP_LABEL: Record<StepState, string> = {
   failed: "失败",
 };
 
-const STEP_DOT: Record<StepState, string> = {
-  pending: "border border-input bg-transparent",
-  running: "bg-running",
-  done: "bg-foreground/25",
-  blocked: "bg-approval",
-  skipped: "bg-faint",
-  failed: "bg-failed",
+const STEP_ICON: Record<StepState, IconName> = {
+  pending: "circle",
+  running: "activity",
+  done: "check-circle",
+  blocked: "alert",
+  skipped: "minus-circle",
+  failed: "circle-x",
+};
+
+const STEP_TINT: Record<StepState, string> = {
+  pending: "tint-faint",
+  running: "tint-running",
+  done: "tint-faint",
+  blocked: "tint-approval",
+  skipped: "tint-faint",
+  failed: "tint-failed",
 };
 
 function StepRow(props: { step: () => { id: string; label: string; state: StepState } }) {
   const state = () => props.step().state;
   const dim = () => state() === "pending" || state() === "skipped";
+  const strong = () => state() === "running" || state() === "blocked" || state() === "failed";
   return (
-    <View class="h-7 flex-row items-center gap-2.5">
-      <View class={`size-[5px] rounded-full ${STEP_DOT[state()]} ${state() === "running" ? "animate-pulse" : ""}`} />
-      <Text
-        class={`flex-1 truncate text-[13px] ${
-          dim()
-            ? "text-muted-foreground"
-            : state() === "running" || state() === "blocked" || state() === "failed"
-              ? "font-medium text-foreground"
-              : "text-foreground"
-        }`}
-      >
+    <View class="h-8 flex-row items-center gap-2.5">
+      <Icon
+        name={STEP_ICON[state()]}
+        class={`size-4 ${STEP_TINT[state()]} ${state() === "running" ? "animate-pulse" : ""}`}
+      />
+      <Text class={`min-w-0 flex-1 truncate text-[13px] ${dim() ? "text-muted-foreground" : strong() ? "font-medium text-foreground" : "text-foreground"}`}>
         {props.step().label}
       </Text>
-      <Text class={`text-[11px] ${state() === "blocked" ? "text-approval" : state() === "failed" ? "text-failed" : "text-faint"}`}>
+      <Text
+        class={`shrink-0 text-[11px] ${
+          state() === "blocked" ? "text-approval" : state() === "failed" ? "text-failed" : "text-faint"
+        }`}
+      >
         {STEP_LABEL[state()]}
       </Text>
     </View>
@@ -63,13 +74,21 @@ function StepRow(props: { step: () => { id: string; label: string; state: StepSt
 }
 
 function Rule() {
-  return <View class="h-px bg-border" />;
+  return <View class="h-px shrink-0 bg-border" />;
 }
 
 function metaLine(task: Task): string {
   const parts = [elapsed(task), `${task.tokens.toLocaleString("en-US")} tokens`];
   if (task.cost > 0) parts.push(`$${task.cost.toFixed(5)}`);
   return parts.join(" · ");
+}
+
+function SectionLabel(props: { label: string; tone?: "faint" | "danger" }) {
+  return (
+    <Text class={`text-[11px] font-medium ${props.tone === "danger" ? "text-destructive" : "text-faint"}`}>
+      {props.label}
+    </Text>
+  );
 }
 
 export function TaskDetail(props: { task: () => Task }) {
@@ -79,16 +98,18 @@ export function TaskDetail(props: { task: () => Task }) {
   const percent = () => progressOf(task());
 
   return (
-    <Scroll class="flex-1" fadingEdgeLength={12}>
-      <View class="gap-4 p-5">
-        <View class="flex-row items-center gap-2">
+    <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
+      <View class="gap-5 p-5 pb-8">
+        <View class="flex-row items-center gap-2.5">
           <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="md" />
-          <Text class="text-[13px] font-medium text-foreground">{bot()?.name}</Text>
-          <Text class="flex-1 truncate text-xs text-muted-foreground">{bot()?.role}</Text>
+          <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+            <Text class="shrink-0 text-[13px] font-medium text-foreground">{bot()?.name}</Text>
+            <Text class="min-w-0 truncate text-xs text-muted-foreground">{bot()?.role}</Text>
+          </View>
           <StatusBadge state={task().state} pulse={running()} />
         </View>
 
-        <Text class="text-base font-semibold leading-snug tracking-[-0.01em] text-foreground" style={{ numberOfLines: 3 }}>
+        <Text class="text-[17px] font-semibold leading-snug tracking-[-0.01em] text-foreground" style={{ numberOfLines: 3 }}>
           {task().title}
         </Text>
 
@@ -99,7 +120,7 @@ export function TaskDetail(props: { task: () => Task }) {
           </View>
           <View class="h-0.5 overflow-hidden rounded-full bg-muted">
             <View
-              class="h-full w-full origin-left rounded-full bg-foreground/70 transition-transform duration-300 ease-out"
+              class="h-full w-full origin-left rounded-full bg-foreground/75 transition-transform duration-300 ease-out"
               style={{ scale: [percent() / 100, 1] }}
             />
           </View>
@@ -108,7 +129,7 @@ export function TaskDetail(props: { task: () => Task }) {
         <If when={task().steps.length > 0}>
           <Rule />
           <View class="gap-0.5">
-            <Text class="pb-1 text-[11px] font-medium text-faint">步骤</Text>
+            <SectionLabel label="步骤" />
             <Each of={task().steps} key={(s) => s.id}>
               {(step) => <StepRow step={step} />}
             </Each>
@@ -118,47 +139,43 @@ export function TaskDetail(props: { task: () => Task }) {
         <If when={task().state === "needs_approval"}>
           <View class="gap-3">
             <Rule />
-            <View class="gap-2.5">
+            <View class="gap-3 rounded-lg border border-border bg-card p-3">
               <View class="flex-row items-center gap-1.5">
-                <View class="size-1.5 animate-pulse rounded-full bg-approval" />
+                <Icon name="alert" class="size-3.5 tint-approval" />
                 <Text class="text-xs font-medium text-foreground">需要你批准</Text>
               </View>
               <Each of={task().pending} key={(a) => a.id}>
                 {(approval) => (
-                  <View class="gap-0.5">
-                    <Text class="text-sm font-medium text-foreground">{approval().action}</Text>
+                  <View class="gap-1">
+                    <Text class="text-[13px] font-medium leading-snug text-foreground">{approval().action}</Text>
                     <If when={approval().detail.length > 0}>
                       <Text class="text-xs leading-relaxed text-muted-foreground">{approval().detail}</Text>
                     </If>
                   </View>
                 )}
               </Each>
+              <View class="flex-row gap-2 pt-0.5">
+                <Button label="批准" onPress={() => approve(task().id)} class="flex-1" />
+                <Button label="拒绝" variant="secondary" onPress={() => reject(task().id)} class="flex-1" />
+              </View>
+              <Text class="text-[11px] leading-relaxed text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
             </View>
-            <View class="flex-row gap-2">
-              <Button label="批准" onPress={() => approve(task().id)} class="flex-1" />
-              <Button label="拒绝" variant="danger" onPress={() => reject(task().id)} class="flex-1" />
-            </View>
-            <Text class="text-[11px] text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
           </View>
         </If>
 
         <If when={task().resultText !== null && task().resultText !== ""}>
           <Rule />
           <View class="gap-1.5">
-            <Text class="text-[11px] font-medium text-faint">结果</Text>
-            <Text class="text-[13px] leading-relaxed text-foreground">
-              {task().resultText ?? ""}
-            </Text>
+            <SectionLabel label="结果" />
+            <Text class="text-[13px] leading-relaxed text-foreground">{task().resultText ?? ""}</Text>
           </View>
         </If>
 
         <If when={task().state === "failed"}>
-          <View class="gap-3">
-            <Rule />
-            <View class="gap-1.5">
-              <Text class="text-xs font-medium text-destructive">失败原因</Text>
-              <Text class="text-[13px] leading-relaxed text-foreground">{task().error}</Text>
-            </View>
+          <Rule />
+          <View class="gap-1.5">
+            <SectionLabel label="失败原因" tone="danger" />
+            <Text class="text-[13px] leading-relaxed text-foreground">{task().error}</Text>
           </View>
         </If>
       </View>
@@ -168,16 +185,19 @@ export function TaskDetail(props: { task: () => Task }) {
 
 function EmptyInspector() {
   return (
-    <View class="flex-1 items-center justify-center gap-1 p-6">
+    <View class="flex-1 items-center justify-center gap-1.5 p-6">
+      <View class="mb-1 size-10 items-center justify-center rounded-full bg-secondary">
+        <Icon name="sparkles" class="size-5 tint-faint" />
+      </View>
       <Text class="text-[13px] font-medium text-foreground">没有选中的任务</Text>
-      <Text class="text-xs text-muted-foreground">在左边选一条，看它的步骤和结果</Text>
+      <Text class="text-center text-xs leading-relaxed text-muted-foreground">在左边选一条，看它的步骤和结果</Text>
     </View>
   );
 }
 
 export function Inspector() {
   return (
-    <View class="w-[300px] border-s border-border">
+    <View class="w-[320px] shrink-0 border-s border-border bg-background">
       <If when={selectedTask()} else={<EmptyInspector />}>
         {(task) => <TaskDetail task={task} />}
       </If>

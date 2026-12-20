@@ -109,11 +109,12 @@ export const bots = signal<Bot[]>([ROUTER_BOT]);
 /** 本机 coding CLI 状态（GET /coders）：小码能不能真开工，看 Claude Code 装了/登录了没 */
 export const coders = signal<CoderDto[]>([]);
 
-/** 小码不可用时的提示文案（sidebar 安静地显示一行）；就绪或没检测到就返回 null */
+/** 小码不可用时的提示文案（侧栏小码下方一行安静的话）；就绪或没检测到就返回 null */
 export function coderHint(): string | null {
   const c = coders().find((x) => x.id === "claude");
   if (!c || c.ready) return null;
-  return `小码当前不可用：${c.note ?? "Claude Code 没准备好"}`;
+  if (c.note && /登录|login/i.test(c.note)) return "Claude Code 未登录";
+  return "未检测到可用的 Claude Code";
 }
 
 const HOST_PHONE = platform.os === "ios" || platform.os === "android";
@@ -358,12 +359,16 @@ export const filter = signal<FilterId>("all");
 export const botFilter = signal<string | null>(null);
 export const selectedId = signal<string | null>(null);
 export const draft = signal("");
+/** 工具栏搜索框：按标题、结果、步骤、bot 名字过滤当前列表 */
+export const query = signal("");
 /** 手机端：列表 / 详情两个页面 */
 export const detailOpen = signal(false);
 /** 每秒加一，用来重算「跑了多久」 */
 export const tick = signal(0);
 /** 派活输入框的 ref：⌘K 和菜单的「派活…」都聚焦到这里 */
 export const composerRef = signal<InputRef>();
+/** 搜索框的 ref：⌘F 和菜单的「搜索任务…」聚焦到这里 */
+export const searchRef = signal<InputRef>();
 
 function messageOf(e: unknown): string {
   if (e instanceof Error && e.message) return e.message;
@@ -412,6 +417,10 @@ export async function refresh(): Promise<void> {
 
 export function focusComposer() {
   composerRef()?.focus();
+}
+
+export function focusSearch() {
+  searchRef()?.focus();
 }
 
 // ---------------------------------------------------------------- 新建 bot
@@ -520,9 +529,25 @@ function matchesFilters(t: Task): boolean {
   const b = botFilter();
   if (b && t.botId !== b) return false;
   const f = filter();
-  if (f === "approval") return t.state === "needs_approval";
-  if (f === "running") return t.state === "running" || t.state === "queued";
-  if (f === "done") return t.state === "done" || t.state === "failed";
+  if (f === "approval" && t.state !== "needs_approval") return false;
+  if (f === "running" && t.state !== "running" && t.state !== "queued") return false;
+  if (f === "done" && t.state !== "done" && t.state !== "failed") return false;
+  const q = query().trim().toLowerCase();
+  if (q) {
+    const bot = botById(t.botId);
+    const hay = [
+      t.title,
+      t.resultText ?? "",
+      t.error ?? "",
+      bot?.name ?? "",
+      bot?.role ?? "",
+      ...t.steps.map((s) => s.label),
+      ...t.pending.flatMap((p) => [p.action, p.detail]),
+    ]
+      .join("\n")
+      .toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
   return true;
 }
 
@@ -547,7 +572,11 @@ export function elapsed(task: Task): string {
   const end = task.finishedAt ?? Date.now();
   const s = Math.max(0, Math.round((end - start) / 1000));
   if (s < 60) return `${s}s`;
-  return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${String(m % 60).padStart(2, "0")}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
 }
 
 export function progressOf(task: Task): number {
@@ -589,6 +618,7 @@ export async function dispatch(): Promise<void> {
   try {
     const res = await postDispatch(text);
     draft.set("");
+    query.set("");
     // 新任务如果不符合当前筛选就先回到「全部」，保证它出现在屏幕上
     if (filter() === "done" || filter() === "approval") {
       filter.set("all");

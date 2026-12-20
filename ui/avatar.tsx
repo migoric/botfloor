@@ -9,21 +9,21 @@ import type { BotMood } from "../features/store";
 
 export type AvatarSize = "sm" | "md" | "lg";
 
-const BOX: Record<AvatarSize, string> = { sm: "size-[18px]", md: "size-6", lg: "size-8" };
-const EYE: Record<AvatarSize, string> = { sm: "size-[2px]", md: "size-[3px]", lg: "size-1" };
-const GAP: Record<AvatarSize, string> = { sm: "gap-[2.5px]", md: "gap-[3px]", lg: "gap-1" };
+const BOX: Record<AvatarSize, string> = { sm: "size-6", md: "size-7", lg: "size-9" };
+const EYE: Record<AvatarSize, string> = { sm: "size-[2.5px]", md: "size-[3px]", lg: "size-1" };
+const GAP: Record<AvatarSize, string> = { sm: "gap-[3.5px]", md: "gap-1", lg: "gap-1.5" };
 const MOUTH: Record<AvatarSize, string> = {
-  sm: "h-px w-[5px] mt-[1.5px]",
-  md: "h-[1.5px] w-[6px] mt-[2px]",
+  sm: "h-px w-1.5 mt-[2px]",
+  md: "h-[1.5px] w-[7px] mt-[2px]",
   lg: "h-[1.5px] w-2 mt-1",
 };
 
 const FACE: Record<number, string> = {
-  1: "bg-chart-1/20",
-  2: "bg-chart-2/20",
-  3: "bg-chart-3/20",
-  4: "bg-chart-4/20",
-  5: "bg-chart-5/20",
+  1: "bg-chart-1/25",
+  2: "bg-chart-2/25",
+  3: "bg-chart-3/25",
+  4: "bg-chart-4/25",
+  5: "bg-chart-5/25",
 };
 
 const INK: Record<number, string> = {

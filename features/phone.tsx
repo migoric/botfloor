@@ -4,6 +4,7 @@ import { BotAvatar } from "../ui/avatar";
 import { StatusBadge } from "../ui/badge";
 import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
+import { Icon } from "../ui/icon";
 import {
   approve,
   botById,
@@ -198,9 +199,10 @@ function PhoneDetail(props: { task: () => Task }) {
         <View
           testID="phone-back"
           onPress={() => detailOpen.set(false)}
-          class="h-10 flex-row items-center rounded-md px-2.5 active:bg-selected"
+          class="h-10 flex-row items-center gap-0.5 rounded-md ps-1 pe-2.5 active:bg-selected"
         >
-          <Text class="text-[15px] text-foreground">‹ 返回</Text>
+          <Icon name="chevron-left" class="size-5 tint-foreground" />
+          <Text class="text-[15px] text-foreground">返回</Text>
         </View>
         <View class="flex-1" />
         <StatusBadge state={task().state} pulse={task().state === "running"} />

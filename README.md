@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 15 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 23 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -27,7 +27,7 @@ nsh run . --target ios            # iPhone 模拟器（同一份代码切到手�
 
 ```bash
 xcrun simctl io booted screenshot phone-list-light.png
-printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("text:‹ 返回"); await app.screenshot("/tmp/detail.png")' | nsh test --attach
+printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:phone-back"); await app.screenshot("/tmp/detail.png")' | nsh test --attach
 ```
 
 ## 接的是真实服务
@@ -45,7 +45,7 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("tex
 
 ## 新建 bot
 
-侧栏 Bots 列表底部的「＋ 新建 bot」打开弹层（`features/bot-form.tsx`），抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责，外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`。
+侧栏「助手」分区头右侧的加号打开对话框（`features/bot-form.tsx`，用 `nsh/base` 的 `Dialog` 原生层，Esc / 点背景都能关）。抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责，外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`。
 
 - superdesk 侧（`src/bots.ts`）：内置四条写死在 `SEED`（research / writer / ops / coder），新建的存 `.superdesk/bots.json`（重启不丢，代码升级不冲）；`POST /bots` 校验名字唯一、brief 非空。**自建 bot 只能是纯文本专员**：`kind:"ops"` / `kind:"code"` 会被 400 拒绝——会碰本机、要审批闸的能力不能自建（agentia 不会把 `@SubAgent` 内部的挂起冒泡到 run 层）。
 - 路由靠数据：新建后 superdesk 立刻重建 Router（`createApp` 的菜单是装配期固定的），新的 system 名单把「名字（角色）botId=…：职责」列在「用户新建的助手」里；Router 用通用的 `delegate({ botId, task })` 派给它们，`delegate` 的子 agent system 在调用时按 `botId` 从 `BotDef` 现拼——所以加一个 bot 不需要新装饰器、不改代码。
@@ -59,7 +59,7 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("tex
 - **待批准内容**：`pendingApprovals` 只有 tool_use_id；挂起记录的 trace 里**没有**那条 `tool.input`（批准后才执行），动作和 `why`（或 `claude_code` 的 task / cwd / mode）要从 `spec.messages` 里的 `tool_use` 块翻出来；归属也同时看 `spec.messages`（否则挂起的 coding 任务会被算成小助）。
 - **token / 成本 / 用时**：`usageTotal`（输入+输出+缓存，`costEstimate`）；用时是 `finishedAt ?? now − (startedAt ?? createdAt)`。
 - **结果 / 失败**：`result.finalText`；`error.message`。
-- **连不上就如实说**：`connection = connecting | online | offline`，状态栏 / 手机头部显示"未连接 superdesk（…）"，列表空状态写清楚原因；不拿假数据凑画面。
+- **连不上就如实说**：`connection = connecting | online | offline`——桌面上侧栏底部常驻连接点 + 一句话，断了在主区顶栏下弹一条离线横幅带上地址和「重试」，首次连接时列表给三行骨架；手机头部显示"未连接 superdesk（…）"。不拿假数据凑画面。
 
 `nsh.json` 加了 `capabilities`：`network.hosts: ["127.0.0.1", "localhost"]`、`windows: true`、`application: true`（声明 capabilities 后不列出来的都不给，连 `<Window>` 和菜单都要）。
 
@@ -67,9 +67,9 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("tex
 
 superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 chart-4）。coding 任务不走 superdesk 自己的模型，而是交给用户本机装好的 Claude Code（用他自己的登录态/订阅）在项目目录里改文件、跑测试。
 
-- **派活与预判**：`pickBot` 在「小操」之后、「小墨」之前加一类关键词（代码 / coding / bug / 报错 / 重构 / 函数 / 脚本 / 接口 / 组件 / 编译 / 测试 / 仓库 / 实现 / 修复 / 项目…）→ 预判「大概交给 小码 · 需批准」。输入框占位改成「派一个活：查资料、写稿、改代码，或在 Mac 上操作」。
+- **派活与预判**：`pickBot` 在「小操」之后、「小墨」之前加一类关键词（代码 / coding / bug / 报错 / 重构 / 函数 / 脚本 / 接口 / 组件 / 编译 / 测试 / 仓库 / 实现 / 修复 / 项目…）→ 预判「大概交给 小码 · 需批准」。派活输入框留白只写「派一个活…」，右侧在有草稿时显示预判。
 - **步骤与审批卡**：`claude_code` 的步骤名是「用 Claude Code 改 botfloor」（`mode:"plan"` 是「用 Claude Code 看 botfloor」）；审批卡标题「用你的 Claude Code 改 botfloor」，详情是 `task · 可改文件、跑命令 · /绝对路径`。
-- **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码下面出现一行琥珀色提示「小码当前不可用：本机 Claude Code 还没登录…」；就绪时安静不显示。`/coders` 失败不影响看板在线判定。
+- **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码下面出现一行带琥珀警示图标的灰字「Claude Code 未登录」；就绪时安静不显示。`/coders` 失败不影响看板在线判定。
 - **批准之后**：superdesk 才真正 spawn `claude -p …`；结果（改了什么、验证、费用）由 Router 写进 `finalText`，详情页「结果」里能看到；Claude Code 报错（例如没登录）也会被 Router 如实带回。
 
 ## 手机端
@@ -80,20 +80,24 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - 四个文字标签（下划线选中，带计数）：全部 / 待批准 / 进行中 / 已结束。
 - 列表排序按"此刻最需要人"：待批准 → 进行中 → 已结束，组内新的在上。
 - 待批准的卡片把动作、原因和 **批准 / 拒绝** 两个大按钮直接放在卡片里，不用点进去找。
-- 点卡片进整页详情（`‹ 返回` + 状态、bot、大标题、用时·tokens·成本、进度线、步骤、批准区、结果/失败原因），底部派活栏只在列表页。
+- 点卡片进整页详情（chevron 图标 +「返回」+ 状态、bot、大标题、用时·tokens·成本、进度线、步骤、批准区、结果/失败原因），底部派活栏只在列表页。
 - 安全区：根视图 `pt-[env(safe-area-inset-top)]`，底部 padding 用 `safeArea().bottom + keyboardFrame().height`（两个 env 不能在一个 `calc()` 里相加）。
 - 桌面专属的 `TitleBar` / 原生菜单栏 / 快捷键只在桌面装；手机上不挂 `installCommands`。
 
-## 设计取向
+## 设计取向（v10：成熟桌面应用形态）
 
-**参考的是 Linear / Things 3 / Zed 这类天天用的专业桌面工具，不是 dashboard。**
+**参考的是 Linear / Things 3 / Zed 这类天天用的专业桌面工具，不是 dashboard；规范对齐 NSH 的 Design Guides（原生 chrome、有限字号与间距刻度、图标不用字符、状态可见）。**
 
-- **平**：没有渐变、没有环境光、没有卡片、没有阴影、没有弹跳（唯一的阴影是右键弹出菜单自带的那一层）。层级只靠字号（11 / 12 / 13 / 16）、留白、两档灰。
-- **墨色体系**：主按钮是墨黑（深色下是米白），强调色只出现在状态圆点和"需批准"三个字上。
-- **结构**：桌面三栏——侧栏（视图 + bot 名单）、中间（派活行 + 任务列表）、右侧（详情）。
-- **bot 身份色只露两处**：18px 的平涂圆脸头像、详情里 24px 的同款。不发光、不加角标、不渐变。
-- **状态**：6px 色点 + 一句中性文字（待批准=琥珀、进行中=蓝、完成=绿、失败=红）。
-- **派活行**：不是卡片，就是列表上方的一行——加号 + 输入框 + 按 Router 规则实时预判"大概交给 小研/小墨/小操/小码 · 需批准" + ⏎/派活。
+- **真实的应用外壳**：系统标题栏隐藏，侧栏品牌条和内容顶栏各画自己的 48pt 条，两条 hairline 收在同一水平线；窗口圆角、交通灯、菜单栏都是系统的。
+- **三栏**：侧栏（228：四个视图 + 助手名单 + 底部连接状态）｜主区（顶栏：标题 + 数量 + 搜索 + 刷新 → 离线横幅 / 派活行 → 任务列表）｜详情（320）。没有底部状态栏，不再摆快捷键小抄（都在菜单里看得见）。
+- **一套 SVG 图标**（`assets/icons/*.svg`，24 网格 1.75 描边，19 个，`ui/icon.tsx`），全部用 `tint-*` 从主题取色。视图、状态、步骤、搜索、刷新、返回、关闭都是图标，没有 `＋ ▾ › ‹ ✕` 文字字符。
+- **对齐脊线**：顶栏标题、派活行、分区头、任务行共用 8pt 外边距 + 8pt 内边距；任务行是「状态图标｜标题｜助手（色点+名，64lane）｜用时（48lane 右对齐、等宽数字）」；侧栏视图是「图标｜名字｜数量」。
+- **层级靠字号和留白**：11 / 12 / 13 / 15 / 17；正文 13，详情标题 17 semibold；不铺色底、不做胶囊、没有渐变/环境光/弹跳。主按钮墨黑（深色下米白），语义色只出现在状态图标、审批卡警示和「需批准」上。
+- **头像**：平涂圆脸 24（侧栏）/ 28（详情）/ 36（预览），在忙呼吸、失败摇头；身份色只在这里和任务行的 6px 小点、预览色板出现。
+- **状态用图标**：待批准=琥珀 alert、进行中=蓝 activity、排队=时钟、完成=灰 check-circle（安静）、失败=红 circle-x；步骤同理。文字永远在旁边。
+- **审批**是详情里唯一带面的块：描边圆角卡，写清动作 + 原因 + 模式/目录，主按钮「批准」+ 次按钮「拒绝」并排，下面一句「批准后 superdesk 会继续…」。
+- **派活行**：列表上方一行（sparkles｜输入框｜预判头像+文字+需批准｜空时 ⏎ 键帽 / 有字时「派活」按钮）。连不上由离线横幅说，不在这行重复。
+- **新建助手**：`Dialog` 原生对话框（淡入、遮罩、Esc/背景关闭、焦点回到原来的按钮），不再是手搭的 absolute 遮罩。
 
 ## 交互
 
@@ -101,11 +105,14 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 
 | 入口 | 行为 |
 | --- | --- |
-| 菜单栏「任务」 | 派活… ⌘K ・ 批准当前任务 ⌘⏎ ・ 拒绝当前任务 ⌘⌫（按当前任务状态自动置灰） |
+| 菜单栏「任务」 | 派活… ⌘K ・ 搜索任务… ⌘F ・ 批准当前任务 ⌘⏎ ・ 拒绝当前任务 ⌘⌫（按当前任务状态自动置灰） |
 | 菜单栏「视图」 | 全部/待批准/进行中/已结束 ⌘1–4（带勾选）・ 只看 Bot 子菜单 |
 | 快捷键 | 同上，`keymap.bind` |
+| 顶栏搜索 | 按标题 / 结果 / 失败原因 / 步骤 / 助手名 / 待批准动作实时过滤；有查询时标题旁显示「N 个结果」，× 清空；搜不到给空状态 |
+| 顶栏刷新 | 立刻重新拉一次 /board、/bots、/coders |
 | 右键任务行 | 原生上下文菜单：批准 / 拒绝 / 查看详情 |
-| 底部状态栏 | 三个快捷键 + 连接点 + `4 个 bot · 3 个任务 · 2 待批准`（断线显示未连接地址） |
+| 侧栏底部 | 常驻连接状态点 + 「已连接 / 正在连接… / 未连接 superdesk」 |
+| 离线横幅 | 主区顶栏下一条：wifi-off 图标 +「未连接 superdesk（地址）」+ 重试 |
 
 动效清单（克制到只剩必要）：
 
@@ -118,29 +125,31 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 
 ## 设计系统
 
-`theme.json`（shadcn cssVars 格式）两套值：浅色是白纸 + `#f8f8f9` 侧栏 + 墨黑 `#1b1c1f`；深色是 `#0c0d0f` 画布 + `#0e0f11` 侧栏 + 米白 `#ecedef`。令牌：`background / foreground / muted / muted-foreground / faint / border / accent / selected / primary / destructive / sidebar-* / running / approval / failed / done / idle / chart-1…5`。界面代码里没有裸 hex。
+`theme.json`（shadcn cssVars 格式）两套值：浅色是白纸 + `#f6f6f7` 侧栏 + 墨黑 `#17181b` + 更沉一档的边框/状态色；深色是 `#0e0f11` 画布 + `#111214` 侧栏 + 米白 `#eceef1`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar-* / running / approval / failed / done / idle / chart-1…5`。界面代码里没有裸 hex。
 
-- `ui/button.tsx`：四种语义 × 三种尺寸（`sm / md / lg`，`lg` 给手机触控）。
-- `ui/badge.tsx`：`StatusBadge` = 6px 圆点 + 12px 文字。
-- `ui/avatar.tsx`：平涂色块圆脸；`ui/brand.tsx`：品牌方块标。
-- `features/store.ts`：翻译 + signals + 轮询 + 真实动作。
+- `ui/icon.tsx`：`Icon`（19 个导入的 SVG，`tint-*` 上色，默认 16pt / `tint-muted-foreground`）。
+- `ui/button.tsx`：`Button` 四种语义 × 四种尺寸（`xs 28 / sm 28 / md 32 / lg 40`，`lg` 给手机触控）；`IconButton`（24 / 28，必带 `accessibilityLabel`）。
+- `ui/badge.tsx`：`StatusBadge` = 6px 圆点 + 12px 文字（安静，不用图标重复）。
+- `ui/avatar.tsx`：平涂圆脸（24 / 28 / 36）；`ui/brand.tsx`：品牌方块标。
+- `features/toolbar.tsx`：顶栏（TitleBar）——标题 + 数量 + 助手筛选胶囊 + 搜索框 + 刷新。
+- `features/store.ts`：翻译 + signals（含 `query` / `searchRef`）+ 轮询 + 真实动作。
 - `features/phone.tsx`：手机端版式（列表 / 详情 / 底部派活栏）。
 
 ## 目录
 
 ```
 App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp；挂 <Window id="main">
-App.test.tsx       20 个测试（桌面 16 + 手机 4，全部走 network 桩）
+App.test.tsx       23 个测试（桌面 19 + 手机 4，全部走 network 桩）
 theme.json         设计令牌（浅 / 深）
-nsh.json           应用元数据、首窗口、capabilities（network / windows / application）
-ui/                button / badge / avatar / brand
-features/          api / store / composer / sidebar / task-list / inspector / commands / phone / bot-form
-screenshot-v9-coding-light.png   桌面真实窗口：侧栏多了「小码 写代码」+ 未登录提示（来自 GET /coders）
-screenshot-v9-coding-route.png   派活行输入 coding 任务：实时预判「大概交给 小码 · 需批准」
-screenshot-v9-coding-approval.png  coding 任务挂起：步骤「用 Claude Code 改 superdesk 等你批准」，审批卡写明任务/模式/项目目录
-screenshot-v9-coding-result.png   批准后真实 claude（v2.1.319）因未登录报错：步骤标「失败」，结果给出 /login 指引
-screenshot-v8-light.png  screenshot-v8-dark.png        桌面真实窗口（侧栏已有新建的「小译」）
-botform-light.png  botform-dark.png                    新建 bot 弹层（真实应用 attach 驱动填写后截图）
+nsh.json           应用元数据、首窗口（titleBar hidden 44）、capabilities（network / windows / application）
+assets/icons/      19 个单色 SVG 图标（inbox / alert / activity / check-circle / search / refresh / …）
+ui/                icon / button（Button + IconButton）/ badge / avatar / brand
+features/          api / store / toolbar / composer / sidebar / task-list / inspector / commands / phone / bot-form
+screenshot-v10-light.png    桌面浅色（真实窗口：侧栏 视图+助手、顶栏搜索、列表、详情）
+screenshot-v10-dark.png     桌面深色
+screenshot-v10-search.png   搜索「邮件」：标题旁 3 个结果、列表实时过滤
+screenshot-v10-approval.png 选中待批准任务：审批卡（动作/原因/批准/拒绝）
+screenshot-v10-botform.png  新建 bot 对话框（原生 Dialog + 30% 遮罩）
 phone-list-light.png  phone-list-dark.png              手机模拟器列表
 phone-detail-light.png  phone-detail-dark.png          手机模拟器详情
 ```
@@ -162,4 +171,6 @@ phone-detail-light.png  phone-detail-dark.png          手机模拟器详情
 11. **挂起记录里没有 `tool.input`**：superdesk/agentia 的 `suspended` 记录只有 `approval.requested`，等批准的那个工具调用要从 `spec.messages` 的 `tool_use` 块取 `name` 和 `input`（`{ id, why }`）。
 12. **两个 `env()` 不能在一个任意值 `calc()` 里相加**：`pb-[calc(env(safe-area-inset-bottom)+env(keyboard-inset-height))]` 解析不了；根视图用内联 `style={{ paddingBottom: safeArea().bottom + keyboardFrame().height }}`。
 13. **iOS 运行时不在本机**：`nsh component add ios` 要从 GitHub 下（这台机器直连 GitHub 超时）；用 `ghproxy.net` 镜像下 `nsh-ios-macos-arm64.tar.gz` + 同名 `.sha256` 校验后 `tar -xzf -C ~/.nsh` 即可，`nsh component list` 显示 installed。
-14. **`--target ios` 的输出在模拟器里**：`xcrun simctl io booted screenshot` 截真屏；要交互 / 看详情，用 `nsh test --attach` 从标准输入喂 `app.press(...)` / `app.screenshot(...)`，不用手点。
+14. **SVG 图标**：`import x from "./x.svg"` 给的是 `ImageAsset`；用 `<Image src={x} class="size-4 tint-muted-foreground" />`，`tint-*` 会把单色像素重染成主题色（需要 `class` 给尺寸，不给默认按 intrinsic 24pt）。
+15. **`Dialog` 在 TSX 里**：`open` 控制显隐，`onOpenChange({ open })` 同步状态，桌面端内容用 `class="m-auto w-[400px] …"` 居中，遮罩走 `backdropClass="bg-black/30"`；按 Esc 会走原生关闭并回调 `onOpenChange(false)`。
+16. **`--target ios` 的输出在模拟器里**：`xcrun simctl io booted screenshot` 截真屏；要交互 / 看详情，用 `nsh test --attach` 从标准输入喂 `app.press(...)` / `app.screenshot(...)`，不用手点。

@@ -1,21 +1,23 @@
 import { Text, View } from "nsh";
-import { Input } from "nsh/base";
+import { Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
-import { Button } from "../ui/button";
+import { Button, IconButton } from "../ui/button";
 import {
   botDraftBrief,
   botDraftHue,
   botDraftName,
   botDraftRole,
   botFormError,
+  botFormOpen,
   botSaving,
   closeBotForm,
   submitBot,
 } from "./store";
 
 /**
- * 新建 bot 弹层：像 Mira 的「新建助手」——只问名字、一个角色标签、一句话职责，
- * 再加一个身份色（和侧栏头像同一套 5 色）。提交后打 POST /bots，superdesk 写盘并重建 Router 名单。
+ * 新建 bot 对话框：像 Mira 的「新建助手」——只问名字、一个角色标签、一句话职责，
+ * 再加一个身份色（和侧栏头像同一套 5 色）。提交后 POST /bots，superdesk 写盘并重建 Router 名单。
+ * 用 nsh/base 的 Dialog（原生层、Esc/点背景关闭、关闭后焦点回到原控件），不是手搭的遮罩。
  * 自建 bot 只能是纯文本专员：会碰本机、要审批闸的能力不能自建（服务端会拒绝）。
  */
 
@@ -28,7 +30,7 @@ const HUES: { hue: number; dot: string }[] = [
 ];
 
 const FIELD =
-  "h-8 w-full rounded-md border border-input bg-transparent px-2.5 text-[13px] text-foreground placeholder:text-faint focus:border-ring";
+  "h-9 w-full rounded-md border border-border bg-background px-2.5 text-[13px] text-foreground placeholder:text-faint focus:border-ring";
 
 function TextField(props: {
   label: string;
@@ -41,7 +43,7 @@ function TextField(props: {
   return (
     <View class="gap-1.5">
       <View class="flex-row items-baseline gap-1.5">
-        <Text class="text-[11px] font-medium text-muted-foreground">{props.label}</Text>
+        <Text class="text-xs font-medium text-foreground">{props.label}</Text>
         <If when={props.hint !== undefined}>
           <Text class="text-[11px] text-faint">{props.hint ?? ""}</Text>
         </If>
@@ -61,13 +63,15 @@ function TextField(props: {
 
 function HuePicker() {
   return (
-    <View class="flex-row items-center gap-1.5">
+    <View class="shrink-0 flex-row items-center gap-0.5">
       <Each of={HUES} key={(h) => String(h.hue)}>
         {(item) => {
           const selected = () => botDraftHue() === item().hue;
           return (
             <View
               testID={`bot-hue-${item().hue}`}
+              accessibilityLabel={`身份色 ${item().hue}`}
+              role="button"
               onPress={() => botDraftHue.set(item().hue)}
               class={`size-6 items-center justify-center rounded-full border transition-colors duration-100 ${
                 selected() ? "border-foreground" : "border-transparent hover:border-border"
@@ -85,30 +89,41 @@ function HuePicker() {
 export function BotForm() {
   const busy = () => botSaving();
   return (
-    <View class="absolute inset-0 z-50 items-center justify-center">
-      <View class="absolute inset-0 bg-background/70" onPress={closeBotForm} />
+    <Dialog
+      open={botFormOpen()}
+      animation="fade"
+      onOpenChange={(e) => {
+        if (!e.open) closeBotForm();
+      }}
+      backdropClass="bg-black/30"
+      accessibilityLabel="新建 bot"
+      class="relative m-auto w-[400px] gap-5 rounded-xl border border-border bg-popover p-5 shadow-lg"
+    >
+      <View class="absolute end-3 top-3">
+        <IconButton icon="x" label="关闭" size="sm" onPress={closeBotForm} />
+      </View>
 
-      <View class="w-[380px] gap-4 rounded-xl border border-border bg-popover p-5">
-        <View class="gap-1">
-          <Text class="text-[15px] font-semibold tracking-tight text-popover-foreground">新建 bot</Text>
-          <Text class="text-xs leading-relaxed text-muted-foreground">
-            写清它帮你做什么。建好后它出现在侧栏，Router 派活时会按职责找它。
+      <View class="gap-1 pe-8">
+        <Text class="text-[15px] font-semibold tracking-tight text-popover-foreground">新建 bot</Text>
+        <Text class="text-xs leading-relaxed text-muted-foreground">
+          写清它帮你做什么。建好后它出现在侧栏，Router 派活时会按职责找它。
+        </Text>
+      </View>
+
+      <View class="flex-row items-center gap-3 rounded-lg border border-border bg-secondary/60 p-3">
+        <BotAvatar hue={botDraftHue()} mood="idle" size="lg" />
+        <View class="min-w-0 flex-1 gap-0.5">
+          <Text class="truncate text-[13px] font-medium text-foreground">
+            {botDraftName().trim() || "它的名字"}
+          </Text>
+          <Text class="truncate text-[11px] text-muted-foreground">
+            {`${botDraftRole().trim() || "角色标签"} · 纯文本专员`}
           </Text>
         </View>
+        <HuePicker />
+      </View>
 
-        <View class="flex-row items-center gap-3 rounded-lg border border-border px-3 py-2.5">
-          <BotAvatar hue={botDraftHue()} mood="idle" size="md" />
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="truncate text-[13px] font-medium text-foreground">
-              {botDraftName().trim() || "它的名字"}
-            </Text>
-            <Text class="truncate text-[11px] text-muted-foreground">
-              {`${botDraftRole().trim() || "角色标签"} · 纯文本专员`}
-            </Text>
-          </View>
-          <HuePicker />
-        </View>
-
+      <View class="gap-4">
         <TextField
           label="名字"
           hint="侧栏和任务里显示"
@@ -133,19 +148,19 @@ export function BotForm() {
           onInput={(v) => botDraftBrief.set(v)}
           placeholder="比如：把中英文材料互译，保留术语不意译"
         />
-
-        <If when={botFormError() !== null}>
-          <Text class="text-xs text-destructive" testID="bot-error">
-            {botFormError() ?? ""}
-          </Text>
-        </If>
-
-        <View class="flex-row items-center gap-2 pt-0.5">
-          <Text class="flex-1 text-[11px] text-faint">自建 bot 只做纯文本；写代码交给内置的小码</Text>
-          <Button label="取消" variant="ghost" size="md" onPress={closeBotForm} disabled={busy()} />
-          <Button label={botSaving() ? "创建中…" : "创建"} size="md" onPress={() => void submitBot()} disabled={busy()} />
-        </View>
       </View>
-    </View>
+
+      <If when={botFormError() !== null}>
+        <Text class="text-xs text-destructive" testID="bot-error">
+          {botFormError() ?? ""}
+        </Text>
+      </If>
+
+      <View class="flex-row items-center gap-2 border-t border-border pt-4">
+        <Text class="min-w-0 flex-1 text-[11px] leading-relaxed text-faint">自建 bot 只做纯文本；写代码交给内置的小码</Text>
+        <Button label="取消" variant="ghost" size="md" onPress={closeBotForm} disabled={busy()} />
+        <Button label={botSaving() ? "创建中…" : "创建"} size="md" onPress={() => void submitBot()} disabled={busy()} />
+      </View>
+    </Dialog>
   );
 }

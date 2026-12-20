@@ -456,7 +456,7 @@ test("桌面：Claude Code 没登录时侧栏小码下方安静地提示，不�
   const coders = [{ ...readyClaude(), ready: false, note: "本机 Claude Code 还没登录：终端运行 claude 后 /login" }];
   const { routes } = fakeSuperdesk({ coders });
   const app = await desktop(routes);
-  await app.waitFor("text:小码当前不可用：本机 Claude Code 还没登录：终端运行 claude 后 /login");
+  await app.waitFor("text:Claude Code 未登录");
   expect(app.texts()).toContain("小码");
   // 还能正常派别的活
   await app.type("id:dispatch", "帮我整理这周的周报");
@@ -489,13 +489,13 @@ test("手机：点卡片进整页详情，返回回到列表", async () => {
   const { routes } = fakeSuperdesk();
   const app = await phone(routes);
   await app.waitFor("text:给李伟回复报价邮件");
-  expect(app.shows("text:‹ 返回")).toBe(false);
+  expect(app.shows("id:phone-back")).toBe(false);
   await app.press("id:phone-task-task_wait");
-  await app.waitFor("text:‹ 返回");
+  await app.waitFor("id:phone-back");
   await app.waitFor("text:需要你批准");
   expect(app.texts()).toContain("读取当前界面");
   await app.press("id:phone-back");
-  await app.waitFor("text:‹ 返回", { state: "gone" });
+  await app.waitFor("id:phone-back", { state: "gone" });
   expect(app.shows("text:全部")).toBe(true);
 });
 
@@ -514,4 +514,39 @@ test("手机：连不上时显示未连接和空状态", async () => {
   const app = await phone({ [`GET ${BASE}/board`]: { error: "offline" } });
   await app.waitFor("text:未连接 superdesk（127.0.0.1:8788）");
   expect(app.texts()).toContain("连不上 superdesk");
+});
+
+test("桌面：工具栏搜索按内容过滤列表，清除后恢复", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.waitFor("text:帮我打开邮件写一封测试邮件");
+  await app.type("id:search", "报价");
+  await app.waitFor("text:1 个结果");
+  expect(app.shows("text:帮我打开邮件写一封测试邮件")).toBe(false);
+  await app.press("id:search-clear");
+  await app.waitFor("text:2 个任务");
+  await app.waitFor("text:帮我打开邮件写一封测试邮件");
+});
+
+test("桌面：⌘F 聚焦搜索框，直接敲键盘就能过滤", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.keyboard.press("mod+f");
+  for (const ch of "mac") await app.keyboard.press(ch);
+  // 只有已完成那条的结果里有 Mac：留着它，等审批的那条被滤掉
+  await app.waitFor("text:1 个结果");
+  expect(app.shows("text:给李伟回复报价邮件")).toBe(false);
+  expect(app.shows("text:帮我打开邮件写一封测试邮件")).toBe(true);
+});
+
+test("桌面：搜索不到时给出空状态，不发请求、不清空数据", async () => {
+  const { routes, records } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.type("id:search", "完全不存在的词");
+  await app.waitFor("text:没有匹配的任务");
+  expect(app.shows("text:换个关键词，或者清空搜索")).toBe(true);
+  expect(records.length).toBe(2);
 });
