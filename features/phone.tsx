@@ -52,6 +52,7 @@ const STEP_LABEL: Record<StepState, string> = {
   done: "完成",
   blocked: "等你批准",
   skipped: "已跳过",
+  failed: "失败",
 };
 
 const STEP_DOT: Record<StepState, string> = {
@@ -60,6 +61,7 @@ const STEP_DOT: Record<StepState, string> = {
   done: "bg-foreground/25",
   blocked: "bg-approval",
   skipped: "bg-faint",
+  failed: "bg-failed",
 };
 
 const RANK: Record<Task["state"], number> = {

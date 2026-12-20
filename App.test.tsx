@@ -108,13 +108,27 @@ function waitingRecord(id = "task_wait", title = "给李伟回复报价邮件"):
   };
 }
 
+interface FakeCoder {
+  id: string;
+  label: string;
+  bin: string;
+  available: boolean;
+  version: string | null;
+  ready: boolean;
+  note?: string;
+}
+
+function readyClaude(): FakeCoder {
+  return { id: "claude", label: "Claude Code", bin: "claude", available: true, version: "2.1.319 (Claude Code)", ready: true };
+}
+
 interface FakeBot {
   id: string;
   name: string;
   role: string;
   brief: string;
   hue: number;
-  kind: "text" | "ops";
+  kind: "text" | "ops" | "code";
   builtin: boolean;
 }
 
@@ -123,7 +137,53 @@ function builtinBots(): FakeBot[] {
     { id: "research", name: "小研", role: "调研分析", brief: "查清楚、做分析、对比。", hue: 2, kind: "text", builtin: true },
     { id: "writer", name: "小墨", role: "写稿整理", brief: "把素材写成成品文本。", hue: 1, kind: "text", builtin: true },
     { id: "ops", name: "小操", role: "本机操作", brief: "在 Mac 上读界面、点按钮。", hue: 3, kind: "ops", builtin: true },
+    { id: "coder", name: "小码", role: "写代码", brief: "在项目里写代码、修 bug、重构、跑测试。", hue: 4, kind: "code", builtin: true },
   ];
+}
+
+/** 一条挂起等批准的 coding 任务：小码 → claude_code 工具。真实挂起记录 trace 里只有 approval.requested */
+function codingWaitingRecord(): FakeRecord {
+  return {
+    taskId: "task_code",
+    status: "suspended",
+    createdAt: 25000,
+    startedAt: 25000,
+    spec: {
+      messages: [
+        { role: "user", content: "在 botfloor 里修复状态栏计数不更新的 bug" },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "tool_use",
+              id: "tu_code",
+              name: "claude_code",
+              input: {
+                cwd: "/Users/migor/Documents/development/software/botfloor",
+                task: "修复状态栏计数不更新的 bug，并跑一遍 nsh test",
+                mode: "edit",
+              },
+            },
+          ],
+        },
+      ],
+    },
+    pendingApprovals: ["tu_code"],
+    result: {
+      trace: {
+        spans: [
+          {
+            kind: "run",
+            name: "superdesk-router",
+            events: [
+              { time: 1, name: "approval.requested", body: { tool_use_ids: ["tu_code"], tools: ["claude_code"] } },
+            ],
+          },
+        ],
+      },
+    },
+    usageTotal: { inputTokens: 20, outputTokens: 10 },
+  };
 }
 
 /** 一条由自定义专员 delegate 执行的任务：归属要从 tool.input 的 botId 推出来 */
@@ -160,9 +220,10 @@ function delegatedRecord(botId: string): FakeRecord {
 }
 
 /** 一个会随请求变化的假 superdesk：批准/拒绝让挂起任务变成完成，派活新增一条挂起任务，/bots 支持新建。 */
-function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[] }) {
+function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders?: FakeCoder[] }) {
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
   const botList: FakeBot[] = seed?.bots ?? builtinBots();
+  const coderList: FakeCoder[] = seed?.coders ?? [readyClaude()];
 
   const board = () => {
     const recent = [...records].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -180,6 +241,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[] }) {
   const routes = {
     [`GET ${BASE}/board`]: () => ({ body: board() }),
     [`GET ${BASE}/bots`]: () => ({ body: { bots: botList } }),
+    [`GET ${BASE}/coders`]: () => ({ body: { coders: coderList } }),
     [`POST ${BASE}/bots`]: (request: { body?: string }) => {
       const body = JSON.parse(request.body ?? "{}") as { name?: string; role?: string; brief?: string; hue?: number };
       const dup = botList.find((b) => b.name === body.name);
@@ -356,6 +418,56 @@ test("桌面：自定义专员的任务归属从 delegate 的 botId 推出来", 
   // 点开它：详情里的步骤名带上那位专员，而不是笼统的 delegate
   await app.press("id:task-task_custom");
   await app.waitFor("text:交给小译");
+});
+
+test("桌面：输入 coding 任务时预判交给小码，并提示需批准", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.type("id:dispatch", "在 botfloor 里修个 bug");
+  await app.waitFor("text:大概交给 小码");
+  await app.waitFor("text:需批准");
+});
+
+test("桌面：coding 任务归属小码，步骤和审批卡说清用 Claude Code 改哪个项目", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), codingWaitingRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("text:在 botfloor 里修复状态栏计数不更新的 bug");
+  expect(app.texts()).toContain("小码");
+  await app.press("id:task-task_code");
+  await app.waitFor("text:用你的 Claude Code 改 botfloor");
+  expect(app.texts()).toContain("用 Claude Code 改 botfloor");
+  expect(app.texts()).toContain(
+    "修复状态栏计数不更新的 bug，并跑一遍 nsh test · 可改文件、跑命令 · /Users/migor/Documents/development/software/botfloor",
+  );
+});
+
+test("桌面：批准 coding 任务的审批卡会 POST /tasks/:id/approve（tu_code）", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), codingWaitingRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("text:用你的 Claude Code 改 botfloor");
+  await app.press("role:button[批准]");
+  await app.waitFor("text:用你的 Claude Code 改 botfloor", { state: "gone" });
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/approve"));
+  expect(req?.url).toBe(`${BASE}/tasks/task_code/approve`);
+  expect(req?.body).toContain('"tu_code":true');
+});
+
+test("桌面：Claude Code 没登录时侧栏小码下方安静地提示，不拦别的功能", async () => {
+  const coders = [{ ...readyClaude(), ready: false, note: "本机 Claude Code 还没登录：终端运行 claude 后 /login" }];
+  const { routes } = fakeSuperdesk({ coders });
+  const app = await desktop(routes);
+  await app.waitFor("text:小码当前不可用：本机 Claude Code 还没登录：终端运行 claude 后 /login");
+  expect(app.texts()).toContain("小码");
+  // 还能正常派别的活
+  await app.type("id:dispatch", "帮我整理这周的周报");
+  await app.waitFor("text:大概交给 小墨");
+});
+
+test("桌面：Claude Code 就绪时侧栏不显示提示", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小码");
+  expect(app.shows("id:coder-hint")).toBe(false);
 });
 
 // ------------------------------------------------------------------ 手机

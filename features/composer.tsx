@@ -28,7 +28,7 @@ export function Composer() {
         }}
         submitBehavior="submit"
         returnKeyType="send"
-        placeholder="派一个活，比如：帮我打开邮件写一封测试邮件"
+        placeholder="派一个活：查资料、写稿、改代码，或在 Mac 上操作"
         class="h-9 min-w-0 flex-1 bg-transparent px-0 text-[13px] text-foreground placeholder:text-faint"
       />
 

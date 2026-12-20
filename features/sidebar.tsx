@@ -1,7 +1,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
-import { botFilter, botMood, bots, counts, filter, openBotForm, setFilter, type Bot, type FilterId } from "./store";
+import { botFilter, botMood, bots, coderHint, counts, filter, openBotForm, setFilter, type Bot, type FilterId } from "./store";
 
 const NAV: { id: FilterId; label: string }[] = [
   { id: "all", label: "全部任务" },
@@ -76,6 +76,11 @@ export function Sidebar() {
           <Each of={bots()} key={(b) => b.id}>
             {(bot) => <BotRow bot={bot} />}
           </Each>
+          <If when={coderHint() !== null}>
+            <Text testID="coder-hint" class="px-2 pb-1 pt-0.5 text-[11px] leading-relaxed text-approval">
+              {coderHint() ?? ""}
+            </Text>
+          </If>
           <BaseButton
             testID="bot-new"
             onPress={openBotForm}

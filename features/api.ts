@@ -65,16 +65,28 @@ export interface Board {
   recent: TaskRecord[];
 }
 
-/** superdesk 的 bot 定义：内置 research / writer / ops + 用户新建的纯文本专员 */
+/** superdesk 的 bot 定义：内置 research / writer / ops / coder + 用户新建的纯文本专员 */
 export interface BotDto {
   id: string;
   name: string;
   role: string;
   brief?: string;
   hue: number;
-  kind: "text" | "ops";
+  /** text=纯文本专员 ops=本机操作 code=写代码（调本机 Claude Code） */
+  kind: "text" | "ops" | "code";
   builtin?: boolean;
   createdAt?: number;
+}
+
+/** GET /coders：本机 coding CLI 检测（Claude Code 装了没 / 登录了没） */
+export interface CoderDto {
+  id: string;
+  label: string;
+  bin: string;
+  available: boolean;
+  version: string | null;
+  ready: boolean;
+  note?: string;
 }
 
 async function errorText(res: Response): Promise<string> {
@@ -138,4 +150,11 @@ export async function postBot(input: {
   if (!res.ok) throw new Error(await errorText(res));
   const body = (await res.json()) as { bot: BotDto };
   return body.bot;
+}
+
+export async function fetchCoders(): Promise<CoderDto[]> {
+  const res = await fetch(`${API_BASE}/coders`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { coders: CoderDto[] };
+  return body.coders;
 }

@@ -26,6 +26,7 @@ const STEP_LABEL: Record<StepState, string> = {
   done: "完成",
   blocked: "等你批准",
   skipped: "已跳过",
+  failed: "失败",
 };
 
 const STEP_DOT: Record<StepState, string> = {
@@ -34,6 +35,7 @@ const STEP_DOT: Record<StepState, string> = {
   done: "bg-foreground/25",
   blocked: "bg-approval",
   skipped: "bg-faint",
+  failed: "bg-failed",
 };
 
 function StepRow(props: { step: () => { id: string; label: string; state: StepState } }) {
@@ -44,12 +46,18 @@ function StepRow(props: { step: () => { id: string; label: string; state: StepSt
       <View class={`size-[5px] rounded-full ${STEP_DOT[state()]} ${state() === "running" ? "animate-pulse" : ""}`} />
       <Text
         class={`flex-1 truncate text-[13px] ${
-          dim() ? "text-muted-foreground" : state() === "running" || state() === "blocked" ? "font-medium text-foreground" : "text-foreground"
+          dim()
+            ? "text-muted-foreground"
+            : state() === "running" || state() === "blocked" || state() === "failed"
+              ? "font-medium text-foreground"
+              : "text-foreground"
         }`}
       >
         {props.step().label}
       </Text>
-      <Text class={`text-[11px] ${state() === "blocked" ? "text-approval" : "text-faint"}`}>{STEP_LABEL[state()]}</Text>
+      <Text class={`text-[11px] ${state() === "blocked" ? "text-approval" : state() === "failed" ? "text-failed" : "text-faint"}`}>
+        {STEP_LABEL[state()]}
+      </Text>
     </View>
   );
 }

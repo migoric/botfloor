@@ -141,7 +141,7 @@ export function BotForm() {
         </If>
 
         <View class="flex-row items-center gap-2 pt-0.5">
-          <Text class="flex-1 text-[11px] text-faint">新建的 bot 只做纯文本，不碰本机</Text>
+          <Text class="flex-1 text-[11px] text-faint">自建 bot 只做纯文本；写代码交给内置的小码</Text>
           <Button label="取消" variant="ghost" size="md" onPress={closeBotForm} disabled={busy()} />
           <Button label={botSaving() ? "创建中…" : "创建"} size="md" onPress={() => void submitBot()} disabled={busy()} />
         </View>

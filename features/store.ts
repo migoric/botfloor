@@ -3,10 +3,12 @@ import { platform } from "nsh";
 import {
   fetchBoard,
   fetchBots,
+  fetchCoders,
   postBot,
   postDecision,
   postDispatch,
   type BotDto,
+  type CoderDto,
   type ContentBlock,
   type TaskRecord,
   type TraceEvent,
@@ -23,7 +25,7 @@ import {
  */
 
 export type TaskState = "queued" | "running" | "needs_approval" | "done" | "failed";
-export type StepState = "pending" | "running" | "done" | "blocked" | "skipped";
+export type StepState = "pending" | "running" | "done" | "blocked" | "skipped" | "failed";
 export type Connection = "connecting" | "online" | "offline";
 
 export interface Step {
@@ -62,13 +64,13 @@ export interface Bot {
   role: string;
   /** 身份色，1–5 对应主题的 chart-1…chart-5 */
   hue: number;
-  /** 它的活会动到 bot 之外的世界，要人批准 */
+  /** 它的活会动到 bot 之外的世界（本机界面 / 项目代码），要人批准 */
   acts?: boolean;
   /** 一句话职责（来自 superdesk 的 BotDef） */
   brief?: string;
   /** superdesk 内置的专员；用户新建的为 false */
   builtin?: boolean;
-  kind?: "text" | "ops" | "router";
+  kind?: "text" | "ops" | "code" | "router";
 }
 
 export type FilterId = "all" | "approval" | "running" | "done";
@@ -83,7 +85,7 @@ export const STATE_META: Record<TaskState, { label: string; dot: string }> = {
 };
 
 /**
- * bot 名单来自 superdesk 的 GET /bots（内置 research / writer / ops + 用户新建的专员）。
+ * bot 名单来自 superdesk 的 GET /bots（内置 research / writer / ops / coder + 用户新建的专员）。
  * 这里只剩一个本地条目：小助 = Router 自己直接回答时任务的归属，不是独立能力。
  */
 function fromDto(d: BotDto): Bot {
@@ -95,13 +97,24 @@ function fromDto(d: BotDto): Bot {
     hue: d.hue,
     builtin: d.builtin === true,
     kind: d.kind,
-    acts: d.kind === "ops",
+    // 小操（ops）动界面，小码（code）动项目代码——都要人批准；小码实际调的是本机 Claude Code
+    acts: d.kind === "ops" || d.kind === "code",
   };
 }
 
 const ROUTER_BOT: Bot = { id: "assistant", name: "小助", role: "统一入口", hue: 5, kind: "router", builtin: true };
 
 export const bots = signal<Bot[]>([ROUTER_BOT]);
+
+/** 本机 coding CLI 状态（GET /coders）：小码能不能真开工，看 Claude Code 装了/登录了没 */
+export const coders = signal<CoderDto[]>([]);
+
+/** 小码不可用时的提示文案（sidebar 安静地显示一行）；就绪或没检测到就返回 null */
+export function coderHint(): string | null {
+  const c = coders().find((x) => x.id === "claude");
+  if (!c || c.ready) return null;
+  return `小码当前不可用：${c.note ?? "Claude Code 没准备好"}`;
+}
 
 const HOST_PHONE = platform.os === "ios" || platform.os === "android";
 
@@ -140,8 +153,20 @@ function toolUsesOf(rec: TaskRecord): Record<string, { tool: string; input: Reco
   return out;
 }
 
+/** 项目目录的短名：/Users/me/dev/botfloor → botfloor */
+function projectName(cwd: unknown): string {
+  const parts = String(cwd ?? "")
+    .split("/")
+    .filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : "项目";
+}
+
 function toolStepLabel(tool: string, input: Record<string, unknown>): string {
   if (tool === "screen_snapshot") return "读取当前界面";
+  if (tool === "claude_code") {
+    const proj = projectName(input.cwd);
+    return input.mode === "plan" ? `用 Claude Code 看 ${proj}` : `用 Claude Code 改 ${proj}`;
+  }
   if (tool === "screen_click") return `点击 ${String(input.id ?? "元素")}`;
   if (tool === "screen_set_text") return `填写 ${String(input.id ?? "输入框")}`;
   if (tool === "researcher") return "派给小研调研";
@@ -154,12 +179,21 @@ function toolStepLabel(tool: string, input: Record<string, unknown>): string {
 }
 
 function approvalAction(tool: string, input: Record<string, unknown>): string {
+  if (tool === "claude_code") {
+    const proj = projectName(input.cwd);
+    return input.mode === "plan" ? `用你的 Claude Code 只读分析 ${proj}` : `用你的 Claude Code 改 ${proj}`;
+  }
   if (tool === "screen_click") return `点击元素 ${String(input.id ?? "")}`.trim();
   if (tool === "screen_set_text") return `写入 ${String(input.id ?? "输入框")}`;
   return tool;
 }
 
 function approvalDetail(tool: string, input: Record<string, unknown>): string {
+  if (tool === "claude_code") {
+    const task = typeof input.task === "string" ? input.task : "";
+    const mode = input.mode === "plan" ? "只读分析，不改文件" : "可改文件、跑命令";
+    return `${task} · ${mode} · ${String(input.cwd ?? "")}`;
+  }
   const why = typeof input.why === "string" ? input.why : "";
   if (tool === "screen_set_text" && typeof input.value === "string") {
     return why ? `${why} · 内容「${input.value}」` : `内容「${input.value}」`;
@@ -203,6 +237,7 @@ function derive(rec: TaskRecord): Derived {
   const events: TraceEvent[] = [];
   let subBot: string | null = null;
   let usedOps = false;
+  let usedCode = false;
 
   for (const span of spans) {
     const sub = span.attributes?.subagent;
@@ -219,6 +254,11 @@ function derive(rec: TaskRecord): Derived {
   const byId: Record<string, Step> = {};
   const inputs: Record<string, { tool: string; input: Record<string, unknown> }> = {};
   const declared = toolUsesOf(rec);
+  // 挂起的记录 trace 里可能只有 approval.requested（没有 tool.input）：归属和步骤要从 spec 里的 tool_use 补判
+  for (const d of Object.values(declared)) {
+    if (d.tool.startsWith("screen_")) usedOps = true;
+    if (d.tool === "claude_code") usedCode = true;
+  }
 
   const ensure = (id: string, tool: string, input: Record<string, unknown>): Step => {
     let step = byId[id];
@@ -238,6 +278,7 @@ function derive(rec: TaskRecord): Derived {
       const id = String(body.tool_use_id ?? "");
       if (!id) continue;
       if (tool.startsWith("screen_")) usedOps = true;
+      if (tool === "claude_code") usedCode = true;
       const parsed = parseInput(body.input);
       // delegate 是通用专员入口：真正干活的是 input.botId 指向的那位自定义 bot
       if (tool === "delegate" && typeof parsed.botId === "string" && parsed.botId) subBot = parsed.botId;
@@ -253,7 +294,8 @@ function derive(rec: TaskRecord): Derived {
       if (step) step.state = body.approved === false ? "skipped" : "running";
     } else if (ev.name === "tool.output") {
       const step = byId[String(body.tool_use_id ?? "")];
-      if (step) step.state = body.ok === false ? "skipped" : "done";
+      // 拒绝审批是「已跳过」，工具真跑失败是「失败」—— 别混成一个状态
+      if (step) step.state = body.ok === false ? "failed" : "done";
     }
   }
 
@@ -261,6 +303,8 @@ function derive(rec: TaskRecord): Derived {
   const pending: Approval[] = [];
   for (const id of rec.pendingApprovals ?? []) {
     const known = inputs[id] ?? declared[id] ?? { tool: "操作", input: {} };
+    if (known.tool.startsWith("screen_")) usedOps = true;
+    if (known.tool === "claude_code") usedCode = true;
     pending.push({
       id,
       tool: known.tool,
@@ -278,7 +322,7 @@ function derive(rec: TaskRecord): Derived {
     }
   }
 
-  const botId = usedOps ? "ops" : (subBot ?? "assistant");
+  const botId = usedOps ? "ops" : usedCode ? "coder" : (subBot ?? "assistant");
   return { steps, pending, botId };
 }
 function toTask(rec: TaskRecord): Task {
@@ -338,13 +382,19 @@ export async function refresh(): Promise<void> {
   }
   inflight = true;
   try {
-    // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单
-    const [board, serverBots] = await Promise.all([fetchBoard(), fetchBots()]);
+    // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单；
+    // /coders 只是旁路状态（老服务没有这个端点也不该把整条连接判成 offline），失败就当空
+    const [board, serverBots, serverCoders] = await Promise.all([
+      fetchBoard(),
+      fetchBots(),
+      fetchCoders().catch(() => [] as CoderDto[]),
+    ]);
     const seen: Record<string, TaskRecord> = {};
     for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
     const mapped = Object.keys(seen).map((id) => toTask(seen[id]));
     mapped.sort((a, b) => b.createdAt - a.createdAt);
     bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
+    coders.set(serverCoders);
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
@@ -502,7 +552,7 @@ export function elapsed(task: Task): string {
 
 export function progressOf(task: Task): number {
   if (task.steps.length === 0) return task.state === "done" ? 100 : 0;
-  const settled = task.steps.filter((s) => s.state === "done" || s.state === "skipped").length;
+  const settled = task.steps.filter((s) => s.state === "done" || s.state === "skipped" || s.state === "failed").length;
   return Math.round((settled / task.steps.length) * 100);
 }
 
@@ -511,7 +561,6 @@ function pickBot(text: string): Bot {
   const list = bots();
   const want = (id: string) => list.find((b) => b.id === id) ?? list[0];
   if (/打开|点击|点开|填写|发送|发出去|截图|安装|操作|窗口|邮件/.test(text)) return want("ops");
-  if (/写|整理|润色|起草|提纲|周报|摘要|稿/.test(text)) return want("writer");
   // 自定义专员：草稿里出现它的名字、角色或职责里的词，就预判交给它
   const custom = list.find((b) => {
     if (b.builtin !== false) return false;
@@ -520,6 +569,11 @@ function pickBot(text: string): Bot {
     return tokens.some((t) => text.includes(t));
   });
   if (custom) return custom;
+  // 写代码：交给小码 —— superdesk 那边调的是你本机的 Claude Code，动手前要批准
+  if (/代码|coding|bug|报错|重构|函数|脚本|接口|组件|编译|类型错误|测试|仓库|repo|commit|项目|实现|修复/i.test(text)) {
+    return want("coder");
+  }
+  if (/写|整理|润色|起草|提纲|周报|摘要|稿/.test(text)) return want("writer");
   return want("research");
 }
 
