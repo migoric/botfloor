@@ -1,6 +1,6 @@
 # BotFloor
 
-**用 NSH（Native Shell）做的多 bot 派活台**：一个入口派活，superdesk 在背后分派给一群 bot；需要你拍板的地方停下来等你批准。桌面与手机是同一份 TSX、同一个 store，数据全部来自真实的 superdesk 服务。
+**用 NSH（Native Shell）做的多 bot 派活台**：一个入口派活，superdesk 在背后分派给一群 bot；需要你拍板的地方停下来等你批准。桌面与手机是同一份 TSX、同一个 store，数据全部来自真实的 superdesk 服务。v16 起它有了「蜂巢（Hive）」——把一次派活里的全部专员摊成一张会呼吸的蜂窝，再用 `⇧⌘Space` 的快捷派活让「说一句话就派活」在任何地方都只是一步。
 
 真正用 `nsh init --template ts` 创建的 NSH 项目——不是 React、不是 Electron、不是 Web 面板。`nsh run . --target macos` 出原生 macOS 窗口，`nsh run . --target ios` 在 iPhone 模拟器上跑同一个 App。
 
@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 30 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 36 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -37,17 +37,20 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:
 | 动作 | 请求 | 用途 |
 | --- | --- | --- |
 | 看板 | `GET /board` | 全部任务 + 待审批；App 每 1.5 秒拉一次 |
-| bot 名单 | `GET /bots` | 内置 research / writer / ops / coder + 用户新建的专员；和 `/board` 一起轮询 |
+| bot 名单 | `GET /bots` | 内置 research / writer / ops / coder / translator + 用户新建的专员；和 `/board` 一起轮询 |
+| 蜂巢投影 | `GET /hive` | 蜂巢要的一切：小助 + 专员名单（skills / tools / trust / 此刻在忙什么 / stats）+ summary；拿不到时 store 用 bots + tasks 现拼同形兜底 |
+| 派活预判 | `POST /route` `{ task, botId? }` | 不调模型的分工预判（intent / steps / approvals / summary）；派活卡与快捷派活输入时防抖实时调用 |
+| 起手式 | `GET /suggestions` | 快捷派活的 6 条起手式模板 + 最近派过的活（来自真实任务） |
 | coding CLI 状态 | `GET /coders` | Claude Code 装了没 / 登录了没；失败只当空，不把连接判成 offline |
-| 新建 bot | `POST /bots` `{ name, role, brief, hue }` | superdesk 写 `.superdesk/bots.json` 并重建 Router 的 system 名单 |
-| 派活 / 再派一次 | `POST /dispatch` `{ task, source: "botfloor" }` | 统一入口，Router 决定派给谁；失败任务的「再派一次」把原标题重新派成新任务 |
+| 新建 bot | `POST /bots` `{ name, role, brief, hue, skills? }` | superdesk 写 `.superdesk/bots.json` 并重建 Router 的 system 名单 |
+| 派活 / 再派一次 | `POST /dispatch` `{ task, source, botId? }` | 统一入口，Router 决定派给谁；失败任务的「再派一次」把原标题重新派成新任务；快捷派活带 `source:"botfloor-quick"`，点名时带 `botId` |
 | 批准 / 拒绝 | `POST /tasks/:id/approve` `{ decisions: { <tool_use_id>: true/false }, decidedBy }` | 桌面 `decidedBy:"mac"`，手机 `"phone"` |
 
 ## 新建 bot
 
-侧栏「助手」分区头右侧的加号打开对话框（`features/bot-form.tsx`，用 `nsh/base` 的 `Dialog` 原生层，Esc / 点背景都能关）。抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责，外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`。
+侧栏「助手」分区头右侧的加号（或蜂巢里的「新建专员」格）打开对话框（`features/bot-form.tsx`，用 `nsh/base` 的 `Dialog` 原生层，Esc / 点背景都能关）。抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责、几样本事（可选，逗号分隔最多 6 个），外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`（带 `skills`，建好直接长在蜂巢里）。
 
-- superdesk 侧（`src/bots.ts`）：内置四条写死在 `SEED`（research / writer / ops / coder），新建的存 `.superdesk/bots.json`（重启不丢，代码升级不冲）；`POST /bots` 校验名字唯一、brief 非空。**自建 bot 只能是纯文本专员**：`kind:"ops"` / `kind:"code"` 会被 400 拒绝——会碰本机、要审批闸的能力不能自建（agentia 不会把 `@SubAgent` 内部的挂起冒泡到 run 层）。
+- superdesk 侧（`src/bots.ts`）：内置五条写死在 `SEED`（research / writer / ops / coder / translator），新建的存 `.superdesk/bots.json`（重启不丢，代码升级不冲）；`POST /bots` 校验名字唯一、brief 非空，`skills` 去重、最多 6 个、每个最多 8 字。**自建 bot 只能是纯文本专员**：`kind:"ops"` / `kind:"code"` 会被 400 拒绝——会碰本机、要审批闸的能力不能自建（agentia 不会把 `@SubAgent` 内部的挂起冒泡到 run 层）。
 - 路由靠数据：新建后 superdesk 立刻重建 Router（`createApp` 的菜单是装配期固定的），新的 system 名单把「名字（角色）botId=…：职责」列在「用户新建的助手」里；Router 用通用的 `delegate({ botId, task })` 派给它们，`delegate` 的子 agent system 在调用时按 `botId` 从 `BotDef` 现拼——所以加一个 bot 不需要新装饰器、不改代码。
 - botfloor 侧：名单每轮从 `GET /bots` 来，不再本地写死（本地只剩「小助」= Router 自己答时的归属）；任务归属遇到 `tool.input.tool === "delegate"` 就取 `input.botId`，步骤名显示「交给小译」。
 
@@ -72,6 +75,38 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - **步骤与审批卡**：`claude_code` 的步骤名是「用 Claude Code 改 botfloor」（`mode:"plan"` 是「用 Claude Code 看 botfloor」），下面一行等宽小注 `可改文件、跑命令 · /绝对路径`；审批卡标题「用你的 Claude Code 改 botfloor」，再下面是一块等宽终端预览：`$ claude -p "<task>" --output-format json --dangerously-skip-permissions`（plan 模式是 `--permission-mode plan`）和 `cwd`，批准前就能看清到底会跑什么命令、在哪个目录。
 - **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码那一行的第二行直接换成琥珀色的「Claude Code 未登录」；就绪时安静显示角色「写代码」。`/coders` 失败不影响看板在线判定。
 - **批准之后**：superdesk 才真正 spawn `claude -p …`；结果（改了什么、验证、费用）由 Router 写进 `finalText`，详情页「结果」里能看到；Claude Code 报错（例如没登录）也会被 Router 如实带回。
+
+## 蜂巢与快捷派活（v16：从「任务列表」到「一群专员」）
+
+v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一句话，不用懂 bot、不用挑人；系统用 `GET /hive`、`POST /route`、`GET /suggestions` 三个投影把「谁在忙、谁会什么、这句话会怎么拆」实时摆出来。
+
+### 蜂巢（`features/hive.tsx`）
+
+- **入口**：侧栏顶部一枚「蜂巢」入口（六边形图标 + 此刻在飞 / 待批摘要 / 待批数字徽章），点开切到蜂巢视图；侧栏任务四视图的象牙签同时淡出，再点任意任务视图 / 助手回到任务工作区。`view: "tasks" | "hive"`。
+- **蜂窝**：六边形不是 CSS clip-path（NSH 只支持 `inset()`），而是**上下两个三角（border 技巧）+ 中间矩形**拼的：外 164×190（47 + 96 + 47），内层缩进 2px（160×186：46 + 94 + 46），露出的 2px 就是状态描边；内层先铺不透明底（纸面 / 小助实心松绿）再叠一层身份色淡光，避免半透明直接叠在描边上变深。
+- **谁在蜂巢里**：`combRows` 按咬合行排——行 1 小研 / 小墨，行 2 小操 / **小助（正中，实心松绿 + 象牙字，待命 · 等你派活）** / 小码，行 3 小翻 / 新建专员，自建专员每 3 个追加一行；每行按格数做半格 / 一格偏移，行间 `marginTop: -48` 咬合。
+- **每格**：头像（随状态呼吸）、衬线名字、角色、状态点 + 文字（在忙 / 等你批准 / 空闲，小助是 正在调度 / 待命）、在忙时的当前任务标题、`N 次 · tokens tok`；描边颜色 = 选中（身份色）> 等批准（琥珀）> 在忙（身份色）> 小助（松绿）> 空闲（border）；选中时内层不变、描边整圈换成身份色。
+- **点一格**：右侧 292pt 面板从「LIVE · 此刻的蜂巢」换成**专员档案**（`hive-detail`）：大头像 + 衬线名字 + 状态、brief、「会的本事」skills 胶囊、「带的工具」等宽胶囊（researcher / writer / translator / delegate / screen_* / claude_code）、trust 提示条（approval 动手前要你批准 / router 只调度不亲自动手 / auto 独立上下文直接产出成品）、三格统计（经手任务 / 完成 / tokens）、松绿「派活给 X」按钮（小助是「快捷派活，让小助分」）和最近经手。
+- **不点**：右侧是此刻的蜂巢——活跃任务（待批准排前，点了 `openTaskFromHive` 回任务工作区并打开详情）、空时「蜂巢很安静」卡 + 快捷派活按钮、蜂窝名册（点了看档案）、最近完成 3 条。
+- **顶部**：`HIVE · 蜂巢调度台` eyebrow + 衬线 26「蜂巢」+ 一句说明 + 快捷派活按钮；下面汇总行：`N 在飞 · N 待你拍板 · N 位专员在忙 · N 位空闲 · 累计 tokens · $`；蜂窝区铺一层暖蜜色径向光晕。
+
+### 快捷派活（`features/quick.tsx`）
+
+- **唤起**：`⇧⌘Space`（桌面全局快捷键 `GlobalShortcut.register("shift+mod+space")`；同时写进 keymap 与「任务」菜单）、蜂巢顶部 / 空态按钮、托盘菜单「快捷派活…」、命令面板；手机头部右侧「⚡ 快捷派活」。
+- **浮层**（`Dialog` + 模糊遮罩，`w-[92%] max-w-[640px]`）：顶部 2px 松绿条 + zap 图标 + 标题 + 说明 + `⇧⌘Space` 键帽 + 关闭；大输入框（16.5pt，多行高度）+ 松绿「派活」；`指定交给 X ×` 点名胶囊；**实时分工**（`/route` 防抖 160ms：小研 调研分析 › 小墨 写稿整理 · 需 0 次批准 / 需 N 次批准，遇 `intent:"swarm"` 并行也列出）；空草稿时显示**起手式**（6 个模板：调研对比 / 调研成稿 / 并行调研 / 翻译润色 / 修个 bug / 本机操作）和**最近派过**（最近 4 条真实任务，点了填回输入框「再派一次」）。
+- **提交**：`⏎` / 派活 → `POST /dispatch { task, source:"botfloor-quick", botId? }`；成功关窗、切回任务工作区、清筛选、选中新任务并刷新；失败在浮层里红字说明并置 offline。打开时已开着再按快捷键只聚焦、不重置草稿。
+- **点名**：命令面板「派活给小助（自动分工）…」/「点名派活给 X…」、菜单栏「蜂巢 → 派活给 X…」、专员档案的「派活给 X」都会带着 `targetBotId` 打开（快捷派活或派活卡）。
+
+### 派活卡的升级（`features/composer.tsx`）
+
+- 草稿 / 点名变化时防抖 180ms 调 `/route`；一步的计划仍显示原来的「大概交给 X · 需批准 · 角色」（与本地预判一致不重复），**两步以上**滑出「预计分工」：色点 + 专员名（各带身份色）+ `›` 连接 + `顺次 / 并行` + `需 N 次批准 / 无需批准`。
+- 行尾「点名」展开专员名单胶囊（含「让小助自己分」），选中后出现「点名交给 X ×」chip、预判改成「按点名的来：X」并带着 `botId` 派活；再点「换人」可重选。
+- `focusComposer` / `focusSearch` 若当前在蜂巢会先切回任务工作区，等蒙版挂上再聚焦。
+
+### 桌面壳体（`App.tsx`）
+
+- `Application.setQuitMode("explicit")`：关窗不退出，应用藏在菜单栏；`Tray.set({ icon: hexagon, tooltip, title })`——托盘标题直接写「待批 N / 在飞 N」，菜单有 快捷派活… / 打开 BotFloor / 新建专员… / 退出 BotFloor；左键点托盘图标唤回主窗口。
+- 手机端：头部右侧「⚡ 快捷派活」按钮，`QuickPanel` 两端共用；手机底部派活栏也接 `/route`，多步时显示「预计分工 小研 → 小墨 · 顺次 / 并行 · 需 N 次批准」。
 
 ## 会话模式（v15：一次派活 = 多段 agent 会话）
 
@@ -98,7 +133,8 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - 待批准的卡片把动作、原因和 **批准 / 拒绝** 两个大按钮直接放在卡片里，不用点进去找。
 - 点卡片进整页详情（chevron 图标 +「返回」+ 右上「文档 / 会话」开关 + 状态、bot、衬线大标题、用时·tokens·成本、2px 进度线、步骤或会话流、批准区、结果/失败原因），底部派活栏只在列表页；会话模式在手机上同样显示参与者、派活气泡、专员会话卡（小研 / 小墨 / 小码 / 小操）和小助汇总回复，卡内批准按钮用 `md` 尺寸。
 - 安全区：根视图 `pt-[env(safe-area-inset-top)]`，底部 padding 用 `safeArea().bottom + keyboardFrame().height`（两个 env 不能在一个 `calc()` 里相加）。
-- 桌面专属的 `TitleBar` / 原生菜单栏 / 快捷键只在桌面装；手机上不挂 `installCommands`。
+- 桌面专属的 `TitleBar` / 原生菜单栏 / 托盘 / 全局快捷键只在桌面装；手机上不挂 `installCommands`。
+- 头部右侧「⚡ 快捷派活」（`phone-quick`）打开和桌面同一块 `QuickPanel`（宽度自适应 `92% / max 640`），底部派活栏同样会调 `/route` 显示多步 / 并行分工。
 
 ## 设计取向（v14：墨 × 米纸 × 松绿 × 衬线；v13 补骨架，v14 上材质与动效）
 
@@ -131,10 +167,15 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 
 | 入口 | 行为 |
 | --- | --- |
-| 菜单栏「任务」 | 命令面板… ⌘K ・ 派活… ⇧⌘K ・ 搜索任务… ⌘F ・ 批准当前任务 ⌘⏎ ・ 拒绝当前任务 ⌘⌫（按当前任务状态自动置灰） |
-| 菜单栏「视图」 | 全部/待批准/进行中/已结束 ⌘1–4（带勾选）・ 只看 Bot 子菜单 |
-| 快捷键 | 同上，`keymap.bind`（⌘K 开关命令面板，⇧⌘K 聚焦派活，⌘F 聚焦搜索，⌘1–4 切视图，⌘⏎ / ⌘⌫ 批准 / 拒绝当前） |
-| 命令面板 ⌘K | 浮层 + 搜索输入；三组命令实时过滤；⏎ 执行第一项；Esc / 点背景关闭；入口还有侧栏页脚和空态键帽 |
+| 菜单栏「任务」 | 快捷派活… ⇧⌘Space ・ 命令面板… ⌘K ・ 派活… ⇧⌘K ・ 搜索任务… ⌘F ・ 批准当前任务 ⌘⏎ ・ 拒绝当前任务 ⌘⌫（按当前任务状态自动置灰） |
+| 菜单栏「蜂巢」 | 打开蜂巢 ・ 回到任务工作区 ・ 派活给小助（自动分工）… ・ 派活给某位专员…（带点名聚焦派活卡） |
+| 菜单栏「视图」 | 全部/待批准/进行中/已结束 ⌘1–4（带勾选）・ 只看 Bot 子菜单（自动回到任务工作区） |
+| 快捷键 | 同上，`keymap.bind`（⇧⌘Space 快捷派活，⌘K 开关命令面板，⇧⌘K 聚焦派活，⌘F 聚焦搜索，⌘1–4 切视图，⌘⏎ / ⌘⌫ 批准 / 拒绝当前） |
+| 全局快捷键 / 托盘 | `⇧⌘Space` 在任何 App 里唤起快捷派活（先唤回主窗口）；菜单栏托盘图标显示待批 / 在飞数量，菜单含快捷派活 / 打开主窗口 / 新建专员 / 退出；关窗不退出（`quitMode: explicit`） |
+| 命令面板 ⌘K | 浮层 + 搜索输入；三组命令实时过滤（新增：快捷派活…、视图「蜂巢」、助手「只看 X」+「点名派活给 X…」）；⏎ 执行第一项；Esc / 点背景关闭；入口还有侧栏页脚和空态键帽 |
+| 侧栏「蜂巢」 | 切到蜂巢视图（专员蜂窝）；显示在飞 / 待批摘要与待批数字徽章；点任务视图或助手行回到任务工作区 |
+| 派活卡「预计分工 / 点名」 | 多步 / 并行任务滑出 `/route` 分工条；「点名」展开专员胶囊，选中生成「点名交给 X ×」，派活带 `botId` |
+| 快捷派活（手机头部 ⚡） | 同一块 QuickPanel：大输入 + 实时分工 + 起手式 + 最近派过；⏎ 派活带 `source:"botfloor-quick"` |
 | 列头搜索 | 按标题 / 结果 / 失败原因 / 步骤 / 助手名 / 待批准动作实时过滤；有查询时标题旁显示「N 个结果」，× 清空；搜不到给空状态 |
 | 列头刷新 | 立刻重新拉一次 /board、/bots、/coders |
 | 结果卡「复制」 | `Clipboard.writeText(finalText)`，成功后按钮短暂变「已复制」；需要 `capabilities.clipboard` |
@@ -171,7 +212,7 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 `theme.json` 两套值，界面没有裸 hex：浅色 `background #f3eee3` / `card #fffefb` / 墨 `#1c1915` / 松绿 primary `#1f5b47` / **墨色侧栏 `sidebar #191714` + `sidebar-active #f5f0e3`（象牙签）**；深色 `background #100e0c` / `card #1c1915` / primary `#63b28f` / `sidebar #080706` + `sidebar-active #27231d`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
 
 - `ui/type.ts` — `SERIF` / `MONO` 字族与 `EYEBROW` 小标题类。
-- `ui/icon.tsx` — 21 个单色 SVG（新增 `command` / `copy`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
+- `ui/icon.tsx` — 23 个单色 SVG（v16 新增 `hexagon` / `zap`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
 - `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[4px]`，`border-border bg-card`；`tone="ink"` 给墨色侧栏上的 `⌘F` / `⌘K`）。
 - `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走松绿 `bg-primary`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`；v14 起带按下缩放（0.97 / 0.94）与描边/阴影过渡。
 - `ui/badge.tsx` — `StatusBadge` = 6px 色点 + 11.5 文字。
@@ -180,21 +221,23 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - `ui/motion.ts` — `enterSpec / riseIn / dropIn / detailSpec / waveDelay`（入场 motion 与错峰 token）。
 - `ui/progress.tsx` — `ProgressLine`（2pt 轨道 + `scale` 填充 + `live` 时循环柔光）。
 - `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新），标题换任务时重播。
-- `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；模糊遮罩 + 内容 280ms 弹入）。
-- `features/composer.tsx` — 派活白纸卡（聚焦松绿描边 + 轻投影，预判行嵌在卡内；发送键弹入、预判行随 bot 切换重播）。
-- `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生）+ signals（`query` / `paletteOpen` / `detailMode` 等）+ 轮询 + `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
+- `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；新增快捷派活、蜂巢视图、点名派活；模糊遮罩 + 内容 280ms 弹入）。
+- `features/composer.tsx` — 派活白纸卡（聚焦松绿描边 + 轻投影，预判行嵌在卡内；多步 / 并行时滑出「预计分工」；行尾「点名」展开专员名单，选中生成点名胶囊；发送键弹入、预判行随 bot 切换重播）。
+- `features/hive.tsx` — 蜂巢视图：三角 + 矩形拼的六边形蜂窝（`HexOuter` / `HexInner` / `HexFrame`，描边状态色 + 身份色淡光）、`combRows` 咬合排布、`HiveHeader` 汇总、`HiveAside`「此刻的蜂巢」/ 专员档案（skills / tools / trust / stats / 派活）。
+- `features/quick.tsx` — 快捷派活浮层：大输入、点名胶囊、`PlanLine` 实时分工、`TemplateChips` 起手式、`RecentRow` 最近派过；`openQuick` / `submitQuick` 在 store。
+- `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生、`translator` 归属）+ signals（`query` / `paletteOpen` / `detailMode` / `view` / `hiveData` / `hiveFocus` / `routePlan` / `targetBotId` / `quick*` / `templates` / `recentAsks` 等）+ 轮询（并行拉 board/bots/coders/hive/suggestions）+ `hiveBotList` / `hiveSummary` 本地兜底 + `previewRouteSoon` / `previewQuickSoon` / `submitQuick` / `openHive` / `openTaskFromHive` / `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
 - `features/session.tsx` — 会话模式（`ModeSwitch`、「文档 / 会话」切换；参与者行、派活气泡、专员 / 小码 / 小操会话卡、`ApprovalInline` 就地审批、小助 `ReplyCard`、`PendingBlock`、`FailureBlock`、`copied` / `copyText`）。
 - `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、纸面、`ProgressLine`、弹入标签下划线；详情里的「文档 / 会话」切换）。
 
 ## 目录
 
 ```
-App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：列表列 388｜详情）；挂 BotForm / Palette
-App.test.tsx       30 个测试（桌面 25 + 手机 5，全部走 network 桩；v15 加：会话模式多段专员会话、会话内就地批准带 decidedBy、手机会话模式）
+App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：任务（列表列 388｜详情）或蜂巢；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette
+App.test.tsx       36 个测试（桌面 30 + 手机 6，全部走 network 桩；v16 加：蜂巢入口/专员档案/档案点名派活、⇧⌘Space 快捷派活 + 起手式 + /route 分工 + ⏎ 派活、派活卡多步分工 + 点名 + botId、新建专员 skills + 蜂巢档案、蜂巢点任务回任务工作区、手机快捷派活）
 theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深；含 sidebar-warn / danger / running 墨上色）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
 ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（纸面与侧栏材质）/ motion（入场 token）/ progress（进度线 + 柔光）
-features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session（v15 会话模式）/ phone / bot-form
+features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session / phone / bot-form / hive（v16 蜂巢）/ quick（v16 快捷派活）
 screenshot-v14-light.png         桌面浅色整窗（窗光纸纹 + 象牙签 + 待批准琥珀色 + 审批卡）
 screenshot-v14-dark.png          桌面深色整窗
 screenshot-v14-palette.png       ⌘K 命令面板（浅色，模糊遮罩 + 弹入）
@@ -207,6 +250,10 @@ screenshot-v15-approved.png      就地批准之后：已批准 · Mac · 等了
 phone-list-light.png  phone-list-dark.png                手机列表
 phone-detail-light.png  phone-detail-dark.png            手机详情
 phone-session.png                                        手机会话模式（深色：参与者换行 + 派活气泡 + 小研/小墨独立会话卡）
+screenshot-v16-hive.png           蜂巢（浅色）：小研/小墨/小操/小助/小码/小翻/小译/新建专员蜂窝 + 此刻的蜂巢
+screenshot-v16-detail.png         蜂巢选中「小翻」：身份色描边 + 专员档案（本事 / 工具 / trust / 统计 / 派活给 小翻）
+screenshot-v16-quick.png          ⇧⌘Space 快捷派活：一句话 + 实时分工（小研 › 小墨 · 无需批准）
+screenshot-v16-composer.png       派活卡点名小翻：点名胶囊 + 按点名的来 + 换人
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -244,4 +291,7 @@ phone-session.png                                        手机会话模式（�
 29. **`motion.style` 会盖掉组件自己的 class 样式**：`createMotion({ enter }).style` 是整套内联 `{ opacity, transform }`，展开到 `Button` / `BaseButton` 的 `style` 上会连带把它的 `transition` / 按下缩放一起顶没。给按钮加入场时在外面包一层 `<View style={m.style}>`，按钮保持自己的 class。
 30. **`createAnimatedValue(...).timing(...)` 的 `easing` 要的是 `Easing` 值**（`Easing.bezier(x1, y1, x2, y2)` 或 `Easing.cubicOut` 这类枚举），不能传 `cubic-bezier(…)` 字符串；字符串只给 `createMotion` 的 `easing` 和 CSS `transitionTimingFunction`。另外 `createMotion` / `createAnimatedValue` 自己遵守系统「减弱动态效果」，但 CSS 的 `active:scale-*` 不会——按下缩放要手动配 `motion-reduce:active:scale-100`。
 31. **动态入场的 motion 要建在组件函数体里一次**：`riseIn()` / `enterSpec()` 生成的 `motion.style` 一直用在同一个 `<View>` 上；重播用同一实例的 `m.play(spec)`（`detailSpec()` 这类纯数据可以每次新建）。「首次挂载不重播、值真变了才播」要靠闭包里的 `lastId` / `lastTitle` 守卫，否则每次响应式更新都会重演一遍入场。
-32. **同一时间只有热更新会话时，`nsh test --attach` 是驱动界面的捷径**：`printf '%s\n' 'await app.press("id:…"); await new Promise(r => setTimeout(r, 700))' | nsh test --attach` 可对正在跑的桌面或手机宿主点按钮 / 截图；`app.press` 只命中可点控件（`Input` 之类点不了，列表行用 `testID`），窗口级截图仍用 `screencapture -x -l <id>`。`app.wheel` 只在 headless 测试里支持，`--attach` 下会报 `ERR_NSH_TEST_UNSUPPORTED`；要给运行中的宿主滚屏，用 Swift `CGEvent(scrollWheelEvent2Source:)` 往详情区投滚轮事件（会话模式长列表的下半就是这样截的），长滚动面留个 `testID` 方便以后 headless 验证。
+33. **`clipPath` 在 NSH 里只认 `inset()`**：`polygon(...)` 会 `warn invalid value for style clipPath` 并被静默丢掉（六边形会被画成矩形）。六边形用**上下两个 0×0 三角（`border-l-[82px] border-r-[82px] border-b-[47px] border-*-transparent` + 一边实色）+ 中间矩形**拼；颜色类的 `border-b-card` / `border-t-chart-1/10` 都能用且跟着主题走。半透明的内层一定要先铺一张不透明的底（`bg-card` / `bg-primary`），否则 `bg-approval/10` 直接叠在描边上会透出描边色、整格发黑。
+34. **`BaseButton` 的 `class` 不带布局就会竖排**：`<BaseButton>` 默认不继承 `flex-row items-center`；自定义胶囊 / 图标行一定要自己写 `flex-row items-center gap-*`，否则图标、文字会上下叠出胶囊外（同时别在带 `bg-*` 的自定义选中行上再传 `selected={true}`，那会套一层原生选中底色；选中态用 class 自己画，参考 `HiveEntry` / `BotRow`）。
+35. **`<If when={x !== null}>` 的 children 会在 false 时也先求值一次**：里面不能写 `x()!.foo` / `x()!.map(...)`，会用空值取属性直接崩（`quick.tsx` 的 `PlanLine` / `hive.tsx` 的 `focusBot` 都改成 `x()?.foo ?? []` / 常量兜底）。同理，条件层的 `HexInner` 不要用 `<If>` 包，直接用透明 paint 常驻渲染，避免被 eager 挂载盖住图层。
+36. **同一时间只有热更新会话时，`nsh test --attach` 是驱动界面的捷径**：`printf '%s\n' 'await app.press("id:…"); await new Promise(r => setTimeout(r, 700))' | nsh test --attach` 可对正在跑的桌面或手机宿主点按钮 / 截图；`app.press` 只命中可点控件（`Input` 之类点不了，列表行用 `testID`），窗口级截图仍用 `screencapture -x -l <id>`。`app.wheel` 只在 headless 测试里支持，`--attach` 下会报 `ERR_NSH_TEST_UNSUPPORTED`；要给运行中的宿主滚屏，用 Swift `CGEvent(scrollWheelEvent2Source:)` 往详情区投滚轮事件（会话模式长列表的下半就是这样截的），长滚动面留个 `testID` 方便以后 headless 验证。

@@ -76,7 +76,7 @@ export interface Board {
   recent: TaskRecord[];
 }
 
-/** superdesk 的 bot 定义：内置 research / writer / ops / coder + 用户新建的纯文本专员 */
+/** superdesk 的 bot 定义：内置 research / writer / translator / ops / coder + 用户新建的纯文本专员 */
 export interface BotDto {
   id: string;
   name: string;
@@ -86,7 +86,78 @@ export interface BotDto {
   /** text=纯文本专员 ops=本机操作 code=写代码（调本机 Claude Code） */
   kind: "text" | "ops" | "code";
   builtin?: boolean;
+  /** 擅长的事（短标签） */
+  skills?: string[];
   createdAt?: number;
+}
+
+/** GET /hive：一位专员此刻的蜂巢投影 */
+export interface HiveBotDto {
+  id: string;
+  name: string;
+  role: string;
+  brief: string;
+  hue: number;
+  kind: "router" | "text" | "ops" | "code";
+  builtin: boolean;
+  skills: string[];
+  tools: string[];
+  trust: "approval" | "auto" | "router";
+  status: "working" | "waiting" | "idle";
+  currentTaskId: string | null;
+  currentTitle: string | null;
+  activeCount: number;
+  stats: { total: number; done: number; failed: number; tokens: number; cost: number };
+}
+
+export interface HiveResponse {
+  summary: {
+    total: number;
+    inFlight: number;
+    needsAction: number;
+    tokensTotal: number;
+    costTotal: number;
+    working: number;
+    waiting: number;
+    idle: number;
+  };
+  bots: HiveBotDto[];
+}
+
+/** POST /route：派活前的分工预判（不调模型） */
+export interface RouteStepDto {
+  botId: string;
+  name: string;
+  role: string;
+  action: string;
+  needsApproval: boolean;
+}
+
+export interface RoutePlanDto {
+  task: string;
+  intent: string;
+  steps: RouteStepDto[];
+  approvals: number;
+  summary: string;
+  heuristic: boolean;
+}
+
+export interface TemplateDto {
+  id: string;
+  label: string;
+  prompt: string;
+  botIds: string[];
+}
+
+export interface RecentDto {
+  taskId: string;
+  title: string;
+  status: string;
+}
+
+export interface SuggestionsDto {
+  templates: TemplateDto[];
+  recent: RecentDto[];
 }
 
 /** GET /coders：本机 coding CLI 检测（Claude Code 装了没 / 登录了没） */
@@ -115,11 +186,18 @@ export async function fetchBoard(): Promise<Board> {
   return (await res.json()) as Board;
 }
 
-export async function postDispatch(task: string): Promise<{ taskId: string }> {
+export async function postDispatch(
+  task: string,
+  opts?: { botId?: string; source?: string },
+): Promise<{ taskId: string }> {
   const res = await fetch(`${API_BASE}/dispatch`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ task, source: "botfloor" }),
+    body: JSON.stringify({
+      task,
+      source: opts?.source ?? "botfloor",
+      ...(opts?.botId ? { botId: opts.botId } : {}),
+    }),
   });
   if (!res.ok) throw new Error(await errorText(res));
   return (await res.json()) as { taskId: string };
@@ -152,6 +230,7 @@ export async function postBot(input: {
   role: string;
   brief: string;
   hue: number;
+  skills?: string[];
 }): Promise<BotDto> {
   const res = await fetch(`${API_BASE}/bots`, {
     method: "POST",
@@ -168,4 +247,29 @@ export async function fetchCoders(): Promise<CoderDto[]> {
   if (!res.ok) throw new Error(await errorText(res));
   const body = (await res.json()) as { coders: CoderDto[] };
   return body.coders;
+}
+
+/** 蜂巢投影：专员状态 / 技能 / 工具 / 统计（老服务没有这个端点时由 store 本地兜底） */
+export async function fetchHive(): Promise<HiveResponse> {
+  const res = await fetch(`${API_BASE}/hive`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as HiveResponse;
+}
+
+/** 派活预判：这句话大概交给谁、要不要批准 */
+export async function postRoute(task: string, botId?: string): Promise<RoutePlanDto> {
+  const res = await fetch(`${API_BASE}/route`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ task, ...(botId ? { botId } : {}) }),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as RoutePlanDto;
+}
+
+/** 快捷派活的起手式 + 最近派过的活 */
+export async function fetchSuggestions(): Promise<SuggestionsDto> {
+  const res = await fetch(`${API_BASE}/suggestions`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as SuggestionsDto;
 }

@@ -18,8 +18,10 @@ import {
   filter,
   focusSearch,
   openBotForm,
+  openHive,
   openPalette,
   setFilter,
+  view,
   type Bot,
   type FilterId,
 } from "./store";
@@ -48,9 +50,61 @@ const ROW_OFF =
 const SECTION_LABEL = "text-[10.5px] font-semibold tracking-[0.06em] text-sidebar-muted-foreground";
 
 function navIndex(): number {
-  if (botFilter() !== null) return -1;
+  if (view() !== "tasks" || botFilter() !== null) return -1;
   const i = NAV.findIndex((n) => n.id === filter());
   return i < 0 ? 0 : i;
+}
+
+/** 侧栏顶部的「蜂巢」入口：不只是一个视图切换，它带着此刻蜂巢里的动静（在飞 / 待批） */
+function HiveEntry() {
+  const selected = () => view() === "hive";
+  const busy = () => counts().running;
+  const waiting = () => counts().approval;
+  return (
+    <BaseButton
+      testID="nav-hive"
+      onPress={openHive}
+      class={`h-[46px] flex-row items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,color,transform,box-shadow] duration-200 ease-out active:scale-[0.985] motion-reduce:active:scale-100 ${
+        selected()
+          ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
+          : "bg-sidebar-foreground/[0.06] text-sidebar-foreground hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15"
+      }`}
+    >
+      <View
+        class={`size-8 shrink-0 items-center justify-center rounded-[8px] ${
+          selected() ? "bg-sidebar-foreground/10" : "bg-sidebar-foreground/8"
+        }`}
+      >
+        <Icon
+          name="hexagon"
+          class={`size-[18px] ${selected() ? "tint-sidebar-active-foreground" : "tint-sidebar-foreground/80"}`}
+        />
+      </View>
+      <View class="min-w-0 flex-1 flex-col gap-0.5">
+        <Text
+          class={`text-[13px] leading-none tracking-[-0.005em] ${
+            selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
+          }`}
+        >
+          蜂巢
+        </Text>
+        <Text
+          class={`truncate text-[10.5px] leading-none ${
+            selected() ? "text-sidebar-active-foreground/65" : "text-sidebar-muted-foreground"
+          }`}
+        >
+          {busy() > 0 || waiting() > 0
+            ? `${busy() > 0 ? `${busy()} 在飞` : ""}${busy() > 0 && waiting() > 0 ? " · " : ""}${waiting() > 0 ? `${waiting()} 待批` : ""}`
+            : "专员蜂窝 · 点名派活"}
+        </Text>
+      </View>
+      <If when={waiting() > 0 && !selected()}>
+        <View class="h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-sidebar-warn/90 px-1.5">
+          <Text class="text-[10.5px] font-semibold tabular-nums text-sidebar">{waiting()}</Text>
+        </View>
+      </If>
+    </BaseButton>
+  );
 }
 
 function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
@@ -121,8 +175,11 @@ function BotRow(props: { bot: () => Bot }) {
   return (
     <BaseButton
       testID={`bot-${bot().id}`}
-      selected={selected()}
-      onPress={() => botFilter.set(selected() ? null : bot().id)}
+      onPress={() => {
+        // 从蜂巢点助手名册：回到任务工作区只看这位
+        view.set("tasks");
+        botFilter.set(selected() ? null : bot().id);
+      }}
       class={`h-11 gap-2.5 rounded-[8px] px-2 ${ROW} active:scale-[0.98] motion-reduce:active:scale-100 ${
         selected()
           ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
@@ -226,6 +283,10 @@ export function Sidebar() {
       </View>
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
+        <View class="px-3 pt-3">
+          <HiveEntry />
+        </View>
+
         <View class="px-3 pt-3">
           <View class="h-7 flex-row items-center px-2.5">
             <Text class={SECTION_LABEL}>任务</Text>

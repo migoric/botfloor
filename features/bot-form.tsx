@@ -9,6 +9,7 @@ import {
   botDraftHue,
   botDraftName,
   botDraftRole,
+  botDraftSkills,
   botFormError,
   botFormOpen,
   botSaving,
@@ -17,8 +18,9 @@ import {
 } from "./store";
 
 /**
- * 新建 bot 对话框：像 Mira 的「新建助手」——只问名字、一个角色标签、一句话职责，
- * 再加一个身份色（和侧栏头像同一套 5 色）。提交后 POST /bots，superdesk 写盘并重建 Router 名单。
+ * 新建 bot 对话框：像 Mira 的「新建助手」——只问名字、一个角色标签、一句话职责、几样本事（可选），
+ * 再加一个身份色（和侧栏头像同一套 5 色）。提交后 POST /bots，superdesk 写盘并重建 Router 名单；
+ * 建好的专员会直接长在蜂巢里（多一格六边形），蜂巢档案里能看到它的本事与工具。
  * 用 nsh/base 的 Dialog（原生层、Esc/点背景关闭、关闭后焦点回到原控件），不是手搭的遮罩；
  * 遮罩带一层模糊，卡片本身从 97% 放大到 100% 并上浮 6pt（280ms soft settle）。
  * 自建 bot 只能是纯文本专员：会碰本机、要审批闸的能力不能自建（服务端会拒绝）。
@@ -125,7 +127,7 @@ export function BotForm() {
             新建 bot
           </Text>
           <Text class="text-xs leading-relaxed text-muted-foreground">
-            写清它帮你做什么。建好后它出现在侧栏，Router 派活时会按职责找它。
+            写清它帮你做什么。建好后它长在蜂巢里，Router 派活时会按职责和本事找它。
           </Text>
         </View>
 
@@ -166,6 +168,14 @@ export function BotForm() {
             value={botDraftBrief}
             onInput={(v) => botDraftBrief.set(v)}
             placeholder="比如：把中英文材料互译，保留术语不意译"
+          />
+          <TextField
+            label="会的本事"
+            hint="可选，用逗号隔开，最多 6 个"
+            testID="bot-skills"
+            value={botDraftSkills}
+            onInput={(v) => botDraftSkills.set(v)}
+            placeholder="比如：中英互译，保留术语，润色"
           />
         </View>
 

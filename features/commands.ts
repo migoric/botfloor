@@ -7,10 +7,15 @@ import {
   filter,
   focusComposer,
   focusSearch,
+  openHive,
+  openQuick,
+  openTaskView,
   rejectSelected,
   selectedTask,
   setFilter,
+  setTargetBot,
   togglePalette,
+  view,
 } from "./store";
 
 /**
@@ -22,6 +27,7 @@ export function installCommands() {
   effect(() => {
     const unbind = keymap.bind({
       "mod+k": togglePalette,
+      "shift+mod+space": () => openQuick(),
       "mod+shift+k": focusComposer,
       "mod+f": focusSearch,
       "mod+1": () => setFilter("all"),
@@ -43,12 +49,26 @@ export function installCommands() {
       {
         label: "任务",
         submenu: [
+          { label: "快捷派活…", shortcut: "shift+mod+space", onSelect: () => openQuick() },
           { label: "命令面板…", shortcut: "mod+k", onSelect: togglePalette },
           { label: "派活…", shortcut: "mod+shift+k", onSelect: focusComposer },
           { label: "搜索任务…", shortcut: "mod+f", onSelect: focusSearch },
           { type: "separator" },
           { label: "批准当前任务", shortcut: "mod+enter", disabled: !canApprove, onSelect: approveSelected },
           { label: "拒绝当前任务", shortcut: "mod+backspace", disabled: !canApprove, onSelect: rejectSelected },
+        ],
+      },
+      {
+        label: "蜂巢",
+        submenu: [
+          { label: "打开蜂巢", checked: view() === "hive", onSelect: openHive },
+          { label: "回到任务工作区", checked: view() === "tasks", onSelect: openTaskView },
+          { type: "separator" },
+          ...bots().map((b) =>
+            b.id === "assistant"
+              ? { label: "派活给小助（自动分工）…", onSelect: () => { openTaskView(); setTargetBot(null); focusComposer(); } }
+              : { label: `派活给 ${b.name}…`, onSelect: () => { openTaskView(); setTargetBot(b.id); focusComposer(); } },
+          ),
         ],
       },
       {
@@ -63,8 +83,11 @@ export function installCommands() {
             label: "只看 Bot",
             submenu: bots().map((b) => ({
               label: b.name,
-              checked: botFilter() === b.id,
-              onSelect: () => botFilter.set(botFilter() === b.id ? null : b.id),
+              checked: view() === "tasks" && botFilter() === b.id,
+              onSelect: () => {
+                openTaskView();
+                botFilter.set(botFilter() === b.id ? null : b.id);
+              },
             })),
           },
         ],

@@ -12,6 +12,8 @@ import {
   focusComposer,
   focusSearch,
   openBotForm,
+  openHive,
+  openQuick,
   paletteOpen,
   paletteQuery,
   paletteRef,
@@ -19,6 +21,7 @@ import {
   selectedTask,
   sending,
   setFilter,
+  setTargetBot,
   tasks,
   type FilterId,
 } from "./store";
@@ -64,6 +67,17 @@ const GROUP_ORDER: Cmd["group"][] = ["动作", "视图", "助手"];
 function buildCommands(): Cmd[] {
   const list: Cmd[] = [];
 
+  list.push({
+    id: "quick",
+    group: "动作",
+    label: "快捷派活…",
+    icon: "zap",
+    hint: "⇧⌘Space",
+    run: () => {
+      closePalette();
+      openQuick();
+    },
+  });
   list.push({
     id: "dispatch",
     group: "动作",
@@ -112,6 +126,18 @@ function buildCommands(): Cmd[] {
     });
   }
 
+  list.push({
+    id: "view-hive",
+    group: "视图",
+    label: "蜂巢",
+    icon: "hexagon",
+    hint: "专员蜂窝",
+    run: () => {
+      closePalette();
+      openHive();
+    },
+  });
+
   const c = counts();
   for (const v of VIEWS) {
     list.push({
@@ -140,6 +166,18 @@ function buildCommands(): Cmd[] {
         closePalette();
         setFilter("all");
         botFilter.set(b.id);
+      },
+    });
+    list.push({
+      id: `ask-${b.id}`,
+      group: "助手",
+      label: b.id === "assistant" ? "派活给小助（自动分工）…" : `点名派活给 ${b.name}…`,
+      dot: HUE_DOT[b.hue] ?? HUE_DOT[1],
+      run: () => {
+        closePalette();
+        if (b.id === "assistant") setTargetBot(null);
+        else setTargetBot(b.id);
+        focusComposer();
       },
     });
   }

@@ -4,13 +4,21 @@ import {
   fetchBoard,
   fetchBots,
   fetchCoders,
+  fetchHive,
+  fetchSuggestions,
   postBot,
   postDecision,
   postDispatch,
+  postRoute,
   type BotDto,
   type CoderDto,
   type ContentBlock,
+  type HiveBotDto,
+  type HiveResponse,
+  type RecentDto,
+  type RoutePlanDto,
   type TaskRecord,
+  type TemplateDto,
   type TraceEvent,
   type TraceSpan,
 } from "./api";
@@ -123,6 +131,8 @@ export interface Bot {
   /** superdesk 内置的专员；用户新建的为 false */
   builtin?: boolean;
   kind?: "text" | "ops" | "code" | "router";
+  /** 擅长的事（短标签，来自 BotDef.skills） */
+  skills?: string[];
 }
 
 export type FilterId = "all" | "approval" | "running" | "done";
@@ -149,6 +159,7 @@ function fromDto(d: BotDto): Bot {
     hue: d.hue,
     builtin: d.builtin === true,
     kind: d.kind,
+    skills: d.skills ?? [],
     // 小操（ops）动界面，小码（code）动项目代码——都要人批准；小码实际调的是本机 Claude Code
     acts: d.kind === "ops" || d.kind === "code",
   };
@@ -224,6 +235,7 @@ function toolStepLabel(tool: string, input: Record<string, unknown>): string {
   if (tool === "screen_set_text") return `填写 ${String(input.id ?? "输入框")}`;
   if (tool === "researcher") return "派给小研调研";
   if (tool === "writer") return "派给小墨写稿";
+  if (tool === "translator") return "派给小翻翻译";
   if (tool === "delegate") {
     const b = bots().find((x) => x.id === String(input.botId ?? ""));
     return b ? `交给${b.name}` : "派给助手";
@@ -311,6 +323,7 @@ function derive(rec: TaskRecord): Derived {
     else if (tool === "claude_code") workers.add("coder");
     else if (tool === "researcher") workers.add("research");
     else if (tool === "writer") workers.add("writer");
+    else if (tool === "translator") workers.add("translator");
     else if (tool === "delegate") workers.add(typeof input.botId === "string" && input.botId ? input.botId : "assistant");
   };
 
@@ -319,6 +332,7 @@ function derive(rec: TaskRecord): Derived {
     if (typeof sub === "string") {
       if (/writ/i.test(sub)) workers.add("writer");
       else if (/research/i.test(sub)) workers.add("research");
+      else if (/translat/i.test(sub)) workers.add("translator");
     }
     for (const ev of span.events ?? []) events.push(ev);
   }
@@ -577,15 +591,23 @@ function buildSessions(rec: TaskRecord, steps: Step[]): AgentSession[] {
       coder.entries.push(e);
       if (coder.ask === null && e.ask) coder.ask = e.ask;
       if (coder.at === null) coder.at = r.at;
-    } else if (r.tool === "researcher" || r.tool === "writer" || r.tool === "delegate") {
+    } else if (r.tool === "researcher" || r.tool === "writer" || r.tool === "translator" || r.tool === "delegate") {
       const botId =
-        r.tool === "delegate" ? String(r.input.botId ?? "") || "assistant" : r.tool === "researcher" ? "research" : "writer";
+        r.tool === "delegate"
+          ? String(r.input.botId ?? "") || "assistant"
+          : r.tool === "researcher"
+            ? "research"
+            : r.tool === "translator"
+              ? "translator"
+              : "writer";
       const ask =
         r.tool === "delegate"
           ? String(r.input.task ?? "")
           : r.tool === "researcher"
             ? String(r.input.question ?? "")
-            : String(r.input.brief ?? "");
+            : r.tool === "translator"
+              ? String(r.input.text ?? "")
+              : String(r.input.brief ?? "");
       sessions.push({
         id: `session:${id}`,
         botId,
@@ -666,6 +688,279 @@ export const paletteOpen = signal(false);
 export const paletteQuery = signal("");
 export const paletteRef = signal<InputRef>();
 
+// ---------------------------------------------------------------- 视图：任务 / 蜂巢
+
+/** 桌面端主区：任务工作区（列表 + 详情）或蜂巢（专员的蜂窝地图） */
+export type ViewId = "tasks" | "hive";
+export const view = signal<ViewId>("tasks");
+export function openHive() {
+  view.set("hive");
+  botFilter.set(null);
+}
+export function openTaskView() {
+  view.set("tasks");
+}
+
+// ---------------------------------------------------------------- 蜂巢
+
+export const hiveData = signal<HiveResponse | null>(null);
+/** 蜂巢里点选的专员；null = 右侧显示「此刻的蜂巢」 */
+export const hiveFocus = signal<string | null>(null);
+export function focusHiveBot(id: string | null) {
+  hiveFocus.set(id);
+}
+
+const SKILLS_FALLBACK: Record<string, string[]> = {
+  assistant: ["听懂意图", "分工调度", "汇总成稿"],
+  research: ["检索", "对比", "分析"],
+  writer: ["起草", "润色", "摘要"],
+  ops: ["读界面", "点击", "填表"],
+  coder: ["改代码", "修 bug", "跑测试"],
+  translator: ["中英互译", "保留术语"],
+};
+
+function toolsFallback(id: string, kind?: string): string[] {
+  if (id === "assistant") return ["researcher", "writer", "translator", "delegate", "screen_*", "claude_code"];
+  if (kind === "ops" || id === "ops") return ["screen_snapshot", "screen_click", "screen_set_text"];
+  if (kind === "code" || id === "coder") return ["claude_code"];
+  if (id === "research") return ["researcher"];
+  if (id === "writer") return ["writer"];
+  if (id === "translator") return ["translator"];
+  return ["delegate"];
+}
+
+/**
+ * 蜂巢里的专员：优先用 superdesk /hive 的投影（技能、工具、此刻在忙什么、统计都算好了）；
+ * 老服务或 /hive 暂时拿不到时，用本地的 bots + tasks 现拼一份同形的兜底——不显示空屏。
+ */
+export function hiveBotList(): HiveBotDto[] {
+  const data = hiveData();
+  if (data) return data.bots;
+  const list = bots();
+  const router = list.find((b) => b.id === "assistant");
+  const out: HiveBotDto[] = [];
+  const build = (id: string, name: string, role: string, brief: string, hue: number, kind: HiveBotDto["kind"], builtin: boolean, skills: string[]) => {
+    const mine = tasks().filter((t) => t.botId === id);
+    const waiting = mine.filter((t) => t.state === "needs_approval");
+    const working = mine.filter((t) => t.state === "running" || t.state === "queued");
+    const current = waiting[0] ?? working[0];
+    const active = id === "assistant" ? tasks().filter((t) => t.state === "needs_approval" || t.state === "running" || t.state === "queued") : [...waiting, ...working];
+    const status: HiveBotDto["status"] = waiting.length > 0 ? "waiting" : working.length > 0 ? "working" : "idle";
+    out.push({
+      id,
+      name,
+      role,
+      brief,
+      hue,
+      kind,
+      builtin,
+      skills,
+      tools: toolsFallback(id, kind === "router" ? undefined : kind),
+      trust: kind === "router" ? "router" : kind === "ops" || kind === "code" ? "approval" : "auto",
+      status,
+      currentTaskId: (id === "assistant" ? active[0]?.id : current?.id) ?? null,
+      currentTitle: (id === "assistant" ? active[0]?.title : current?.title) ?? null,
+      activeCount: active.length,
+      stats: {
+        total: mine.length,
+        done: mine.filter((t) => t.state === "done").length,
+        failed: mine.filter((t) => t.state === "failed").length,
+        tokens: mine.reduce((n, t) => n + t.tokens, 0),
+        cost: mine.reduce((n, t) => n + t.cost, 0),
+      },
+    });
+  };
+  build(
+    "assistant",
+    router?.name ?? "小助",
+    router?.role ?? "统一入口",
+    "听一句话派活，拆给最合适的专员，再把结果汇总成一段回复。",
+    router?.hue ?? 5,
+    "router",
+    true,
+    SKILLS_FALLBACK.assistant,
+  );
+  for (const b of list) {
+    if (b.id === "assistant") continue;
+    build(
+      b.id,
+      b.name,
+      b.role,
+      b.brief ?? "",
+      b.hue,
+      b.id === "ops" ? "ops" : b.id === "coder" ? "code" : "text",
+      b.builtin === true,
+      b.skills && b.skills.length > 0 ? b.skills : (SKILLS_FALLBACK[b.id] ?? (b.role ? [b.role] : [])),
+    );
+  }
+  return out;
+}
+
+export function hiveSummary(): HiveResponse["summary"] {
+  const data = hiveData();
+  if (data) return data.summary;
+  const list = hiveBotList();
+  const cells = list.filter((b) => b.kind !== "router");
+  return {
+    total: tasks().length,
+    inFlight: tasks().filter((t) => t.state === "running" || t.state === "queued").length,
+    needsAction: tasks().filter((t) => t.state === "needs_approval").length,
+    tokensTotal: tasks().reduce((n, t) => n + t.tokens, 0),
+    costTotal: tasks().reduce((n, t) => n + t.cost, 0),
+    working: cells.filter((b) => b.status === "working").length,
+    waiting: cells.filter((b) => b.status === "waiting").length,
+    idle: cells.filter((b) => b.status === "idle").length,
+  };
+}
+
+// ---------------------------------------------------------------- 派活预判（/route）
+
+export const routePlan = signal<RoutePlanDto | null>(null);
+/** 点名交给某位专员（null = 让小助自己判断） */
+export const targetBotId = signal<string | null>(null);
+let routeSeq = 0;
+let routeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 调 superdesk 的 /route 预判分工；本地 routePreview 立即先给结果，远端结果回来再替换 */
+export function previewRouteSoon(text: string, botId: string | null): void {
+  if (routeTimer) clearTimeout(routeTimer);
+  const q = text.trim();
+  if (!q) {
+    routeSeq++;
+    routePlan.set(null);
+    return;
+  }
+  routeTimer = setTimeout(() => {
+    const seq = ++routeSeq;
+    void postRoute(q, botId ?? undefined)
+      .then((plan) => {
+        if (seq !== routeSeq) return;
+        // 文本已经变了就不落旧结果
+        if (draft().trim() !== q) return;
+        routePlan.set(plan);
+      })
+      .catch(() => {
+        if (seq === routeSeq) routePlan.set(null);
+      });
+  }, 180);
+}
+
+export function setTargetBot(id: string | null) {
+  targetBotId.set(id);
+  previewRouteSoon(draft(), id);
+}
+
+// ---------------------------------------------------------------- 快捷派活（⇧⌘Space）
+
+export const quickOpen = signal(false);
+export const quickDraft = signal("");
+export const quickTarget = signal<string | null>(null);
+export const quickPlan = signal<RoutePlanDto | null>(null);
+export const quickSending = signal(false);
+export const quickError = signal<string | null>(null);
+export const quickRef = signal<InputRef>();
+let quickSeq = 0;
+let quickTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 快捷派活里远端 /route 还没回来时的即时预判（和派活卡同一套规则） */
+export function quickFallbackBot(): Bot | null {
+  const q = quickDraft().trim();
+  if (!q) return null;
+  const t = quickTarget();
+  if (t) {
+    const picked = bots().find((b) => b.id === t);
+    if (picked) return picked;
+  }
+  return pickBot(q);
+}
+
+export function openQuick(botId?: string | null) {
+  // 已经开着（例如快捷键与菜单同时触发）：不重置草稿，只把焦点交回输入框
+  if (quickOpen()) {
+    if (botId !== undefined && botId !== quickTarget()) {
+      quickTarget.set(botId);
+      setTimeout(() => quickRef()?.focus(), 40);
+    } else {
+      quickRef()?.focus();
+    }
+    return;
+  }
+  quickError.set(null);
+  quickDraft.set("");
+  quickPlan.set(null);
+  quickSeq++;
+  if (botId !== undefined) quickTarget.set(botId);
+  else quickTarget.set(null);
+  quickOpen.set(true);
+  setTimeout(() => quickRef()?.focus(), 70);
+}
+
+export function closeQuick() {
+  if (quickSending()) return;
+  quickOpen.set(false);
+  quickError.set(null);
+}
+
+/** 快捷派活里的实时分工预览（防抖 160ms）；点名了专员就按点名的算 */
+export function previewQuickSoon(text: string, botId: string | null): void {
+  if (quickTimer) clearTimeout(quickTimer);
+  const q = text.trim();
+  if (!q) {
+    quickSeq++;
+    quickPlan.set(null);
+    return;
+  }
+  quickTimer = setTimeout(() => {
+    const seq = ++quickSeq;
+    void postRoute(q, botId ?? undefined)
+      .then((plan) => {
+        if (seq === quickSeq && quickDraft().trim() === q) quickPlan.set(plan);
+      })
+      .catch(() => {
+        if (seq === quickSeq) quickPlan.set(null);
+      });
+  }, 160);
+}
+
+/** 提交快捷派活：真打 POST /dispatch（带 source=botfloor-quick），成功关窗并选中新任务 */
+export async function submitQuick(): Promise<void> {
+  const text = quickDraft().trim();
+  if (!text || quickSending()) return;
+  quickSending.set(true);
+  quickError.set(null);
+  try {
+    const res = await postDispatch(text, { botId: quickTarget() ?? undefined, source: "botfloor-quick" });
+    quickDraft.set("");
+    quickOpen.set(false);
+    if (view() !== "tasks") view.set("tasks");
+    if (filter() === "done" || filter() === "approval") {
+      filter.set("all");
+      botFilter.set(null);
+    }
+    query.set("");
+    selectedId.set(res.taskId);
+    await refresh();
+  } catch (e) {
+    quickError.set(messageOf(e));
+    connection.set("offline");
+    syncError.set(messageOf(e));
+  } finally {
+    quickSending.set(false);
+  }
+}
+
+/** 快捷起手式（模板）+ 最近派过的活：来自 /suggestions，拿不到就用本地这份兜底 */
+export const DEFAULT_TEMPLATES: TemplateDto[] = [
+  { id: "research", label: "调研对比", prompt: "帮我对比一下 MCP 和 A2A 的差异，给出结论和三条建议", botIds: ["research"] },
+  { id: "multi", label: "调研成稿", prompt: "帮我调研 NSH 的动效写法，再整理成一份周报", botIds: ["research", "writer"] },
+  { id: "swarm", label: "并行调研", prompt: "同时帮我查一下 MCP 和 A2A 两个方向，并行对比后给我结论", botIds: ["research"] },
+  { id: "translate", label: "翻译润色", prompt: "把“今天天气不错，适合出去走走。”翻译成地道的英文", botIds: ["translator"] },
+  { id: "bug", label: "修个 bug", prompt: "在 botfloor 里修一个示例 bug", botIds: ["coder"] },
+  { id: "ops", label: "本机操作", prompt: "帮我打开邮件写一封测试邮件", botIds: ["ops"] },
+];
+export const templates = signal<TemplateDto[]>(DEFAULT_TEMPLATES);
+export const recentAsks = signal<RecentDto[]>([]);
+
 function messageOf(e: unknown): string {
   if (e instanceof Error && e.message) return e.message;
   const s = String(e ?? "");
@@ -684,11 +979,13 @@ export async function refresh(): Promise<void> {
   inflight = true;
   try {
     // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单；
-    // /coders 只是旁路状态（老服务没有这个端点也不该把整条连接判成 offline），失败就当空
-    const [board, serverBots, serverCoders] = await Promise.all([
+    // /coders、/hive、/suggestions 是旁路状态（老服务没有这些端点、或暂时失败，不该把整条连接判成 offline）
+    const [board, serverBots, serverCoders, hive, suggestions] = await Promise.all([
       fetchBoard(),
       fetchBots(),
       fetchCoders().catch(() => [] as CoderDto[]),
+      fetchHive().catch(() => null),
+      fetchSuggestions().catch(() => null),
     ]);
     const seen: Record<string, TaskRecord> = {};
     for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
@@ -696,6 +993,11 @@ export async function refresh(): Promise<void> {
     mapped.sort((a, b) => b.createdAt - a.createdAt);
     bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
     coders.set(serverCoders);
+    hiveData.set(hive);
+    if (suggestions) {
+      templates.set(suggestions.templates);
+      recentAsks.set(suggestions.recent);
+    }
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
@@ -712,10 +1014,21 @@ export async function refresh(): Promise<void> {
 }
 
 export function focusComposer() {
+  // 在蜂巢里也可以从菜单 / 命令面板直接来派活：先切回任务工作区，等蒙版挂上再把焦点交给输入框
+  if (view() !== "tasks") {
+    view.set("tasks");
+    setTimeout(() => composerRef()?.focus(), 40);
+    return;
+  }
   composerRef()?.focus();
 }
 
 export function focusSearch() {
+  if (view() !== "tasks") {
+    view.set("tasks");
+    setTimeout(() => searchRef()?.focus(), 40);
+    return;
+  }
   searchRef()?.focus();
 }
 
@@ -739,6 +1052,7 @@ export const botFormOpen = signal(false);
 export const botDraftName = signal("");
 export const botDraftRole = signal("");
 export const botDraftBrief = signal("");
+export const botDraftSkills = signal("");
 export const botDraftHue = signal(4);
 export const botSaving = signal(false);
 export const botFormError = signal<string | null>(null);
@@ -753,6 +1067,7 @@ export function openBotForm() {
   botDraftName.set("");
   botDraftRole.set("");
   botDraftBrief.set("");
+  botDraftSkills.set("");
   botDraftHue.set(nextHue());
   botFormError.set(null);
   botFormOpen.set(true);
@@ -779,7 +1094,23 @@ export async function submitBot(): Promise<void> {
   botSaving.set(true);
   botFormError.set(null);
   try {
-    await postBot({ name, role: botDraftRole().trim() || "自定义", brief, hue: botDraftHue() });
+    // 本事：逗号 / 顿号 / 空格分隔，去空、去重、最多 6 个
+    const skills = [
+      ...new Set(
+        botDraftSkills()
+          .split(/[,，、/|\s]+/)
+          .map((t) => t.trim())
+          .filter((t) => t.length > 0)
+          .map((t) => t.slice(0, 8)),
+      ),
+    ].slice(0, 6);
+    await postBot({
+      name,
+      role: botDraftRole().trim() || "自定义",
+      brief,
+      hue: botDraftHue(),
+      ...(skills.length > 0 ? { skills } : {}),
+    });
     botFormOpen.set(false);
     await refresh();
   } catch (e) {
@@ -789,8 +1120,9 @@ export async function submitBot(): Promise<void> {
   }
 }
 
-/** 切视图：同时清掉按 bot 的筛选 */
+/** 切视图：回到任务工作区，同时清掉按 bot 的筛选 */
 export function setFilter(id: FilterId) {
+  view.set("tasks");
   filter.set(id);
   botFilter.set(null);
 }
@@ -963,9 +1295,10 @@ function pickBot(text: string): Bot {
   const want = (id: string) => list.find((b) => b.id === id) ?? list[0];
   if (/打开|点击|点开|填写|发送|发出去|截图|安装|操作|窗口|邮件/.test(text)) return want("ops");
   // 自定义专员：草稿里出现它的名字、角色或职责里的词，就预判交给它
+  const BUILTIN_ROLES = ["调研分析", "写稿整理", "本机操作", "写代码", "翻译"];
   const custom = list.find((b) => {
     if (b.builtin !== false) return false;
-    if (text.includes(b.name) || text.includes(b.role)) return true;
+    if (text.includes(b.name) || (!BUILTIN_ROLES.includes(b.role) && text.includes(b.role))) return true;
     const tokens = (b.brief ?? "").split(/[，。、;；,.\s]+/).filter((t) => t.length >= 2);
     return tokens.some((t) => text.includes(t));
   });
@@ -974,13 +1307,29 @@ function pickBot(text: string): Bot {
   if (/代码|coding|bug|报错|重构|函数|脚本|接口|组件|编译|类型错误|测试|仓库|repo|commit|项目|实现|修复/i.test(text)) {
     return want("coder");
   }
+  if (/翻译|译文|译成|译为|英译中|中译英|translate/i.test(text)) return want("translator");
   if (/写|整理|润色|起草|提纲|周报|摘要|稿/.test(text)) return want("writer");
   return want("research");
 }
 
 export function routePreview(): Bot | null {
   const text = draft().trim();
-  return text ? pickBot(text) : null;
+  if (!text) return null;
+  // 点了「指定给某位专员」就按点名的来
+  const target = targetBotId();
+  if (target) {
+    const picked = bots().find((b) => b.id === target);
+    if (picked) return picked;
+  }
+  return pickBot(text);
+}
+
+/** 预判的分工（来自 /route，多步/并行时显示）；只有一步且和本地预判一致时不重复展示 */
+export function routePlanActive(): RoutePlanDto | null {
+  const plan = routePlan();
+  // 一步的计划和本地「大概交给」说的是同一件事，不重复；两步以上（顺次 / 并行）才值得提前摊开
+  if (!plan || plan.steps.length <= 1) return null;
+  return plan;
 }
 
 export async function dispatch(): Promise<void> {
@@ -988,11 +1337,15 @@ export async function dispatch(): Promise<void> {
   if (!text || sending()) return;
   sending.set(true);
   try {
-    const res = await postDispatch(text);
+    const botId = targetBotId();
+    const res = await postDispatch(text, { botId: botId ?? undefined });
     draft.set("");
     query.set("");
-    // 新任务如果不符合当前筛选就先回到「全部」，保证它出现在屏幕上
-    if (filter() === "done" || filter() === "approval") {
+    targetBotId.set(null);
+    routePlan.set(null);
+    // 新任务如果不符合当前筛选或不在任务工作区，就先回到「全部」任务视图，保证它出现在屏幕上
+    if (view() !== "tasks" || filter() === "done" || filter() === "approval") {
+      view.set("tasks");
       filter.set("all");
       botFilter.set(null);
     }
@@ -1058,5 +1411,16 @@ export function selectTask(id: string) {
 }
 
 export function openTaskInDesktop(id: string) {
+  view.set("tasks");
   selectedId.set(id);
+}
+
+/** 从蜂巢跳到某条任务：回到任务工作区、清掉筛选并打开它的详情 */
+export function openTaskFromHive(id: string) {
+  view.set("tasks");
+  filter.set("all");
+  botFilter.set(null);
+  query.set("");
+  selectedId.set(id);
+  detailOpen.set(true);
 }

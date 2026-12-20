@@ -1,12 +1,15 @@
 import { cleanup, effect, mount, platform, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
+import hexagonIcon from "./assets/icons/hexagon.svg";
 import { API_BASE } from "./features/api";
 import { BotForm } from "./features/bot-form";
 import { installCommands } from "./features/commands";
 import { Composer } from "./features/composer";
+import { HiveView } from "./features/hive";
 import { Inspector } from "./features/inspector";
 import { Palette } from "./features/palette";
 import { PhoneApp } from "./features/phone";
+import { QuickPanel } from "./features/quick";
 import { Sidebar } from "./features/sidebar";
 import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
@@ -14,16 +17,30 @@ import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
 import { paperAtmosphere } from "./ui/atmosphere";
 import { dropIn } from "./ui/motion";
-import { botFormOpen, connection, paletteOpen, refresh, tick } from "./features/store";
+import {
+  botFormOpen,
+  connection,
+  counts,
+  openBotForm,
+  openQuick,
+  paletteOpen,
+  quickOpen,
+  refresh,
+  tick,
+  view,
+} from "./features/store";
 
 /**
  * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
- * 桌面：两块材质——左侧常驻墨色侧栏（油光、象牙印、滑动的象牙签、助手名册、连接），
- * 右侧米纸工作区（斜落的窗光 + 极淡的纸纹）：列表列（衬线列头 + 派活白纸卡 + 带波浪入场的任务行）｜
- * 详情页（衬线标题、规格带、带呼吸点的时间线、审批卡、结果纸卡）。
- * 手机：一列（标题 + 文字标签 + 任务行 + 底部派活栏），详情是整页。
- * 两端共用同一个 store：每 1.5 秒拉一次 superdesk 的 GET /board，派活与批准都打真实端点。
+ * 桌面：左侧墨色侧栏（任务视图 + 蜂巢入口 + 助手名册 + 连接），右侧米纸工作区。
+ * 工作区两种视图：
+ * - 任务：列表列（派活卡 + 任务行）｜详情页（时间线 / 会话 / 审批 / 结果）；
+ * - 蜂巢（Hive）：一群专员的六边形蜂窝 + 此刻的蜂巢 / 专员档案侧栏。
+ * 桌面壳体：菜单栏托盘（待批数直接写在托盘标题上）+ 全局快捷键 ⇧⌘Space 唤起快捷派活；
+ * 关掉窗口不退出，藏在菜单栏里，随时一键回来。
+ * 手机：一列（标题 + 标签 + 任务行 + 底部派活栏），头部有快捷派活入口，详情是整页。
+ * 两端共用同一个 store：每 1.5 秒拉一次 superdesk 的接口，派活与批准都打真实端点。
  */
 
 function OfflineBanner() {
@@ -41,8 +58,73 @@ function OfflineBanner() {
   );
 }
 
+function showMain() {
+  const w = Window.get("main");
+  if (!w) return;
+  w.show();
+  w.focus();
+}
+
+function TasksWorkspace() {
+  return (
+    <View class="min-h-0 flex-1 flex-row">
+      <View class="w-[388px] shrink-0 flex-col">
+        <Toolbar />
+        <Composer />
+        <TaskList />
+      </View>
+      <Inspector />
+    </View>
+  );
+}
+
 function DesktopApp() {
   installCommands();
+
+  // 桌面壳体：关窗不退出（藏进菜单栏，可从托盘或 ⇧⌘Space 回来）
+  effect(() => {
+    Application.setQuitMode("explicit");
+    void GlobalShortcut.register("shift+mod+space", () => {
+      showMain();
+      openQuick();
+    });
+    cleanup(() => {
+      GlobalShortcut.unregisterAll();
+      Application.setQuitMode("platform");
+    });
+  });
+
+  // 菜单栏托盘：蜂巢图标 + 此刻的待批 / 在飞数量 + 一只手就能点的菜单
+  effect(() => {
+    const c = counts();
+    Tray.set({
+      icon: hexagonIcon,
+      tooltip: c.approval > 0 ? `BotFloor · ${c.approval} 个任务等你拍板` : "BotFloor · 蜂巢调度台",
+      title: c.approval > 0 ? [{ text: `待批 ${c.approval}` }] : c.running > 0 ? [{ text: `在飞 ${c.running}` }] : [],
+      onClick: showMain,
+      menu: [
+        {
+          label: "快捷派活…",
+          onSelect: () => {
+            showMain();
+            openQuick();
+          },
+        },
+        { label: "打开 BotFloor", onSelect: showMain },
+        {
+          label: "新建专员…",
+          onSelect: () => {
+            showMain();
+            openBotForm();
+          },
+        },
+        { type: "separator" },
+        { label: "退出 BotFloor", role: "quit" },
+      ],
+    });
+    cleanup(() => Tray.set(null));
+  });
+
   return (
     <View class="relative flex-1 flex-row bg-background">
       <View class="w-[232px] shrink-0 flex-col bg-sidebar">
@@ -67,15 +149,14 @@ function DesktopApp() {
           <OfflineBanner />
         </If>
 
-        <View class="min-h-0 flex-1 flex-row">
-          <View class="w-[388px] shrink-0 flex-col">
-            <Toolbar />
-            <Composer />
-            <TaskList />
-          </View>
-          <Inspector />
-        </View>
+        <If when={view() === "hive"} else={<TasksWorkspace />}>
+          <HiveView />
+        </If>
       </View>
+
+      <If when={quickOpen()}>
+        <QuickPanel />
+      </If>
 
       <If when={botFormOpen()}>
         <BotForm />

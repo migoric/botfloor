@@ -22,13 +22,18 @@ import {
   dispatch,
   elapsed,
   filter,
+  openQuick,
+  previewRouteSoon,
   progressOf,
+  quickOpen,
   reject,
+  routePlanActive,
   routePreview,
   selectedTask,
   selectTask,
   sending,
   setFilter,
+  targetBotId,
   tasks,
   visibleTasks,
   type FilterId,
@@ -36,6 +41,7 @@ import {
   type Task,
 } from "./store";
 import { ModeSwitch, TaskSession } from "./session";
+import { QuickPanel } from "./quick";
 
 /**
  * 手机端（iOS / Android）：和桌面同一套 store、同一个 superdesk。
@@ -321,18 +327,30 @@ function PhoneDetail(props: { task: () => Task }) {
 
 function PhoneComposer() {
   const route = () => routePreview();
+  const plan = () => routePlanActive();
+  const planText = () => (plan()?.steps ?? []).map((s) => s.name).join(" → ");
   const offline = () => connection() === "offline";
+  // 和桌面同一套 /route 预判（手机也可以一句话拆给多位专员）
+  effect(() => {
+    previewRouteSoon(draft(), targetBotId());
+  });
   return (
     <View class="gap-1.5 border-t border-border bg-background px-3 pb-2 pt-2">
       <If when={offline()}>
         <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
       </If>
-      <If when={route()}>
-        {(bot) => (
-          <Text class="px-1 text-[11px] text-muted-foreground">
-            {`大概交给 ${bot().name}${bot().acts === true ? " · 需要你批准" : ""}`}
-          </Text>
-        )}
+      <If when={plan() !== null} else={
+        <If when={route()}>
+          {(bot) => (
+            <Text class="px-1 text-[11px] text-muted-foreground">
+              {`大概交给 ${bot().name}${bot().acts === true ? " · 需要你批准" : ""}`}
+            </Text>
+          )}
+        </If>
+      }>
+        <Text class="px-1 text-[11px] text-muted-foreground">
+          {`预计分工 ${planText()} · ${plan()?.intent === "swarm" ? "并行" : "顺次"}${(plan()?.approvals ?? 0) > 0 ? ` · 需 ${plan()?.approvals ?? 0} 次批准` : ""}`}
+        </Text>
       </If>
       <View class="flex-row items-center gap-2">
         <Input
@@ -375,6 +393,15 @@ function PhoneHeader() {
       <BrandMark tone="adaptive" />
       <Text class="text-[17px] font-semibold tracking-tight text-foreground">BotFloor</Text>
       <View class="flex-1" />
+      <View
+        testID="phone-quick"
+        accessibilityLabel="快捷派活"
+        onPress={() => openQuick()}
+        class="h-8 flex-row items-center gap-1.5 rounded-full bg-primary/10 px-3 transition-colors duration-150 active:bg-primary/20"
+      >
+        <Icon name="zap" class="size-3.5 tint-primary" />
+        <Text class="text-[12.5px] font-medium text-primary">快捷派活</Text>
+      </View>
       <View
         class={`size-1.5 rounded-full ${
           connection() === "online" ? (counts().approval > 0 ? "bg-approval" : "bg-done") : connection() === "connecting" ? "animate-pulse bg-idle" : "bg-failed"
@@ -438,6 +465,9 @@ export function PhoneApp() {
       <PhoneBody />
       <If when={!inDetail()}>
         <PhoneComposer />
+      </If>
+      <If when={quickOpen()}>
+        <QuickPanel />
       </If>
     </View>
   );

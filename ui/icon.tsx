@@ -9,6 +9,7 @@ import chevronRight from "../assets/icons/chevron-right.svg";
 import circle from "../assets/icons/circle.svg";
 import circleX from "../assets/icons/circle-x.svg";
 import clock from "../assets/icons/clock.svg";
+import hexagon from "../assets/icons/hexagon.svg";
 import command from "../assets/icons/command.svg";
 import copy from "../assets/icons/copy.svg";
 import inbox from "../assets/icons/inbox.svg";
@@ -20,6 +21,7 @@ import sparkles from "../assets/icons/sparkles.svg";
 import terminal from "../assets/icons/terminal.svg";
 import wifiOff from "../assets/icons/wifi-off.svg";
 import x from "../assets/icons/x.svg";
+import zap from "../assets/icons/zap.svg";
 
 /**
  * 一套单色 SVG 图标（24 网格、1.75 描边），和界面同一套墨色。
@@ -39,6 +41,7 @@ const ICONS = {
   clock,
   command,
   copy,
+  hexagon,
   inbox,
   "minus-circle": minusCircle,
   plus,
@@ -48,6 +51,7 @@ const ICONS = {
   terminal,
   "wifi-off": wifiOff,
   x,
+  zap,
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -130,15 +130,56 @@ interface FakeBot {
   hue: number;
   kind: "text" | "ops" | "code";
   builtin: boolean;
+  skills?: string[];
 }
 
 function builtinBots(): FakeBot[] {
   return [
-    { id: "research", name: "小研", role: "调研分析", brief: "查清楚、做分析、对比。", hue: 2, kind: "text", builtin: true },
-    { id: "writer", name: "小墨", role: "写稿整理", brief: "把素材写成成品文本。", hue: 1, kind: "text", builtin: true },
-    { id: "ops", name: "小操", role: "本机操作", brief: "在 Mac 上读界面、点按钮。", hue: 3, kind: "ops", builtin: true },
-    { id: "coder", name: "小码", role: "写代码", brief: "在项目里写代码、修 bug、重构、跑测试。", hue: 4, kind: "code", builtin: true },
+    { id: "research", name: "小研", role: "调研分析", brief: "查清楚、做分析、对比。", hue: 2, kind: "text", builtin: true, skills: ["检索", "对比", "分析", "多步推理"] },
+    { id: "writer", name: "小墨", role: "写稿整理", brief: "把素材写成成品文本。", hue: 1, kind: "text", builtin: true, skills: ["起草", "润色", "摘要", "邮件"] },
+    { id: "ops", name: "小操", role: "本机操作", brief: "在 Mac 上读界面、点按钮。", hue: 3, kind: "ops", builtin: true, skills: ["读界面", "点击", "填表", "发消息"] },
+    { id: "coder", name: "小码", role: "写代码", brief: "在项目里写代码、修 bug、重构、跑测试。", hue: 4, kind: "code", builtin: true, skills: ["改代码", "修 bug", "重构", "跑测试"] },
+    { id: "translator", name: "小翻", role: "翻译", brief: "中英互译，保留术语和语气。", hue: 5, kind: "text", builtin: true, skills: ["中英互译", "保留术语", "地道表达"] },
   ];
+}
+
+/** 桩 /route：和 superdesk 的规则同构的简化预判（翻译 / 调研成稿 / 并行调研 / 点名） */
+function fakePlan(task: string, bots: FakeBot[], botId?: string) {
+  const find = (id: string) => bots.find((b) => b.id === id) ?? bots[0];
+  const step = (bot: FakeBot, action?: string, needsApproval?: boolean) => ({
+    botId: bot.id,
+    name: bot.name,
+    role: bot.role,
+    action: action ?? `按「${bot.role}」的职责在独立上下文里产出成品`,
+    needsApproval: needsApproval ?? (bot.kind === "ops" || bot.kind === "code"),
+  });
+  const plan = (intent: string, steps: ReturnType<typeof step>[]) => {
+    const approvals = steps.filter((x) => x.needsApproval).length;
+    const summary =
+      steps.length === 1
+        ? `${steps[0].name} · ${steps[0].role}${approvals > 0 ? " · 需要你批准" : ""}`
+        : `${steps.map((x) => x.name).join(" → ")} · ${steps.length} 段专员会话${approvals > 0 ? ` · ${approvals} 次批准` : ""}`;
+    return { task, intent, steps, approvals, summary, heuristic: true };
+  };
+  const text = task.trim();
+  if (botId && botId !== "assistant") {
+    const b = bots.find((x) => x.id === botId);
+    if (b) return plan("direct", [step(b, `按你的要求直接交给${b.name}`)]);
+  }
+  if (/翻译|译文|译成|译为|英译中|中译英|translate/i.test(text)) return plan("translate", [step(find("translator"))]);
+  const isResearch = /查|调研|分析|对比|研究|了解|搜/.test(text);
+  const isWrite = /写|整理|润色|起草|周报|摘要|稿|文案|总结/.test(text);
+  if (isResearch && /并行|同时|分别|两路|双线|一起/.test(text)) {
+    return plan("swarm", [
+      step(find("research"), "并行查一路：列事实、给结论", false),
+      step(find("research"), "并行查另一路：交叉验证、指出差异", false),
+    ]);
+  }
+  if (isResearch && isWrite) return plan("multi", [step(find("research"), undefined, false), step(find("writer"), undefined, false)]);
+  if (/打开|点击|点开|填写|发送|邮件|窗口|截图/.test(text)) return plan("ops", [step(find("ops"))]);
+  if (/代码|bug|修复|报错|重构|脚本|函数|接口|组件|编译|测试|仓库|repo|coding/i.test(text)) return plan("coding", [step(find("coder"))]);
+  if (isWrite) return plan("writer", [step(find("writer"))]);
+  return plan("research", [step(find("research"))]);
 }
 
 /** 一条挂起等批准的 coding 任务：小码 → claude_code 工具。真实挂起记录 trace 里只有 approval.requested */
@@ -298,7 +339,13 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
     [`GET ${BASE}/bots`]: () => ({ body: { bots: botList } }),
     [`GET ${BASE}/coders`]: () => ({ body: { coders: coderList } }),
     [`POST ${BASE}/bots`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { name?: string; role?: string; brief?: string; hue?: number };
+      const body = JSON.parse(request.body ?? "{}") as {
+        name?: string;
+        role?: string;
+        brief?: string;
+        hue?: number;
+        skills?: string[];
+      };
       const dup = botList.find((b) => b.name === body.name);
       if (dup) return { status: 400, body: { error: `已经有一个叫「${body.name}」的 bot` } };
       const bot: FakeBot = {
@@ -309,10 +356,106 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         hue: body.hue ?? 4,
         kind: "text",
         builtin: false,
+        ...(body.skills && body.skills.length > 0 ? { skills: body.skills } : {}),
       };
       botList.push(bot);
       return { status: 201, body: { bot } };
     },
+    [`GET ${BASE}/hive`]: () => {
+      const titleOf = (r: FakeRecord) => {
+        const first = r.spec?.messages?.[0]?.content;
+        return typeof first === "string" ? first : r.taskId;
+      };
+      const tokens = records.reduce(
+        (n, r) => n + (r.usageTotal?.inputTokens ?? 0) + (r.usageTotal?.outputTokens ?? 0),
+        0,
+      );
+      const cost = records.reduce((n, r) => n + (r.usageTotal?.costEstimate ?? 0), 0);
+      const toolsOf = (b: FakeBot) =>
+        b.id === "ops"
+          ? ["screen_snapshot", "screen_click", "screen_set_text"]
+          : b.id === "coder"
+            ? ["claude_code"]
+            : b.id === "research"
+              ? ["researcher"]
+              : b.id === "writer"
+                ? ["writer"]
+                : b.id === "translator"
+                  ? ["translator"]
+                  : ["delegate"];
+      const router = {
+        id: "assistant",
+        name: "小助",
+        role: "统一入口",
+        brief: "听一句话派活，拆给最合适的专员，再把结果汇总成一段回复。",
+        hue: 5,
+        kind: "router",
+        builtin: true,
+        skills: ["听懂意图", "分工调度", "汇总成稿"],
+        tools: ["researcher", "writer", "translator", "delegate", "screen_*", "claude_code"],
+        trust: "router",
+        status: "idle",
+        currentTaskId: null,
+        currentTitle: null,
+        activeCount: 0,
+        stats: { total: 0, done: 0, failed: 0, tokens: 0, cost: 0 },
+      };
+      const cells = botList.map((b) => ({
+        id: b.id,
+        name: b.name,
+        role: b.role,
+        brief: b.brief,
+        hue: b.hue,
+        kind: b.kind,
+        builtin: b.builtin,
+        skills: b.skills ?? [b.role],
+        tools: toolsOf(b),
+        trust: b.kind === "ops" || b.kind === "code" ? "approval" : "auto",
+        status: "idle",
+        currentTaskId: null,
+        currentTitle: null,
+        activeCount: 0,
+        stats: { total: 0, done: 0, failed: 0, tokens: 0, cost: 0 },
+      }));
+      return {
+        body: {
+          summary: {
+            total: records.length,
+            inFlight: 0,
+            needsAction: records.filter((r) => r.status === "suspended").length,
+            tokensTotal: tokens,
+            costTotal: cost,
+            working: 0,
+            waiting: 0,
+            idle: cells.length,
+          },
+          bots: [router, ...cells],
+          recent: records.slice(-3).map((r) => ({ taskId: r.taskId, title: titleOf(r), status: r.status })),
+        },
+      };
+    },
+    [`POST ${BASE}/route`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string };
+      return { body: fakePlan(body.task ?? "", botList, body.botId) };
+    },
+    [`GET ${BASE}/suggestions`]: () => ({
+      body: {
+        templates: [
+          { id: "research", label: "调研对比", prompt: "帮我对比一下 MCP 和 A2A 的差异，给出结论和三条建议", botIds: ["research"] },
+          { id: "multi", label: "调研成稿", prompt: "帮我调研 NSH 的动效写法，再整理成一份周报", botIds: ["research", "writer"] },
+          { id: "swarm", label: "并行调研", prompt: "同时帮我查一下 MCP 和 A2A 两个方向，并行对比后给我结论", botIds: ["research"] },
+          { id: "translate", label: "翻译润色", prompt: "把下面这段话翻译成英文并润色", botIds: ["translator"] },
+        ],
+        recent: [...records]
+          .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+          .slice(0, 4)
+          .map((r) => ({
+            taskId: r.taskId,
+            title: typeof r.spec?.messages?.[0]?.content === "string" ? (r.spec?.messages?.[0]?.content as string) : r.taskId,
+            status: r.status,
+          })),
+      },
+    }),
     [`POST ${BASE}/dispatch`]: (request: { body?: string }) => {
       const body = JSON.parse(request.body ?? "{}") as { task?: string };
       const rec = waitingRecord(`task_new_${records.length}`, body.task ?? "");
@@ -725,4 +868,132 @@ test("手机：会话模式在详情里显示专员会话与回报", async () =>
   expect(app.texts()).toContain("独立会话");
   await app.press("id:detail-mode-doc");
   await app.waitFor("text:步骤");
+});
+
+
+// ------------------------------------------------------------------ v16 蜂巢 / 快捷派活 / 点名
+
+test("桌面：侧栏「蜂巢」进入专员蜂窝，点小翻出档案，再从档案直接点名派活", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  expect(app.shows("id:hive-cell-assistant")).toBe(true);
+  expect(app.shows("id:hive-cell-research")).toBe(true);
+  expect(app.shows("id:hive-cell-translator")).toBe(true);
+  expect(app.shows("id:hive-new-bot")).toBe(true);
+  // 点小翻：右侧从「此刻的蜂巢」换成专员档案
+  await app.press("id:hive-cell-translator");
+  await app.waitFor("id:hive-detail");
+  expect(app.texts()).toContain("中英互译");
+  expect(app.texts()).toContain("translator");
+  expect(app.texts()).toContain("在独立上下文直接产出成品，不改本机");
+  // 从档案直接派活：打开快捷派活，带着「点名小翻」
+  await app.press("id:hive-dispatch");
+  await app.waitFor("id:quick-input");
+  expect(app.shows("text:指定交给 小翻")).toBe(true);
+});
+
+test("桌面：⇧⌘Space 唤起快捷派活，起手式填空 + 实时预判分工，⏎ 直接派活", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.keyboard.press("shift+mod+space");
+  await app.waitFor("id:quick-input");
+  await app.waitFor("text:起手式");
+  await app.press("id:quick-tpl-multi");
+  // /route 预判：小研 → 小墨，两步、无需批准
+  await app.waitFor("text:预计分工");
+  expect(app.texts()).toContain("小研");
+  expect(app.texts()).toContain("小墨");
+  await app.waitFor("text:无需批准");
+  await app.press("id:quick-send");
+  await app.waitFor("id:quick-input", { state: "gone" });
+  await app.waitFor("text:帮我调研 NSH 的动效写法，再整理成一份周报");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(JSON.stringify({ task: "帮我调研 NSH 的动效写法，再整理成一份周报", source: "botfloor-quick" }));
+});
+
+test("桌面：派活卡摊开多步预计分工，点名小翻后收成一行，派活带上 botId", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.type("id:dispatch", "帮我调研 NSH 的动效写法，再整理成一份周报");
+  await app.waitFor("id:composer-plan");
+  expect(app.texts()).toContain("预计分工");
+  expect(app.texts()).toContain("小研");
+  expect(app.texts()).toContain("小墨");
+  expect(app.texts()).toContain("顺次");
+  expect(app.texts()).toContain("无需批准");
+  // 点名：打开名单选小翻
+  await app.press("id:composer-target");
+  await app.waitFor("id:composer-picker");
+  await app.press("id:composer-pick-translator");
+  await app.waitFor("id:composer-target-chip");
+  expect(app.shows("text:点名交给 小翻")).toBe(true);
+  await app.waitFor("id:composer-plan", { state: "gone" });
+  expect(app.shows("text:按点名的来：小翻")).toBe(true);
+  await app.press("role:button[派活]");
+  await app.waitFor("text:帮我调研 NSH 的动效写法，再整理成一份周报");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(
+    JSON.stringify({
+      task: "帮我调研 NSH 的动效写法，再整理成一份周报",
+      source: "botfloor",
+      botId: "translator",
+    }),
+  );
+});
+
+test("桌面：新建专员可以填「会的本事」，随 /bots 提交并在蜂巢档案里显示", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:bot-new");
+  await app.waitFor("text:会的本事");
+  await app.type("id:bot-name", "小译");
+  await app.type("id:bot-role", "翻译");
+  await app.type("id:bot-brief", "把中英文材料互译");
+  await app.type("id:bot-skills", "中英互译，保留术语");
+  await app.press("role:button[创建]");
+  await app.waitFor("text:它帮你做什么", { state: "gone" });
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/bots"));
+  expect(req?.body).toContain('"skills":["中英互译","保留术语"]');
+  // 蜂巢里多了这位自建专员，点开档案能看到它的本事
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.press("id:hive-cell-bot_new_5");
+  await app.waitFor("id:hive-detail");
+  expect(app.texts()).toContain("中英互译");
+  expect(app.texts()).toContain("保留术语");
+});
+
+test("桌面：蜂巢里点在飞任务直接跳回任务工作区并打开详情", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("id:hive-task-task_wait");
+  await app.press("id:hive-task-task_wait");
+  await app.waitFor("text:需要你批准");
+  expect(app.shows("text:大概交给")).toBe(false);
+  expect(app.shows("id:dispatch")).toBe(true);
+});
+
+test("手机：头部「快捷派活」打开浮层，一句话实时分工并 POST /dispatch（source=botfloor-quick）", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await phone(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.press("id:phone-quick");
+  await app.waitFor("id:quick-input");
+  await app.type("id:quick-input", "把这句话翻译成英文：今天心情很好");
+  await app.waitFor("text:预计分工");
+  expect(app.shows("text:小翻")).toBe(true);
+  await app.press("id:quick-send");
+  await app.waitFor("id:quick-input", { state: "gone" });
+  await app.waitFor("text:把这句话翻译成英文：今天心情很好");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(JSON.stringify({ task: "把这句话翻译成英文：今天心情很好", source: "botfloor-quick" }));
 });
