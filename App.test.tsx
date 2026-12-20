@@ -108,9 +108,61 @@ function waitingRecord(id = "task_wait", title = "给李伟回复报价邮件"):
   };
 }
 
-/** 一个会随请求变化的假 superdesk：批准/拒绝让挂起任务变成完成，派活新增一条挂起任务。 */
-function fakeSuperdesk() {
-  const records: FakeRecord[] = [doneRecord(), waitingRecord()];
+interface FakeBot {
+  id: string;
+  name: string;
+  role: string;
+  brief: string;
+  hue: number;
+  kind: "text" | "ops";
+  builtin: boolean;
+}
+
+function builtinBots(): FakeBot[] {
+  return [
+    { id: "research", name: "小研", role: "调研分析", brief: "查清楚、做分析、对比。", hue: 2, kind: "text", builtin: true },
+    { id: "writer", name: "小墨", role: "写稿整理", brief: "把素材写成成品文本。", hue: 1, kind: "text", builtin: true },
+    { id: "ops", name: "小操", role: "本机操作", brief: "在 Mac 上读界面、点按钮。", hue: 3, kind: "ops", builtin: true },
+  ];
+}
+
+/** 一条由自定义专员 delegate 执行的任务：归属要从 tool.input 的 botId 推出来 */
+function delegatedRecord(botId: string): FakeRecord {
+  return {
+    taskId: "task_custom",
+    status: "succeeded",
+    createdAt: 1500,
+    startedAt: 1500,
+    finishedAt: 4000,
+    spec: { messages: [{ role: "user", content: "把这段英文翻成中文" }] },
+    result: {
+      finalText: "译文：交付完成。",
+      trace: {
+        spans: [
+          {
+            kind: "run",
+            name: "superdesk-router",
+            events: [
+              {
+                time: 1,
+                name: "tool.input",
+                body: { tool: "delegate", tool_use_id: "tu_del", input: JSON.stringify({ botId, task: "翻译这段英文" }) },
+              },
+              { time: 2, name: "tool.output", body: { tool: "delegate", tool_use_id: "tu_del", ok: true } },
+            ],
+          },
+          { kind: "capability", name: "delegate", attributes: { subagent: "delegate" }, events: [] },
+        ],
+      },
+    },
+    usageTotal: { inputTokens: 30, outputTokens: 20 },
+  };
+}
+
+/** 一个会随请求变化的假 superdesk：批准/拒绝让挂起任务变成完成，派活新增一条挂起任务，/bots 支持新建。 */
+function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[] }) {
+  const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
+  const botList: FakeBot[] = seed?.bots ?? builtinBots();
 
   const board = () => {
     const recent = [...records].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -127,6 +179,23 @@ function fakeSuperdesk() {
 
   const routes = {
     [`GET ${BASE}/board`]: () => ({ body: board() }),
+    [`GET ${BASE}/bots`]: () => ({ body: { bots: botList } }),
+    [`POST ${BASE}/bots`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { name?: string; role?: string; brief?: string; hue?: number };
+      const dup = botList.find((b) => b.name === body.name);
+      if (dup) return { status: 400, body: { error: `已经有一个叫「${body.name}」的 bot` } };
+      const bot: FakeBot = {
+        id: `bot_new_${botList.length}`,
+        name: body.name ?? "",
+        role: body.role ?? "自定义",
+        brief: body.brief ?? "",
+        hue: body.hue ?? 4,
+        kind: "text",
+        builtin: false,
+      };
+      botList.push(bot);
+      return { status: 201, body: { bot } };
+    },
     [`POST ${BASE}/dispatch`]: (request: { body?: string }) => {
       const body = JSON.parse(request.body ?? "{}") as { task?: string };
       const rec = waitingRecord(`task_new_${records.length}`, body.task ?? "");
@@ -148,7 +217,7 @@ function fakeSuperdesk() {
     },
   };
 
-  return { routes, records };
+  return { routes, records, botList };
 }
 
 function desktop(network: any) {
@@ -242,6 +311,51 @@ test("桌面：superdesk 连不上时如实显示未连接，不假装有数据"
   const app = await desktop({ [`GET ${BASE}/board`]: { error: "offline" } });
   await app.waitFor("text:未连接 superdesk（http://127.0.0.1:8788）");
   expect(app.texts()).toContain("这里还没有任务");
+});
+
+test("桌面：新建 bot 会 POST /bots，写盘后的名单里立刻出现它", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:bot-new");
+  await app.waitFor("text:新建 bot");
+  await app.type("id:bot-name", "小译");
+  await app.type("id:bot-role", "翻译");
+  await app.type("id:bot-brief", "把中英文材料互译，保留术语");
+  await app.press("role:button[创建]");
+  // 弹层里专属的字段标签消失 = 弹层关了（侧栏那个「新建 bot」按钮一直都在，不能拿它判断）
+  await app.waitFor("text:它帮你做什么", { state: "gone" });
+  await app.waitFor("text:小译");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/bots"));
+  expect(req?.body).toContain('"name":"小译"');
+  expect(req?.body).toContain('"role":"翻译"');
+  expect(req?.body).toContain('"brief":"把中英文材料互译，保留术语"');
+});
+
+test("桌面：名字为空时新建表单拦下并提示，不发请求", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:bot-new");
+  await app.waitFor("text:新建 bot");
+  await app.type("id:bot-brief", "什么都不填先试一下");
+  await app.press("role:button[创建]");
+  await app.waitFor("text:先给它起个名字");
+  expect(app.requests().some((r) => r.method === "POST" && r.url.endsWith("/bots"))).toBe(false);
+});
+
+test("桌面：自定义专员的任务归属从 delegate 的 botId 推出来", async () => {
+  const bots = [
+    ...builtinBots(),
+    { id: "bot_x", name: "小译", role: "翻译", brief: "把中英文材料互译", hue: 4, kind: "text" as const, builtin: false },
+  ];
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), waitingRecord(), delegatedRecord("bot_x")], bots });
+  const app = await desktop(routes);
+  await app.waitFor("text:把这段英文翻成中文");
+  expect(app.texts()).toContain("小译");
+  // 点开它：详情里的步骤名带上那位专员，而不是笼统的 delegate
+  await app.press("id:task-task_custom");
+  await app.waitFor("text:交给小译");
 });
 
 // ------------------------------------------------------------------ 手机

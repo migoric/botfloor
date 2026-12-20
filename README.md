@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 12 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 15 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -37,13 +37,23 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("tex
 | 动作 | 请求 | 用途 |
 | --- | --- | --- |
 | 看板 | `GET /board` | 全部任务 + 待审批；App 每 1.5 秒拉一次 |
+| bot 名单 | `GET /bots` | 内置 research / writer / ops + 用户新建的专员；和 `/board` 一起轮询 |
+| 新建 bot | `POST /bots` `{ name, role, brief, hue }` | superdesk 写 `.superdesk/bots.json` 并重建 Router 的 system 名单 |
 | 派活 | `POST /dispatch` `{ task, source: "botfloor" }` | 统一入口，Router 决定派给谁 |
 | 批准 / 拒绝 | `POST /tasks/:id/approve` `{ decisions: { <tool_use_id>: true/false }, decidedBy }` | 桌面 `decidedBy:"mac"`，手机 `"phone"` |
+
+## 新建 bot
+
+侧栏 Bots 列表底部的「＋ 新建 bot」打开弹层（`features/bot-form.tsx`），抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责，外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`。
+
+- superdesk 侧（`src/bots.ts`）：内置三条写死在 `SEED`，新建的存 `.superdesk/bots.json`（重启不丢，代码升级不冲）；`POST /bots` 校验名字唯一、brief 非空。**自建 bot 只能是纯文本专员**：`kind:"ops"` 会被 400 拒绝——会碰本机、要审批闸的能力不能自建（agentia 不会把 `@SubAgent` 内部的挂起冒泡到 run 层）。
+- 路由靠数据：新建后 superdesk 立刻重建 Router（`createApp` 的菜单是装配期固定的），新的 system 名单把「名字（角色）botId=…：职责」列在「用户新建的助手」里；Router 用通用的 `delegate({ botId, task })` 派给它们，`delegate` 的子 agent system 在调用时按 `botId` 从 `BotDef` 现拼——所以加一个 bot 不需要新装饰器、不改代码。
+- botfloor 侧：名单每轮从 `GET /bots` 来，不再本地写死（本地只剩「小助」= Router 自己答时的归属）；任务归属遇到 `tool.input.tool === "delegate"` 就取 `input.botId`，步骤名显示「交给小译」。
 
 `features/store.ts` 把 superdesk 的 `TaskRecord` 翻译成界面要的 `Task`：
 
 - **状态**：`queued / running / suspended / succeeded / failed|cancelled` → 排队中 / 进行中 / 待批准 / 已完成 / 失败。
-- **谁在干**：trace 里 `attributes.subagent` 是 `researcher` → 小研、`writer` → 小墨；有 `screen_*` 工具调用 → 小操（本机操作，需批准）；都没有 → 小助（统一入口自己答）。4 个 bot 就是 superdesk 里真实存在的角色，没有编的。
+- **谁在干**：trace 里 `attributes.subagent` 是 `researcher` → 小研、`writer` → 小墨；`tool.input` 是 `delegate` 且带 `botId` → 那个自定义 bot；有 `screen_*` 工具调用 → 小操（本机操作，需批准）；都没有 → 小助（统一入口自己答）。名单来自 `GET /bots`，没有编的。
 - **步骤时间线**：扫所有 span 的 `events`（`tool.input` / `approval.requested` / `approval.decided` / `tool.output`），按 `time` 排序；挂起的工具调用标成"等你批准"。
 - **待批准内容**：`pendingApprovals` 只有 tool_use_id；挂起记录的 trace 里**没有**那条 `tool.input`（批准后才执行），动作和 `why` 要从 `spec.messages` 里的 `tool_use` 块翻出来。
 - **token / 成本 / 用时**：`usageTotal`（输入+输出+缓存，`costEstimate`）；用时是 `finishedAt ?? now − (startedAt ?? createdAt)`。
@@ -110,12 +120,13 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("tex
 
 ```
 App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp；挂 <Window id="main">
-App.test.tsx       12 个测试（桌面 8 + 手机 4，全部走 network 桩）
+App.test.tsx       15 个测试（桌面 11 + 手机 4，全部走 network 桩）
 theme.json         设计令牌（浅 / 深）
 nsh.json           应用元数据、首窗口、capabilities（network / windows / application）
 ui/                button / badge / avatar / brand
-features/          api / store / composer / sidebar / task-list / inspector / commands / phone
-screenshot-v7-light.png  screenshot-v7-dark.png        桌面真实窗口（接真实 superdesk）
+features/          api / store / composer / sidebar / task-list / inspector / commands / phone / bot-form
+screenshot-v8-light.png  screenshot-v8-dark.png        桌面真实窗口（侧栏已有新建的「小译」）
+botform-light.png  botform-dark.png                    新建 bot 弹层（真实应用 attach 驱动填写后截图）
 phone-list-light.png  phone-list-dark.png              手机模拟器列表
 phone-detail-light.png  phone-detail-dark.png          手机模拟器详情
 ```

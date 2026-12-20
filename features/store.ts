@@ -2,8 +2,11 @@ import { computed, signal, type InputRef } from "nsh";
 import { platform } from "nsh";
 import {
   fetchBoard,
+  fetchBots,
+  postBot,
   postDecision,
   postDispatch,
+  type BotDto,
   type ContentBlock,
   type TaskRecord,
   type TraceEvent,
@@ -61,6 +64,11 @@ export interface Bot {
   hue: number;
   /** 它的活会动到 bot 之外的世界，要人批准 */
   acts?: boolean;
+  /** 一句话职责（来自 superdesk 的 BotDef） */
+  brief?: string;
+  /** superdesk 内置的专员；用户新建的为 false */
+  builtin?: boolean;
+  kind?: "text" | "ops" | "router";
 }
 
 export type FilterId = "all" | "approval" | "running" | "done";
@@ -75,15 +83,25 @@ export const STATE_META: Record<TaskState, { label: string; dot: string }> = {
 };
 
 /**
- * superdesk 里真实存在的角色：两个纯文本 SubAgent、一个带审批闸的本机操作工具集，
- * 以及兜底的统一入口本身（不派给专员、自己答的那种活）。
+ * bot 名单来自 superdesk 的 GET /bots（内置 research / writer / ops + 用户新建的专员）。
+ * 这里只剩一个本地条目：小助 = Router 自己直接回答时任务的归属，不是独立能力。
  */
-export const bots = signal<Bot[]>([
-  { id: "research", name: "小研", role: "调研分析", hue: 2 },
-  { id: "writer", name: "小墨", role: "写稿整理", hue: 1 },
-  { id: "ops", name: "小操", role: "本机操作", hue: 3, acts: true },
-  { id: "assistant", name: "小助", role: "统一入口", hue: 5 },
-]);
+function fromDto(d: BotDto): Bot {
+  return {
+    id: d.id,
+    name: d.name,
+    role: d.role,
+    brief: d.brief,
+    hue: d.hue,
+    builtin: d.builtin === true,
+    kind: d.kind,
+    acts: d.kind === "ops",
+  };
+}
+
+const ROUTER_BOT: Bot = { id: "assistant", name: "小助", role: "统一入口", hue: 5, kind: "router", builtin: true };
+
+export const bots = signal<Bot[]>([ROUTER_BOT]);
 
 const HOST_PHONE = platform.os === "ios" || platform.os === "android";
 
@@ -128,6 +146,10 @@ function toolStepLabel(tool: string, input: Record<string, unknown>): string {
   if (tool === "screen_set_text") return `填写 ${String(input.id ?? "输入框")}`;
   if (tool === "researcher") return "派给小研调研";
   if (tool === "writer") return "派给小墨写稿";
+  if (tool === "delegate") {
+    const b = bots().find((x) => x.id === String(input.botId ?? ""));
+    return b ? `交给${b.name}` : "派给助手";
+  }
   return tool;
 }
 
@@ -216,7 +238,10 @@ function derive(rec: TaskRecord): Derived {
       const id = String(body.tool_use_id ?? "");
       if (!id) continue;
       if (tool.startsWith("screen_")) usedOps = true;
-      ensure(id, tool, parseInput(body.input)).state = "running";
+      const parsed = parseInput(body.input);
+      // delegate 是通用专员入口：真正干活的是 input.botId 指向的那位自定义 bot
+      if (tool === "delegate" && typeof parsed.botId === "string" && parsed.botId) subBot = parsed.botId;
+      ensure(id, tool, parsed).state = "running";
     } else if (ev.name === "approval.requested") {
       const ids = Array.isArray(body.tool_use_ids) ? (body.tool_use_ids as string[]) : [];
       for (const id of ids) {
@@ -256,7 +281,6 @@ function derive(rec: TaskRecord): Derived {
   const botId = usedOps ? "ops" : (subBot ?? "assistant");
   return { steps, pending, botId };
 }
-
 function toTask(rec: TaskRecord): Task {
   const d = derive(rec);
   const usage = rec.usageTotal ?? {};
@@ -314,11 +338,13 @@ export async function refresh(): Promise<void> {
   }
   inflight = true;
   try {
-    const board = await fetchBoard();
+    // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单
+    const [board, serverBots] = await Promise.all([fetchBoard(), fetchBots()]);
     const seen: Record<string, TaskRecord> = {};
     for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
     const mapped = Object.keys(seen).map((id) => toTask(seen[id]));
     mapped.sort((a, b) => b.createdAt - a.createdAt);
+    bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
@@ -336,6 +362,62 @@ export async function refresh(): Promise<void> {
 
 export function focusComposer() {
   composerRef()?.focus();
+}
+
+// ---------------------------------------------------------------- 新建 bot
+
+export const botFormOpen = signal(false);
+export const botDraftName = signal("");
+export const botDraftRole = signal("");
+export const botDraftBrief = signal("");
+export const botDraftHue = signal(4);
+export const botSaving = signal(false);
+export const botFormError = signal<string | null>(null);
+
+function nextHue(): number {
+  const used = new Set(bots().map((b) => b.hue));
+  for (let i = 1; i <= 5; i++) if (!used.has(i)) return i;
+  return 4;
+}
+
+export function openBotForm() {
+  botDraftName.set("");
+  botDraftRole.set("");
+  botDraftBrief.set("");
+  botDraftHue.set(nextHue());
+  botFormError.set(null);
+  botFormOpen.set(true);
+}
+
+export function closeBotForm() {
+  if (botSaving()) return;
+  botFormOpen.set(false);
+}
+
+/** 提交给 superdesk POST /bots：写盘并重建 Router 名单，成功后重新拉一次（名单里就有了） */
+export async function submitBot(): Promise<void> {
+  const name = botDraftName().trim();
+  const brief = botDraftBrief().trim();
+  if (!name) {
+    botFormError.set("先给它起个名字");
+    return;
+  }
+  if (!brief) {
+    botFormError.set("用一句话写清它帮你做什么");
+    return;
+  }
+  if (botSaving()) return;
+  botSaving.set(true);
+  botFormError.set(null);
+  try {
+    await postBot({ name, role: botDraftRole().trim() || "自定义", brief, hue: botDraftHue() });
+    botFormOpen.set(false);
+    await refresh();
+  } catch (e) {
+    botFormError.set(messageOf(e));
+  } finally {
+    botSaving.set(false);
+  }
 }
 
 /** 切视图：同时清掉按 bot 的筛选 */
@@ -430,6 +512,14 @@ function pickBot(text: string): Bot {
   const want = (id: string) => list.find((b) => b.id === id) ?? list[0];
   if (/打开|点击|点开|填写|发送|发出去|截图|安装|操作|窗口|邮件/.test(text)) return want("ops");
   if (/写|整理|润色|起草|提纲|周报|摘要|稿/.test(text)) return want("writer");
+  // 自定义专员：草稿里出现它的名字、角色或职责里的词，就预判交给它
+  const custom = list.find((b) => {
+    if (b.builtin !== false) return false;
+    if (text.includes(b.name) || text.includes(b.role)) return true;
+    const tokens = (b.brief ?? "").split(/[，。、;；,.\s]+/).filter((t) => t.length >= 2);
+    return tokens.some((t) => text.includes(t));
+  });
+  if (custom) return custom;
   return want("research");
 }
 

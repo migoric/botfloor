@@ -65,6 +65,18 @@ export interface Board {
   recent: TaskRecord[];
 }
 
+/** superdesk 的 bot 定义：内置 research / writer / ops + 用户新建的纯文本专员 */
+export interface BotDto {
+  id: string;
+  name: string;
+  role: string;
+  brief?: string;
+  hue: number;
+  kind: "text" | "ops";
+  builtin?: boolean;
+  createdAt?: number;
+}
+
 async function errorText(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: string };
@@ -102,4 +114,28 @@ export async function postDecision(
     body: JSON.stringify({ decisions, decidedBy }),
   });
   if (!res.ok) throw new Error(await errorText(res));
+}
+
+export async function fetchBots(): Promise<BotDto[]> {
+  const res = await fetch(`${API_BASE}/bots`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { bots: BotDto[] };
+  return body.bots;
+}
+
+/** 新建一位纯文本专员：superdesk 写盘、重建 Router 名单，返回落盘的定义 */
+export async function postBot(input: {
+  name: string;
+  role: string;
+  brief: string;
+  hue: number;
+}): Promise<BotDto> {
+  const res = await fetch(`${API_BASE}/bots`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { bot: BotDto };
+  return body.bot;
 }
