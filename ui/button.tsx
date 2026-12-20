@@ -30,6 +30,7 @@ export function Button(props: {
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
+  testID?: string;
   accessibilityLabel?: string;
   /** 布局由调用方给：宽度、对齐、外边距 */
   class?: string;
@@ -38,6 +39,7 @@ export function Button(props: {
   const size = () => props.size ?? "md";
   return (
     <BaseButton
+      testID={props.testID}
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}

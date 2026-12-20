@@ -27,6 +27,7 @@
       ]
     },
     "windows": true,
-    "application": true
+    "application": true,
+    "clipboard": true
   }
 }

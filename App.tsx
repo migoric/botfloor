@@ -5,13 +5,14 @@ import { BotForm } from "./features/bot-form";
 import { installCommands } from "./features/commands";
 import { Composer } from "./features/composer";
 import { Inspector } from "./features/inspector";
+import { Palette } from "./features/palette";
 import { PhoneApp } from "./features/phone";
 import { Sidebar } from "./features/sidebar";
 import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
-import { botFormOpen, connection, refresh, tick } from "./features/store";
+import { botFormOpen, connection, paletteOpen, refresh, tick } from "./features/store";
 
 /**
  * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
@@ -54,6 +55,10 @@ function DesktopApp() {
 
       <If when={botFormOpen()}>
         <BotForm />
+      </If>
+
+      <If when={paletteOpen()}>
+        <Palette />
       </If>
     </View>
   );

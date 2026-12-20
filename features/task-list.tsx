@@ -7,15 +7,18 @@ import {
   connection,
   elapsed,
   query,
+  redispatch,
   reject,
   selectedId,
   selectedTask,
   summaryOf,
+  taskCode,
   tasks,
   visibleTasks,
   type Task,
   type TaskState,
 } from "./store";
+import { MONO } from "../ui/type";
 
 /**
  * 任务列表：直接坐在米纸画布上的一列纸面行，没有边框、没有分隔线。
@@ -72,12 +75,7 @@ function TaskRow(props: { task: () => Task }) {
   const task = () => props.task();
   const selected = () => selectedTask()?.id === task().id;
   const bot = () => botById(task().botId);
-  const titleTone = () =>
-    selected() || task().state === "needs_approval"
-      ? "font-medium text-foreground"
-      : task().state === "done"
-        ? "text-muted-foreground"
-        : "text-foreground";
+  const emphasize = () => selected() || task().state === "needs_approval";
   const row = (
     <BaseButton
       testID={`task-${task().id}`}
@@ -91,15 +89,28 @@ function TaskRow(props: { task: () => Task }) {
     >
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
-        <Text class={`truncate text-[13px] leading-[1.45] ${titleTone()}`}>{task().title}</Text>
+        <Text class={`truncate text-[13px] leading-[1.45] text-foreground ${emphasize() ? "font-medium" : ""}`}>
+          {task().title}
+        </Text>
         <View class="flex-row items-center gap-1.5">
           <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
           <Text class="shrink-0 text-[11.5px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
           <Text class="shrink-0 text-[11px] leading-4 text-faint">·</Text>
-          <Text class="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground">{summaryOf(task())}</Text>
+          <Text
+            class={`min-w-0 flex-1 truncate text-[11.5px] leading-4 ${
+              task().state === "failed" ? "text-destructive" : "text-muted-foreground"
+            }`}
+          >
+            {summaryOf(task())}
+          </Text>
         </View>
       </View>
-      <Text class="shrink-0 pt-px text-[11px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
+      <View class="shrink-0 items-end gap-1 pt-px">
+        <Text class="text-[11px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
+        <Text class="text-[10px] leading-none tracking-[0.03em] text-faint" style={{ fontFamily: MONO }}>
+          {taskCode(task().id)}
+        </Text>
+      </View>
     </BaseButton>
   );
 
@@ -111,6 +122,12 @@ function TaskRow(props: { task: () => Task }) {
         </MenuItem>
         <MenuItem class={MENU_ITEM} onSelect={() => reject(task().id)}>
           <Text>拒绝</Text>
+        </MenuItem>
+        <MenuSeparator class="mx-1 my-1 h-px bg-border" />
+      </If>
+      <If when={task().state === "failed"}>
+        <MenuItem class={MENU_ITEM} onSelect={() => void redispatch(task().id)}>
+          <Text>再派一次</Text>
         </MenuItem>
         <MenuSeparator class="mx-1 my-1 h-px bg-border" />
       </If>

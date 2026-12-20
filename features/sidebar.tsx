@@ -3,7 +3,10 @@ import { Button as BaseButton, TitleBar } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { IconButton } from "../ui/button";
 import { Icon, type IconName } from "../ui/icon";
+import { Kbd } from "../ui/kbd";
 import { BrandMark } from "../ui/brand";
+import { MONO } from "../ui/type";
+import { API_BASE } from "./api";
 import {
   botFilter,
   botMood,
@@ -12,7 +15,9 @@ import {
   connection,
   counts,
   filter,
+  focusSearch,
   openBotForm,
+  openPalette,
   setFilter,
   type Bot,
   type FilterId,
@@ -149,6 +154,7 @@ export function Sidebar() {
     conn() === "offline" ? "bg-failed" : conn() === "connecting" ? "animate-pulse bg-idle" : "bg-done";
   const label = () =>
     conn() === "offline" ? "未连接 superdesk" : conn() === "connecting" ? "正在连接 superdesk…" : "已连接 superdesk";
+  const host = API_BASE.replace(/^https?:\/\//, "");
   return (
     <View class="flex-1">
       <TitleBar class="h-[52px] shrink-0">
@@ -157,6 +163,20 @@ export function Sidebar() {
           <Text class="text-[14px] font-semibold tracking-[-0.01em] text-sidebar-foreground">BotFloor</Text>
         </View>
       </TitleBar>
+
+      {/* 侧栏搜索入口：和 Linear 一样把搜索常驻在工作区顶部，点了聚焦列头搜索框 */}
+      <View class="shrink-0 px-3 pt-3">
+        <BaseButton
+          testID="sidebar-search"
+          accessibilityLabel="搜索任务"
+          onPress={focusSearch}
+          class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${ROW_OFF}`}
+        >
+          <Icon name="search" class="size-4 tint-sidebar-muted-foreground" />
+          <Text class="flex-1 text-[13px] text-sidebar-foreground/85">搜索任务</Text>
+          <Kbd label="⌘F" tone="ink" />
+        </BaseButton>
+      </View>
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
         <View class="px-3 pt-3">
@@ -183,15 +203,32 @@ export function Sidebar() {
         </View>
       </Scroll>
 
-      <View class="h-11 shrink-0 flex-row items-center gap-2 border-t border-sidebar-border px-5">
+      {/* 连接页脚：状态 + 服务地址两行，右端一个 ⌘K 入口（命令面板） */}
+      <View class="h-[54px] shrink-0 flex-row items-center gap-2.5 border-t border-sidebar-border ps-5 pe-3">
         <View class={`size-1.5 shrink-0 rounded-full ${dot()}`} />
-        <Text
-          class={`min-w-0 flex-1 truncate text-[11px] ${
-            conn() === "offline" ? "text-failed" : "text-sidebar-muted-foreground"
-          }`}
+        <View class="min-w-0 flex-1 gap-1">
+          <Text
+            class={`truncate text-[11.5px] leading-none ${
+              conn() === "offline" ? "text-failed" : "text-sidebar-foreground/85"
+            }`}
+          >
+            {label()}
+          </Text>
+          <Text
+            class="truncate text-[10px] leading-none tabular-nums text-sidebar-muted-foreground"
+            style={{ fontFamily: MONO }}
+          >
+            {host}
+          </Text>
+        </View>
+        <BaseButton
+          testID="open-palette-side"
+          accessibilityLabel="命令面板"
+          onPress={openPalette}
+          class="h-7 shrink-0 flex-row items-center rounded-[7px] px-1.5 transition-colors duration-100 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15"
         >
-          {label()}
-        </Text>
+          <Kbd label="⌘K" tone="ink" />
+        </BaseButton>
       </View>
     </View>
   );

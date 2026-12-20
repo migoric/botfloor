@@ -9,6 +9,8 @@ import chevronRight from "../assets/icons/chevron-right.svg";
 import circle from "../assets/icons/circle.svg";
 import circleX from "../assets/icons/circle-x.svg";
 import clock from "../assets/icons/clock.svg";
+import command from "../assets/icons/command.svg";
+import copy from "../assets/icons/copy.svg";
 import inbox from "../assets/icons/inbox.svg";
 import minusCircle from "../assets/icons/minus-circle.svg";
 import plus from "../assets/icons/plus.svg";
@@ -35,6 +37,8 @@ const ICONS = {
   circle,
   "circle-x": circleX,
   clock,
+  command,
+  copy,
   inbox,
   "minus-circle": minusCircle,
   plus,

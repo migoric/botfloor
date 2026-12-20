@@ -10,6 +10,7 @@ import {
   rejectSelected,
   selectedTask,
   setFilter,
+  togglePalette,
 } from "./store";
 
 /**
@@ -20,7 +21,8 @@ import {
 export function installCommands() {
   effect(() => {
     const unbind = keymap.bind({
-      "mod+k": focusComposer,
+      "mod+k": togglePalette,
+      "mod+shift+k": focusComposer,
       "mod+f": focusSearch,
       "mod+1": () => setFilter("all"),
       "mod+2": () => setFilter("approval"),
@@ -41,7 +43,8 @@ export function installCommands() {
       {
         label: "任务",
         submenu: [
-          { label: "派活…", shortcut: "mod+k", onSelect: focusComposer },
+          { label: "命令面板…", shortcut: "mod+k", onSelect: togglePalette },
+          { label: "派活…", shortcut: "mod+shift+k", onSelect: focusComposer },
           { label: "搜索任务…", shortcut: "mod+f", onSelect: focusSearch },
           { type: "separator" },
           { label: "批准当前任务", shortcut: "mod+enter", disabled: !canApprove, onSelect: approveSelected },

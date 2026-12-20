@@ -32,6 +32,10 @@ export interface Step {
   id: string;
   label: string;
   state: StepState;
+  /** trace 里这一刻的时间戳（毫秒）；没有事件时间的旧记录 / 推导步骤为 null */
+  at: number | null;
+  /** 步骤下的一行等宽小注（机器信息：项目目录、模式）；没有就 null */
+  note: string | null;
 }
 
 /** 一条等待人拍板的工具调用：approve / reject 时按 id 回传决定 */
@@ -40,6 +44,9 @@ export interface Approval {
   tool: string;
   action: string;
   detail: string;
+  /** 会跑本机命令的审批（Claude Code）：把要执行的命令与目录摊开给人看 */
+  command?: string;
+  cwd?: string;
 }
 
 export interface Task {
@@ -202,6 +209,22 @@ function approvalDetail(tool: string, input: Record<string, unknown>): string {
   return why;
 }
 
+/** 步骤下的等宽小注：只给机器信息（项目目录 / 分析还是可写），其余步骤留空不凑字 */
+function stepNote(tool: string, input: Record<string, unknown>): string | null {
+  if (tool !== "claude_code") return null;
+  const mode = input.mode === "plan" ? "只读分析" : "可改文件、跑命令";
+  const cwd = typeof input.cwd === "string" ? input.cwd : "";
+  return cwd ? `${mode} · ${cwd}` : mode;
+}
+
+/** Claude Code 实际会执行的命令（和 superdesk src/coders.ts 的拼法一致），摊在审批卡里给人看 */
+function claudeCommand(input: Record<string, unknown>): { command: string; cwd: string } {
+  const task = typeof input.task === "string" ? input.task : "";
+  const cwd = typeof input.cwd === "string" ? input.cwd : "";
+  const flags = input.mode === "plan" ? "--permission-mode plan" : "--dangerously-skip-permissions";
+  return { command: `claude -p "${task}" --output-format json ${flags}`, cwd };
+}
+
 function stateOf(status: string): TaskState {
   if (status === "queued") return "queued";
   if (status === "running") return "running";
@@ -264,7 +287,7 @@ function derive(rec: TaskRecord): Derived {
   const ensure = (id: string, tool: string, input: Record<string, unknown>): Step => {
     let step = byId[id];
     if (!step) {
-      step = { id, label: toolStepLabel(tool, input), state: "running" };
+      step = { id, label: toolStepLabel(tool, input), state: "running", at: null, note: stepNote(tool, input) };
       byId[id] = step;
       steps.push(step);
       inputs[id] = { tool, input };
@@ -274,6 +297,7 @@ function derive(rec: TaskRecord): Derived {
 
   for (const ev of events) {
     const body = (ev.body ?? {}) as Record<string, unknown>;
+    const at = typeof ev.time === "number" ? ev.time : null;
     if (ev.name === "tool.input") {
       const tool = String(body.tool ?? "");
       const id = String(body.tool_use_id ?? "");
@@ -283,12 +307,17 @@ function derive(rec: TaskRecord): Derived {
       const parsed = parseInput(body.input);
       // delegate 是通用专员入口：真正干活的是 input.botId 指向的那位自定义 bot
       if (tool === "delegate" && typeof parsed.botId === "string" && parsed.botId) subBot = parsed.botId;
-      ensure(id, tool, parsed).state = "running";
+      const st = ensure(id, tool, parsed);
+      st.state = "running";
+      if (at !== null) st.at = at;
     } else if (ev.name === "approval.requested") {
       const ids = Array.isArray(body.tool_use_ids) ? (body.tool_use_ids as string[]) : [];
       for (const id of ids) {
         const step = byId[id];
-        if (step) step.state = "blocked";
+        if (step) {
+          step.state = "blocked";
+          if (step.at === null && at !== null) step.at = at;
+        }
       }
     } else if (ev.name === "approval.decided") {
       const step = byId[String(body.tool_use_id ?? "")];
@@ -306,18 +335,30 @@ function derive(rec: TaskRecord): Derived {
     const known = inputs[id] ?? declared[id] ?? { tool: "操作", input: {} };
     if (known.tool.startsWith("screen_")) usedOps = true;
     if (known.tool === "claude_code") usedCode = true;
-    pending.push({
+    const approval: Approval = {
       id,
       tool: known.tool,
       action: approvalAction(known.tool, known.input),
       detail: approvalDetail(known.tool, known.input),
-    });
+    };
+    if (known.tool === "claude_code") {
+      const c = claudeCommand(known.input);
+      approval.command = c.command;
+      approval.cwd = c.cwd;
+    }
+    pending.push(approval);
     // 挂起但 trace 里还没有这条 tool.input 时，补一步在时间线上
     const existing = byId[id];
     if (existing) {
       existing.state = "blocked";
     } else {
-      const step: Step = { id, label: toolStepLabel(known.tool, known.input), state: "blocked" };
+      const step: Step = {
+        id,
+        label: toolStepLabel(known.tool, known.input),
+        state: "blocked",
+        at: rec.createdAt ?? null,
+        note: stepNote(known.tool, known.input),
+      };
       byId[id] = step;
       steps.push(step);
     }
@@ -369,6 +410,10 @@ export const tick = signal(0);
 export const composerRef = signal<InputRef>();
 /** 搜索框的 ref：⌘F 和菜单的「搜索任务…」聚焦到这里 */
 export const searchRef = signal<InputRef>();
+/** ⌘K 命令面板：开关、过滤词、输入框 ref */
+export const paletteOpen = signal(false);
+export const paletteQuery = signal("");
+export const paletteRef = signal<InputRef>();
 
 function messageOf(e: unknown): string {
   if (e instanceof Error && e.message) return e.message;
@@ -421,6 +466,20 @@ export function focusComposer() {
 
 export function focusSearch() {
   searchRef()?.focus();
+}
+
+export function openPalette() {
+  paletteQuery.set("");
+  paletteOpen.set(true);
+}
+
+export function closePalette() {
+  paletteOpen.set(false);
+}
+
+export function togglePalette() {
+  if (paletteOpen()) closePalette();
+  else openPalette();
 }
 
 // ---------------------------------------------------------------- 新建 bot
@@ -620,6 +679,33 @@ export function formatTokens(n: number): string {
   return n.toLocaleString("en-US");
 }
 
+/**
+ * 任务的人类可读编号：task_1cc43654-b0bd-… → BF-1CC4（Linear 式短号）。
+ * 取 task_ 之后的前 4 个字母数字，大写；列表行尾和详情文档条都用它。
+ */
+export function taskCode(id: string): string {
+  const raw = id.replace(/^task[_-]?/i, "").replace(/[^a-zA-Z0-9]/g, "");
+  const head = raw.slice(0, 4).toUpperCase();
+  return `BF-${head || "0000"}`;
+}
+
+/** 时间点 → 「14:02」（本地时区，24 小时制） */
+export function formatClock(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** 时长（毫秒）→ 用时文案，和 elapsed 同一套刻度 */
+export function formatDuration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${String(s % 60).padStart(2, "0")}s`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${String(m % 60).padStart(2, "0")}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
 /** 派活时实时预判：和 superdesk Router 的 system prompt 同一套判断规则。 */
 function pickBot(text: string): Bot {
   const list = bots();
@@ -655,6 +741,30 @@ export async function dispatch(): Promise<void> {
     draft.set("");
     query.set("");
     // 新任务如果不符合当前筛选就先回到「全部」，保证它出现在屏幕上
+    if (filter() === "done" || filter() === "approval") {
+      filter.set("all");
+      botFilter.set(null);
+    }
+    selectedId.set(res.taskId);
+    await refresh();
+  } catch (e) {
+    connection.set("offline");
+    syncError.set(messageOf(e));
+  } finally {
+    sending.set(false);
+  }
+}
+
+/**
+ * 失败任务的「再派一次」：把原任务标题重新 POST /dispatch，交给 Router 当作新任务再跑一遍。
+ * superdesk 没有原地重试的端点，所以不假装原地重试——新任务会被选中，旧记录留在列表里。
+ */
+export async function redispatch(id: string): Promise<void> {
+  const t = tasks().find((x) => x.id === id);
+  if (!t || sending()) return;
+  sending.set(true);
+  try {
+    const res = await postDispatch(t.title);
     if (filter() === "done" || filter() === "approval") {
       filter.set("all");
       botFilter.set(null);

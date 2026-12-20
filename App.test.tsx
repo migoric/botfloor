@@ -16,7 +16,7 @@ interface FakeRecord {
   finishedAt?: number;
   spec?: { messages?: Array<{ role?: string; content?: unknown }> };
   pendingApprovals?: string[];
-  result?: { finalText?: string; trace?: unknown };
+  result?: { finalText?: string; error?: string; trace?: unknown };
   usageTotal?: Record<string, number>;
 }
 
@@ -436,9 +436,11 @@ test("桌面：coding 任务归属小码，步骤和审批卡说清用 Claude Co
   await app.press("id:task-task_code");
   await app.waitFor("text:用你的 Claude Code 改 botfloor");
   expect(app.texts()).toContain("用 Claude Code 改 botfloor");
+  // 审批卡把会执行的命令和目录原样摊开，步骤下有等宽小注说明模式与目录
   expect(app.texts()).toContain(
-    "修复状态栏计数不更新的 bug，并跑一遍 nsh test · 可改文件、跑命令 · /Users/migor/Documents/development/software/botfloor",
+    'claude -p "修复状态栏计数不更新的 bug，并跑一遍 nsh test" --output-format json --dangerously-skip-permissions',
   );
+  expect(app.texts()).toContain("可改文件、跑命令 · /Users/migor/Documents/development/software/botfloor");
 });
 
 test("桌面：批准 coding 任务的审批卡会 POST /tasks/:id/approve（tu_code）", async () => {
@@ -549,4 +551,71 @@ test("桌面：搜索不到时给出空状态，不发请求、不清空数据",
   await app.waitFor("text:没有匹配的任务");
   expect(app.shows("text:换个关键词，或者清空搜索")).toBe(true);
   expect(records.length).toBe(2);
+});
+
+test("桌面：详情是产品化的文档——短编号、落款，Claude Code 审批卡摊开要跑的命令", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), codingWaitingRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("text:小码");
+  await app.press("id:task-task_code");
+  await app.waitFor("text:用你的 Claude Code 改 botfloor");
+  expect(app.texts()).toContain("BF-CODE");
+  expect(app.texts()).toContain('claude -p "修复状态栏计数不更新的 bug，并跑一遍 nsh test" --output-format json --dangerously-skip-permissions');
+  expect(app.texts()).toContain("/Users/migor/Documents/development/software/botfloor");
+  // 选已完成的那条：结果是一张带落款与复制按钮的纸卡
+  await app.press("id:task-task_done");
+  await app.waitFor("text:结果");
+  expect(app.texts().some((t) => t.startsWith("由 小操 生成"))).toBe(true);
+  expect(app.shows("id:copy-result")).toBe(true);
+});
+
+test("桌面：失败任务给出 /login 指引，再派一次会 POST /dispatch 重新交给 Router", async () => {
+  const failed: FakeRecord = {
+    taskId: "task_fail",
+    status: "failed",
+    createdAt: 3000,
+    startedAt: 3000,
+    finishedAt: 4000,
+    spec: { messages: [{ role: "user", content: "在 botfloor 里修个 bug" }] },
+    result: { error: "Claude Code 没有完成：本机 Claude Code 还没登录：终端运行 claude 后 /login" },
+    usageTotal: { inputTokens: 10, outputTokens: 0 },
+  };
+  const { routes } = fakeSuperdesk({ records: [failed] });
+  const app = await desktop(routes);
+  await app.waitFor("text:失败原因");
+  await app.waitFor("text:在终端运行 claude 并 /login 后，再派一次这个任务");
+  await app.press("id:retry-task");
+  await app.waitFor("text:需要你批准");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(JSON.stringify({ task: "在 botfloor 里修个 bug", source: "botfloor" }));
+});
+
+test("桌面：⌘K 打开命令面板，输入过滤，回车/点选切换视图", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:palette-input");
+  await app.waitFor("text:派活…");
+  await app.type("id:palette-input", "待批准");
+  // 只剩匹配的命令：待批准视图还在，派活被滤掉
+  expect(app.shows("id:palette-view-approval")).toBe(true);
+  expect(app.shows("id:palette-dispatch")).toBe(false);
+  await app.press("id:palette-view-approval");
+  await app.waitFor("id:palette-input", { state: "gone" });
+  // 切到待批准：已完成的那条被滤掉
+  expect(app.shows("text:帮我打开邮件写一封测试邮件")).toBe(false);
+  expect(app.shows("text:给李伟回复报价邮件")).toBe(true);
+});
+
+test("桌面：命令面板里的「新建 bot…」会打开新建对话框", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:open-palette-side");
+  await app.waitFor("id:palette-input");
+  await app.type("id:palette-input", "新建");
+  await app.press("id:palette-new-bot");
+  await app.waitFor("text:它帮你做什么");
+  expect(app.shows("id:palette-input")).toBe(false);
 });
