@@ -18,10 +18,10 @@ import {
 } from "./store";
 
 /**
- * 任务列表：固定 372pt 的浏览列，右侧留给详情。
- * 每条是双行：状态图标｜标题 / 助手（身份色点 + 名字 · 摘要），末尾是用时。
- * 摘要说清这条任务在干什么——待批准写要批的动作，进行中写当前步骤，已结束写结果或失败原因。
- * 选中是一条抬起的白色卡片（细描边 + 一点投影）；右键任何一行都能批准 / 拒绝 / 查看详情。
+ * 任务列表：直接坐在米纸画布上的一列纸面行，没有边框、没有分隔线。
+ * 每条双行：状态图标｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时。
+ * 选中是一条抬起的白纸卡（细描边 + 轻投影）；分组标题是「小标签 + 细线 + 计数」。
+ * 右键任何一行都能批准 / 拒绝 / 查看详情。
  */
 
 const SECTIONS: { id: string; title: string; match: (t: Task) => boolean }[] = [
@@ -55,15 +55,15 @@ const HUE_DOT: Record<number, string> = {
   5: "bg-chart-5",
 };
 
-const MENU_POPUP = "min-w-[168px] rounded-lg border border-border bg-popover p-1 shadow-lg";
+const MENU_POPUP = "min-w-[168px] rounded-[10px] border border-border bg-popover p-1 shadow-lg";
 const MENU_ITEM =
-  "h-7 flex-row items-center rounded-[4px] px-2 text-[13px] text-foreground hover:bg-accent focus:bg-accent active:bg-selected";
+  "h-7 flex-row items-center rounded-[5px] px-2 text-[13px] text-foreground hover:bg-accent focus:bg-accent active:bg-selected";
 
 function StateIcon(props: { state: TaskState }) {
   return (
     <Icon
       name={STATE_ICON[props.state]}
-      class={`mt-0.5 size-4 ${STATE_TINT[props.state]} ${props.state === "running" ? "animate-pulse" : ""}`}
+      class={`mt-[2px] size-4 ${STATE_TINT[props.state]} ${props.state === "running" ? "animate-pulse" : ""}`}
     />
   );
 }
@@ -83,23 +83,23 @@ function TaskRow(props: { task: () => Task }) {
       testID={`task-${task().id}`}
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
-      class={`w-full flex-row items-start gap-3 rounded-xl border px-2.5 py-2.5 transition-colors duration-100 ${
+      class={`w-full flex-row items-start gap-2.5 rounded-[10px] border px-2.5 py-2.5 transition-colors duration-100 ${
         selected()
           ? "border-border bg-card shadow-sm"
-          : "border-transparent hover:bg-accent active:bg-selected"
+          : "border-transparent hover:bg-foreground/5 active:bg-selected"
       }`}
     >
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
-        <Text class={`truncate text-[13px] leading-5 ${titleTone()}`}>{task().title}</Text>
+        <Text class={`truncate text-[13px] leading-[1.45] ${titleTone()}`}>{task().title}</Text>
         <View class="flex-row items-center gap-1.5">
           <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-          <Text class="shrink-0 text-[11px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
+          <Text class="shrink-0 text-[11.5px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
           <Text class="shrink-0 text-[11px] leading-4 text-faint">·</Text>
-          <Text class="min-w-0 flex-1 truncate text-[11px] leading-4 text-muted-foreground">{summaryOf(task())}</Text>
+          <Text class="min-w-0 flex-1 truncate text-[11.5px] leading-4 text-muted-foreground">{summaryOf(task())}</Text>
         </View>
       </View>
-      <Text class="shrink-0 pt-0.5 text-[11px] leading-5 tabular-nums text-faint">{elapsed(task())}</Text>
+      <Text class="shrink-0 pt-px text-[11px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
     </BaseButton>
   );
 
@@ -127,9 +127,12 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
   return (
     <If when={rows().length > 0}>
       <View class="gap-0.5 pt-4">
-        <View class="h-7 flex-row items-center gap-1.5 px-2">
-          <Text class="text-[11px] font-semibold tracking-[0.08em] text-faint">{props.title}</Text>
-          <Text class={`tabular-nums text-[11px] ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
+        <View class="h-7 flex-row items-center gap-2 px-2.5">
+          <Text class={`shrink-0 text-[11px] font-semibold tracking-[0.05em] ${amber() ? "text-approval" : "text-faint"}`}>
+            {props.title}
+          </Text>
+          <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border"}`} />
+          <Text class={`shrink-0 text-[11px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
             {rows().length}
           </Text>
         </View>
@@ -144,10 +147,10 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
 function Skeleton() {
   return (
     <If when={connection() === "connecting" && tasks().length === 0}>
-      <View class="gap-1 px-2.5 pt-10">
+      <View class="gap-1 px-2.5 pt-8">
         <Each of={[0, 1, 2]} key={(n) => String(n)}>
           {(n) => (
-            <View class="flex-row items-start gap-3 py-2.5">
+            <View class="flex-row items-start gap-2.5 py-2.5">
               <View class="mt-0.5 size-4 shrink-0 animate-pulse rounded-full bg-muted" />
               <View class="min-w-0 flex-1 flex-col gap-2">
                 <View
@@ -169,14 +172,14 @@ function Empty() {
   const searching = () => query().trim().length > 0;
   return (
     <If when={visibleTasks().length === 0 && connection() !== "connecting"}>
-      <View class="items-center gap-1.5 px-6 pt-24">
-        <View class="mb-1 size-11 items-center justify-center rounded-xl border border-border bg-card shadow-sm">
-          <Icon name="inbox" class="size-5 tint-faint" />
+      <View class="items-center gap-1.5 px-6 pt-20">
+        <View class="mb-2 size-10 items-center justify-center rounded-full border border-border bg-card shadow-sm">
+          <Icon name="inbox" class="size-4 tint-faint" />
         </View>
-        <Text class="mt-2 text-[13px] font-semibold text-foreground">
+        <Text class="text-[13.5px] font-medium text-foreground">
           {searching() ? "没有匹配的任务" : "这里还没有任务"}
         </Text>
-        <Text class="text-center text-xs leading-relaxed text-muted-foreground">
+        <Text class="text-center text-[12px] leading-relaxed text-muted-foreground">
           {searching() ? "换个关键词，或者清空搜索" : "在上面的输入框派一个活，它会出现在这里"}
         </Text>
       </View>
@@ -186,16 +189,14 @@ function Empty() {
 
 export function TaskList() {
   return (
-    <View class="w-[372px] shrink-0 border-e border-border">
-      <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="px-3 pb-8 pt-2">
-          <Skeleton />
-          <Each of={SECTIONS} key={(s) => s.id}>
-            {(section) => <Section id={section().id} title={section().title} match={section().match} />}
-          </Each>
-          <Empty />
-        </View>
-      </Scroll>
-    </View>
+    <Scroll class="min-h-0 flex-1" fadingEdgeLength={14}>
+      <View class="px-3 pb-10 pt-1">
+        <Skeleton />
+        <Each of={SECTIONS} key={(s) => s.id}>
+          {(section) => <Section id={section().id} title={section().title} match={section().match} />}
+        </Each>
+        <Empty />
+      </View>
+    </Scroll>
   );
 }

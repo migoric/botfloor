@@ -5,6 +5,7 @@ import { StatusBadge } from "../ui/badge";
 import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
+import { SERIF } from "../ui/type";
 import {
   approve,
   botById,
@@ -219,7 +220,10 @@ function PhoneDetail(props: { task: () => Task }) {
             </View>
           </View>
 
-          <Text class="text-[22px] font-semibold leading-tight tracking-[-0.02em] text-foreground">
+          <Text
+            class="text-[23px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
+            style={{ fontFamily: SERIF }}
+          >
             {task().title}
           </Text>
 
@@ -228,7 +232,7 @@ function PhoneDetail(props: { task: () => Task }) {
               <Text class="text-[13px] tabular-nums text-muted-foreground">{metaLine(task())}</Text>
               <Text class="text-[13px] tabular-nums text-faint">{`${percent()}%`}</Text>
             </View>
-            <View class="h-1 overflow-hidden rounded-full bg-muted">
+            <View class="h-[2px] overflow-hidden rounded-full bg-border">
               <View
                 class="h-full w-full origin-left rounded-full bg-primary transition-transform duration-300 ease-out"
                 style={{ scale: [percent() / 100, 1] }}
@@ -271,9 +275,7 @@ function PhoneDetail(props: { task: () => Task }) {
             <View class="gap-2">
               <View class="h-px bg-border" />
               <Text class="text-xs font-medium text-faint">结果</Text>
-              <Text class="text-[15px] leading-relaxed text-foreground">
-                {task().resultText ?? ""}
-              </Text>
+              <Text class="text-[15px] leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
             </View>
           </If>
 
@@ -343,7 +345,7 @@ function PhoneHeader() {
   };
   return (
     <View class="h-12 flex-row items-center gap-2 px-4">
-      <BrandMark />
+      <BrandMark tone="adaptive" />
       <Text class="text-[17px] font-semibold tracking-tight text-foreground">BotFloor</Text>
       <View class="flex-1" />
       <View

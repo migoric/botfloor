@@ -16,35 +16,38 @@ import { botFormOpen, connection, refresh, tick } from "./features/store";
 /**
  * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
- * 桌面：macOS 原生双材质外壳——左侧栏坐在窗口的 sidebar 材质上（透出桌面），
- * 右侧是抬起的暖纸内容面板（左上圆角收边），内含顶栏 + 派活卡片 + 列表列 + 详情栏。
- * 手机：一列（标题 + 文字标签 + 任务卡片 + 底部派活栏），详情是整页。
+ * 桌面：两块墨与纸——左侧常驻墨色侧栏（象牙印章、视图、助手名册、连接），
+ * 右侧米纸工作区：列表列（衬线列头 + 派活白纸卡 + 纸面任务行）｜详情页（衬线标题、时间线、审批卡）。
+ * 手机：一列（标题 + 文字标签 + 任务行 + 底部派活栏），详情是整页。
  * 两端共用同一个 store：每 1.5 秒拉一次 superdesk 的 GET /board，派活与批准都打真实端点。
  */
 
 function DesktopApp() {
   installCommands();
   return (
-    <View class="relative flex-1 flex-row">
-      <View class="w-[236px] shrink-0 flex-col">
+    <View class="relative flex-1 flex-row bg-background">
+      <View class="w-[232px] shrink-0 flex-col bg-sidebar">
         <Sidebar />
       </View>
 
-      <View class="min-w-0 flex-1 flex-col overflow-hidden rounded-tl-[10px] border-s border-border bg-background">
-        <Toolbar />
-
+      <View class="min-w-0 flex-1 flex-col overflow-hidden">
         <If when={connection() === "offline"}>
-          <View testID="offline-banner" class="h-9 shrink-0 flex-row items-center gap-2 border-b border-border bg-failed/10 ps-5 pe-3">
+          <View
+            testID="offline-banner"
+            class="h-9 shrink-0 flex-row items-center gap-2 border-b border-destructive/20 bg-destructive/10 ps-5 pe-3"
+          >
             <Icon name="wifi-off" class="size-4 tint-failed" />
-            <Text class="min-w-0 flex-1 truncate text-xs text-foreground">{`未连接 superdesk（${API_BASE}）`}</Text>
+            <Text class="min-w-0 flex-1 truncate text-xs text-destructive">{`未连接 superdesk（${API_BASE}）`}</Text>
             <Button label="重试" variant="ghost" size="sm" onPress={() => void refresh()} />
           </View>
         </If>
 
-        <Composer />
-
         <View class="min-h-0 flex-1 flex-row">
-          <TaskList />
+          <View class="w-[388px] shrink-0 flex-col">
+            <Toolbar />
+            <Composer />
+            <TaskList />
+          </View>
           <Inspector />
         </View>
       </View>

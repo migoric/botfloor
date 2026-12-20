@@ -59,7 +59,7 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:
 - **待批准内容**：`pendingApprovals` 只有 tool_use_id；挂起记录的 trace 里**没有**那条 `tool.input`（批准后才执行），动作和 `why`（或 `claude_code` 的 task / cwd / mode）要从 `spec.messages` 里的 `tool_use` 块翻出来；归属也同时看 `spec.messages`（否则挂起的 coding 任务会被算成小助）。
 - **token / 成本 / 用时**：`usageTotal`（输入+输出+缓存，`costEstimate`）；用时是 `finishedAt ?? now − (startedAt ?? createdAt)`。
 - **结果 / 失败**：`result.finalText`；`error.message`。
-- **连不上就如实说**：`connection = connecting | online | offline`——桌面上侧栏底部常驻连接点 + 一句话，断了在主区顶栏下弹一条离线横幅带上地址和「重试」，首次连接时列表给三行骨架；手机头部显示"未连接 superdesk（…）"。不拿假数据凑画面。
+- **连不上就如实说**：`connection = connecting | online | offline`——桌面上侧栏底部常驻连接点 + 一句话，断了在主区顶部压一条离线横幅带上地址和「重试」，首次连接时列表给三行骨架；手机头部显示"未连接 superdesk（…）"。不拿假数据凑画面。
 
 `nsh.json` 加了 `capabilities`：`network.hosts: ["127.0.0.1", "localhost"]`、`windows: true`、`application: true`（声明 capabilities 后不列出来的都不给，连 `<Window>` 和菜单都要）。
 
@@ -69,37 +69,35 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 
 - **派活与预判**：`pickBot` 在「小操」之后、「小墨」之前加一类关键词（代码 / coding / bug / 报错 / 重构 / 函数 / 脚本 / 接口 / 组件 / 编译 / 测试 / 仓库 / 实现 / 修复 / 项目…）→ 预判「大概交给 小码 · 需批准」。派活输入框留白只写「派一个活…」，右侧在有草稿时显示预判。
 - **步骤与审批卡**：`claude_code` 的步骤名是「用 Claude Code 改 botfloor」（`mode:"plan"` 是「用 Claude Code 看 botfloor」）；审批卡标题「用你的 Claude Code 改 botfloor」，详情是 `task · 可改文件、跑命令 · /绝对路径`。
-- **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码下面出现一行带琥珀警示图标的灰字「Claude Code 未登录」；就绪时安静不显示。`/coders` 失败不影响看板在线判定。
+- **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码那一行的第二行直接换成琥珀色的「Claude Code 未登录」；就绪时安静显示角色「写代码」。`/coders` 失败不影响看板在线判定。
 - **批准之后**：superdesk 才真正 spawn `claude -p …`；结果（改了什么、验证、费用）由 Router 写进 `finalText`，详情页「结果」里能看到；Claude Code 报错（例如没登录）也会被 Router 如实带回。
 
 ## 手机端
 
 `features/phone.tsx`，`platform.os` 是 `ios` / `android` 时启用；同一套 store、同一个轮询。
 
-- 顶部：`BrandMark + BotFloor`，右侧连接点 +「2 个待批准」/「未连接」。
+- 顶部：`BrandMark tone="adaptive" + BotFloor`（方印随主题翻转），右侧连接点 +「2 个待批准」/「未连接」。
 - 四个文字标签（下划线选中，带计数）：全部 / 待批准 / 进行中 / 已结束。
 - 列表排序按"此刻最需要人"：待批准 → 进行中 → 已结束，组内新的在上。
 - 待批准的卡片把动作、原因和 **批准 / 拒绝** 两个大按钮直接放在卡片里，不用点进去找。
-- 点卡片进整页详情（chevron 图标 +「返回」+ 状态、bot、大标题、用时·tokens·成本、进度线、步骤、批准区、结果/失败原因），底部派活栏只在列表页。
+- 点卡片进整页详情（chevron 图标 +「返回」+ 状态、bot、衬线大标题、用时·tokens·成本、2px 进度线、步骤、批准区、结果/失败原因），底部派活栏只在列表页。
 - 安全区：根视图 `pt-[env(safe-area-inset-top)]`，底部 padding 用 `safeArea().bottom + keyboardFrame().height`（两个 env 不能在一个 `calc()` 里相加）。
 - 桌面专属的 `TitleBar` / 原生菜单栏 / 快捷键只在桌面装；手机上不挂 `installCommands`。
 
-## 设计取向（v11：暖纸墨色 + 钴蓝 + 原生材质）
+## 设计取向（v12：墨与米纸 + 松绿 + 衬线阅读版式）
 
-**从「三栏白板」升级成一台有材质感的 macOS 原生工作台：侧栏坐在系统的 sidebar 材质上，右侧是一张抬起的暖纸面板；墨色负责骨架，钴蓝只负责「动」和「拍板」，琥珀、绿、红只负责状态。**
+**两块色面定调：左侧常驻的墨色侧栏，右侧米纸工作区；界面全是系统无衬线，只有「要读的东西」（页标题、任务标题、结果正文）用系统衬线（New York + 宋体）。高级感来自材质对比、留白和排版，不来自更多卡片。**
 
-- **窗口材质**：`nsh.json` 的 `window.backdrop: "sidebar"` 让窗口由 AppKit 的 `NSVisualEffectView` 打底（透出桌面毛玻璃）；根视图不铺底色，只有左侧栏留在材质上；右侧内容面板是不透明的 `bg-background`，`rounded-tl-[10px]` + 左侧 hairline 收边——就是 Mail / Notes / Things 那套「半透侧栏 + 实心内容」的原生双材质结构。交通灯、圆角、阴影仍是系统的。
-- **配色**：浅色是暖纸 `#faf8f4`（不是纯白）+ 白卡片 `#ffffff` + 墨 `#1e1c18`；深色是暖石墨 `#161512` + `#1d1c18` 卡片 + 米白 `#efebe2`。**钴蓝**（浅 `#2f55d4` / 深 `#7290ff`）是唯一的行动色：品牌章、主按钮、焦点描边、进度条、手机选中下划线；**琥珀**（`#a8650a` / `#e0a23c`）只给审批，绿 `#1e8a5c` 只给完成，红 `#c4433c` 只给失败。bot 身份色换成 5 个大地色（陶土 / 石青 / 鼠尾草 / 赭石 / 紫李），只出现在头像和 6px 小点上。
-- **四个材质层级**（几何解释包含关系）：① 侧栏材质 → ② 暖纸内容底 → ③ 白卡片（派活框、统计条、结果卡、选中行、空态图块；`border + shadow-sm`，不叠阴影）→ ④ 浮层（Dialog / 菜单，`shadow-lg`）。分区之间用留白和 hairline，不用嵌套卡片。
-- **字号比例**：页标题 20 semibold（-0.02em）｜详情标题 21 semibold（1.35 行高）｜正文 13｜行摘要 11｜小标题 11 semibold 宽字距（中文 0.08em）｜统计值 14 semibold 等宽数字｜标签 10。数字全部 `tabular-nums`。
-- **三栏结构**：侧栏 236（材质上，品牌章 + 四个源列表视图 + 双行助手名册 + 底部连接点）｜浏览列 372（固定宽，`border-e`）｜详情 `flex-1`（阅读栏，`p-6`）。选中行/选中视图是一块**抬起的白色小卡**（`border-border/70 bg-card/90 shadow-sm`）——系统源列表的语法。
-- **任务行是双行**：`状态图标 16 ｜ 标题 13 + [身份色点 + 助手名 · 摘要] ｜ 用时`。摘要（`store.summaryOf`）说清这条任务的状态含义：待批准写要批的动作，进行中写当前步骤，已完成写结果首句，失败写错误——不是重复标题。`visibleTasks()` 按「待批准 → 进行中 → 已结束，组内新的在上」排序，所以默认选中的就是屏幕第一行。
-- **详情是阅读栏**：bot 头（头像 + 名 + 角色 + 状态）→ 21pt 标题（最多 3 行）→ 三格**统计条**（用时 / Tokens / 费用，白卡 + 竖线分隔）+ 1px 钴蓝进度条与百分比 → **执行步骤**时间线（图标 + 竖向连线 + 状态词，状态词按语义着色）→ **审批卡**（`border-approval/40 bg-approval/10`，最重的一块：alert 图标 + 「需要你批准」+ 14pt 动作 + 原因 + 并排的钴蓝「批准」/ 白「拒绝」+ 提示与 `⌘⏎` 键帽）→ **结果**白卡（13/1.75 行高）或**失败原因**红洗色卡。
-- **派活框**是抬起的白卡片（`h-12 rounded-xl border bg-card shadow-sm`，聚焦描边变钴蓝）：钴蓝 sparkles｜14pt 输入｜预判（小头像 +「大概交给 小码」+ 琥珀「需批准」小胶囊）｜有字时钴蓝「派活」，空时一个 `⏎` 键帽。
-- **顶栏 52**：20pt 页标题 + 计数 +（按助手筛选时）带身份色点的胶囊；右侧白底搜索框（空时挂 `⌘F` 键帽，有字换成 × 清除），刷新按钮。侧栏品牌条同高：钴蓝圆角方章里的白 `B` + 「BotFloor」。
-- **键盘提示**是 `ui/kbd.tsx` 的真实键帽：搜索 `⌘F`、派活 `⏎`、审批 `⌘⏎`、空详情里的 `⌘K / ⌘F / ⌘⏎` 三枚——每一个都对应 `commands.ts` 里真实绑定的键位。
-- **空态**是有设计的状态：列表空态是白卡圆角图块 + 说明；详情空态是钴蓝 sparkles 图块 + 「还没有选中任务」+ 三枚键帽，而不是一块白板。
-- **动效仍克制**：hover/按下只换底色（100ms）；running 的点与图标 `animate-pulse`；进度 `scale + transition-transform 300ms`；头像呼吸/摇头；没有渐变、没有发光、没有弹跳。
+- **墨色侧栏**（232pt，`bg-sidebar`）：浅色和深色模式下侧栏都是墨色——交通灯、象牙印章、暖白字都压在墨上；选中的视图/助手是压在墨上的一张**象牙签**（`bg-sidebar-active` + 墨字），未选中项是暖灰（`sidebar-muted-foreground`）；分组小标题「任务 / 助手」10.5 semibold。助手行在墨底上用**漆面圆章**头像（`surface="ink"`：整块身份色 + 墨色五官），在深底上依然亮。
+- **米纸工作区**（`bg-background` 浅 `#f6f2e9` / 深 `#14120f`）：去掉整条全宽顶栏和圆角面板——列表列（388pt）与详情栏共享同一张纸，中间只隔一条 hairline `border-s`。纸面上只有三样「抬起的白纸」：**派活卡、选中任务行、审批卡**（`border + bg-card + shadow-sm`）。
+- **配色**：行动色是**松绿**（浅 `#1f5b47` / 深 `#63b28f`）——只给主按钮、进度条、sparkles、焦点描边；**琥珀**只给审批，红只给失败/离线，完成是安静的绿。`running` 用靛蓝和松绿分开；bot 身份色 5 个：陶土 / 石青 / 苔绿 / 赭石 / 紫檀。米纸、墨、松绿三色定调，没有蓝色 SaaS 渐变。
+- **衬线只给文档**：`ui/type.ts` 导出 `SERIF = ui-serif, 'New York', 'Songti SC', 'STSong', 'Noto Serif CJK SC', serif`。列表列标题 22、详情标题 26 / 1.32 / 最多 3 行、结果正文 15 / 1.9、空态与新建 bot 标题 18–19。按钮、标签、行摘要、元信息一律系统无衬线。中文落到宋体，西文落到 New York。
+- **列头**（`features/toolbar.tsx`，不再用 `TitleBar`）：衬线页标题 + 「5 个任务」；右侧无边框搜索（平时只剩图标和底纹，聚焦浮成白纸并挂 `⌘F` 键帽，有字换 ×）和刷新。列头、派活卡、列表共用约 20pt 边距和 5pt 网格。
+- **派活卡**（`features/composer.tsx`）：列表列里的白纸卡，一行：松绿 sparkles + 13.5pt 输入 +（空）`⏎` 键帽 /（有稿）松绿「派活」。有草稿时卡片底部展开一条 hairline 预判行：身份色点 +「大概交给 小码」+ 琥珀「需批准」。不再是横跨整窗的长条。
+- **列表**（`features/task-list.tsx`）：纸面上的无边框行——`状态图标｜标题 13 + [身份色点 + 助手名 · 摘要]｜用时`。选中行抬成白纸卡（`rounded-[10px] border bg-card shadow-sm`），其余 hover 只是洗一层 5% 墨。分组头是「小标签 + 一条细线 + 计数」，待批准那组线和数字是琥珀。
+- **详情**（`features/inspector.tsx`）是阅读版式，不是仪表盘：bot 行 → 衬线 26 标题 → 一行元信息 `用时 11h 55m · 40 tokens · $0.00052`（没有三格统计卡）+ 右端百分比 + 2px 细进度线 → 「步骤」小标题 + **点状时间线**（6px 圆点 + 1px 连线，等批准的点带琥珀光环）→ **审批卡**：左侧 3px 琥珀条的白纸圆角卡，内部分隔线之下是提示 + 右对齐的「拒绝」ghost /「批准」松绿 / `⌘⏎` 键帽 → 独立分隔线 → **结果**（衬线 15 / 1.9 正文）或 **失败原因**（2px 红色竖线 + 13.5 正文）。
+- **状态**仍然是「色点 + 文字」，不铺色底；空态是有设计的状态：纸面空态用圆形图块，详情空态用松绿 sparkles 图块 + 衬线标题 + 三枚键帽。
+- **克制**：hover/按下只换底色（100ms）；running 色点 pulse；进度条 `scale + 300ms`；头像呼吸/摇头；没有发光、没有渐变、没有弹跳。
 
 ## 交互
 
@@ -110,51 +108,53 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 | 菜单栏「任务」 | 派活… ⌘K ・ 搜索任务… ⌘F ・ 批准当前任务 ⌘⏎ ・ 拒绝当前任务 ⌘⌫（按当前任务状态自动置灰） |
 | 菜单栏「视图」 | 全部/待批准/进行中/已结束 ⌘1–4（带勾选）・ 只看 Bot 子菜单 |
 | 快捷键 | 同上，`keymap.bind` |
-| 顶栏搜索 | 按标题 / 结果 / 失败原因 / 步骤 / 助手名 / 待批准动作实时过滤；有查询时标题旁显示「N 个结果」，× 清空；搜不到给空状态 |
-| 顶栏刷新 | 立刻重新拉一次 /board、/bots、/coders |
+| 列头搜索 | 按标题 / 结果 / 失败原因 / 步骤 / 助手名 / 待批准动作实时过滤；有查询时标题旁显示「N 个结果」，× 清空；搜不到给空状态 |
+| 列头刷新 | 立刻重新拉一次 /board、/bots、/coders |
 | 右键任务行 | 原生上下文菜单：批准 / 拒绝 / 查看详情 |
 | 侧栏底部 | 常驻连接状态点 + 「已连接 / 正在连接… / 未连接 superdesk」 |
-| 离线横幅 | 主区顶栏下一条：wifi-off 图标 +「未连接 superdesk（地址）」+ 重试 |
+| 离线横幅 | 主区顶部一条：wifi-off 图标 +「未连接 superdesk（地址）」+ 重试 |
 
 动效清单（克制到只剩必要）：
 
 | 变化 | 手段 |
 | --- | --- |
-| 行 / 按钮 hover、press | `transition-colors` 100ms，洗一层灰、按下一档；无缩放无阴影 |
+| 行 / 按钮 hover、press | `transition-colors` 100ms，洗一层 5% 墨、按下一档；无缩放无阴影 |
 | 进行中的色点 / 节点 | `animate-pulse` |
 | bot 在忙 / 失败 | `breathe`（循环）/ `headShake`（一次） |
 | 进度条推进 | `scale: [x, 1]` + `origin-left` + `transition-transform` 300ms |
 
 ## 设计系统
 
-`theme.json`（shadcn cssVars 格式）两套值，界面代码里没有裸 hex：浅色暖纸 `#faf8f4` / 白卡 / 墨 `#1e1c18` / 钴蓝 primary `#2f55d4`；深色暖石墨 `#161512` / 卡 `#1d1c18` / 米白 `#efebe2` / primary `#7290ff`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar-* / running / approval / failed / done / idle / chart-1…5`。`ring` 就是钴蓝焦点色；`running` 与 `primary` 同族（活跃 = 行动色），其余语义色互不串用。
+`theme.json` 两套值，界面没有裸 hex：浅色 `background #f6f2e9` / `card #fffdf8` / 墨 `#1d1a16` / 松绿 primary `#1f5b47` / **墨色侧栏 `sidebar #1a1815` + `sidebar-active #f2ecdf`（象牙签）**；深色 `background #14120f` / `card #1e1b17` / primary `#63b28f` / `sidebar #0b0a08` + `sidebar-active #25231e`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / running / approval / failed / done / idle / chart-1…5`。
 
-- `ui/icon.tsx`：`Icon`（19 个导入的 SVG，`tint-*` 上色，默认 16pt / `tint-muted-foreground`）。
-- `ui/kbd.tsx`：`Kbd` 键帽（20pt 高、`rounded-[5px]`、`border-border bg-card`）。
-- `ui/button.tsx`：`Button` 四种语义 × 四种尺寸（`xs 28 / sm 28 / md 32 / lg 36`，`lg` 用于审批与手机；primary 走 `bg-primary`）；`IconButton`（24 / 28，必带 `accessibilityLabel`）。
-- `ui/badge.tsx`：`StatusBadge` = 6px 圆点 + 12px medium 文字（安静，不用图标重复）。
-- `ui/avatar.tsx`：平涂圆脸（24 / 28 / 36）；`ui/brand.tsx`：钴蓝方章 + 白 `B` 品牌标。
-- `features/toolbar.tsx`：顶栏（TitleBar 52）——20pt 标题 + 数量 + 助手筛选胶囊 + 白底搜索框（⌘F）+ 刷新。
-- `features/store.ts`：翻译 + signals（含 `query` / `searchRef`）+ 轮询 + `summaryOf` / `formatTokens` + 真实动作。
-- `features/phone.tsx`：手机端版式（列表 / 详情 / 底部派活栏；下划线、进度、主按钮随主题换成钴蓝）。
+- `ui/type.ts` — `SERIF` 字族（给 `style={{ fontFamily: SERIF }}`）与 `EYEBROW` 小标题类。
+- `ui/icon.tsx` — 19 个单色 SVG，`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
+- `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[4px]`，`border-border bg-card`）。
+- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走松绿 `bg-primary`）；`IconButton` 24 / 28，必带 `accessibilityLabel`。
+- `ui/badge.tsx` — `StatusBadge` = 6px 色点 + 11.5 文字。
+- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`；`ui/brand.tsx` — 方印 `B`（默认象牙印给墨侧栏，`tone="adaptive"` 给手机顶栏随主题翻转）。
+- `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新）。
+- `features/composer.tsx` — 派活白纸卡（聚焦松绿描边，预判行嵌在卡内）。
+- `features/store.ts` — 翻译 + signals（含 `query` / `searchRef`）+ 轮询 + `summaryOf` / `formatTokens` + 真实动作。
+- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、2px 进度、松绿主按钮）。
 
 ## 目录
 
 ```
-App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（材质侧栏 + 圆角暖纸面板）；挂 <Window id="main">
+App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（墨侧栏 232 + 米纸工作区：列表列 388｜详情）
 App.test.tsx       23 个测试（桌面 19 + 手机 4，全部走 network 桩）
-theme.json         设计令牌（暖纸墨色 + 钴蓝，浅 / 深）
-nsh.json           应用元数据、首窗口（titleBar hidden 52、backdrop sidebar）、capabilities（network / windows / application）
-assets/icons/      19 个单色 SVG 图标（inbox / alert / activity / check-circle / search / refresh / …）
-ui/                icon / kbd / button（Button + IconButton）/ badge / avatar / brand
+theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深）
+nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application）
+ui/                type / icon / kbd / button / badge / avatar / brand
 features/          api / store / toolbar / composer / sidebar / task-list / inspector / commands / phone / bot-form
-screenshot-v11-light.png    桌面浅色（真实窗口：半透材质侧栏、钴蓝品牌章、抬起的白卡、审批卡）
-screenshot-v11-dark.png     桌面深色
-screenshot-v11-search.png   搜索「报」：标题旁 2 个结果、列表实时过滤（attach 截图，无窗框）
-screenshot-v11-route.png    派活框里输入 coding 任务：预判「大概交给 小码 · 需批准」+ 钴蓝派活
-screenshot-v11-botform.png  新建 bot 对话框（原生 Dialog + 30% 遮罩 + 5 色色板）
-phone-list-light.png  phone-list-dark.png              手机模拟器列表（下划线/批准按钮为钴蓝）
-phone-detail-light.png  phone-detail-dark.png          手机模拟器详情
+screenshot-v12-light.png    桌面浅色整窗（墨侧栏 + 米纸 + 衬线标题 + 审批卡）
+screenshot-v12-dark.png     桌面深色整窗
+screenshot-v12-search.png   搜索「报」：2 个结果、列表过滤（attach 截图）
+screenshot-v12-route.png    coding 派活预判：「大概交给 小码 · 需批准」
+screenshot-v12-botform.png  新建 bot 对话框（衬线标题 + 预览 + 5 色色板）
+screenshot-v12-result.png   已完成任务详情（衬线结果正文）
+phone-list-light.png  phone-list-dark.png              手机列表
+phone-detail-light.png  phone-detail-dark.png          手机详情
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -177,7 +177,11 @@ phone-detail-light.png  phone-detail-dark.png          手机模拟器详情
 14. **SVG 图标**：`import x from "./x.svg"` 给的是 `ImageAsset`；用 `<Image src={x} class="size-4 tint-muted-foreground" />`，`tint-*` 会把单色像素重染成主题色（需要 `class` 给尺寸，不给默认按 intrinsic 24pt）。
 15. **`Dialog` 在 TSX 里**：`open` 控制显隐，`onOpenChange({ open })` 同步状态，桌面端内容用 `class="m-auto w-[400px] …"` 居中，遮罩走 `backdropClass="bg-black/30"`；按 Esc 会走原生关闭并回调 `onOpenChange(false)`。
 16. **`--target ios` 的输出在模拟器里**：`xcrun simctl io booted screenshot` 截真屏；要交互 / 看详情，用 `nsh test --attach` 从标准输入喂 `app.press(...)` / `app.screenshot(...)`，不用手点。
-17. **窗口材质**：`nsh.json` 的 `window.backdrop` 取 `"none" | "window" | "sidebar" | "popover" | "hud"`（macOS 落到 `NSVisualEffectView`）；配 `backdrop: "sidebar"` 后根视图别再铺 `bg-*`，否则材质被盖住。同一时间 8790 端口只能挂一个开发会话——`nsh run --target ios` 会把正在跑的 macOS 宿主顶掉（反之亦然），切换后要重启另一端。
+17. **窗口材质（v11 试过，v12 改成不透明墨色侧栏）**：`nsh.json` 的 `window.backdrop` 取 `"none" | "window" | "sidebar" | "popover" | "hud"`（macOS 落到 `NSVisualEffectView`）；配 `backdrop: "sidebar"` 后根视图别再铺 `bg-*`，否则材质被盖住。同一时间 8790 端口只能挂一个开发会话——`nsh run --target ios` 会把正在跑的 macOS 宿主顶掉（反之亦然），切换后要重启另一端。
 18. **抬起的卡片不用 ring**：NSH 的 Tailwind 里没有 `ring-1`；层级用 `border border-border bg-card shadow-sm`。颜色透明度可用（`bg-approval/10`、`border-approval/40`、`bg-card/90`、`bg-card/80`），但 `shadow-*` 只留给真正浮起的面（模态、菜单、选中卡、输入卡），不要每张卡都加。
 19. **attach 截图 vs 窗口截图**：`app.screenshot(path)` 只出应用内容区（无窗框、无材质背景实时透桌面）；要看整窗圆角/交通灯/材质，用 `screencapture -x -l <windowID>`。切 macOS 深色用 osascript 改 `appearance preferences`，切 iOS 模拟器用 `xcrun simctl ui booted appearance dark|light`。
 20. **CJK 小标题字距别太宽**：`tracking-[0.12em]` 用在两个汉字上会散成「执 行 步 骤」，0.08em 刚好；拉丁小标签（`DESK`）才用更宽的字距。
+21. **衬线字体**：用 `style={{ fontFamily: SERIF }}`（`ui/type.ts`）；Tailwind 的 `font-serif` 只管西文。让中文也落衬线，栈里显式放 `'Songti SC'`、`'STSong'`、`'Noto Serif CJK SC'`，前面放 `ui-serif` / `New York` 管西文。宋体上 `font-semibold` 会落成粗宋，标题 22–26 刚好。
+22. **侧栏令牌**：`sidebar-muted-foreground`、`sidebar-active`、`sidebar-active-foreground` 以及 `tint-sidebar-*` 都由 `theme.json` 的键直接生成；墨侧栏两套主题恒深，所以固定用 `bg-sidebar-*`，不复用会翻色的 `foreground`。手机那种随主题翻转的表面，用 `bg-foreground text-background` 的 `tone="adaptive"` 方印。
+23. **深底头像**：`chart-N/25` 叠在墨底上会成泥色；`BotAvatar surface="ink"` 用整块 `bg-chart-N` 脸 + `bg-sidebar` 五官。`bg-foreground/25`、`bg-approval/20` 这类 alpha 类在 NSH 都可用。
+24. **列头不要套 `TitleBar`**：隐藏系统标题栏后，窗口拖拽由侧栏顶部的 `TitleBar` 负责；内容区列头是普通 `View`，再套 `TitleBar` 会被当成窗口条处理。

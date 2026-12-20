@@ -1,8 +1,9 @@
 import { Text, View } from "nsh";
-import { Button as BaseButton, Input, TitleBar } from "nsh/base";
+import { Button as BaseButton, Input } from "nsh/base";
 import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
+import { SERIF } from "../ui/type";
 import {
   botById,
   botFilter,
@@ -16,9 +17,8 @@ import {
 } from "./store";
 
 /**
- * 内容区顶栏（和侧栏品牌条同高 52）：20pt 页标题 + 计数 + 搜索框 + 刷新。
- * 搜索框是一块抬起的白色控件：空着时右侧挂着 ⌘F 键帽，有字时换成清空按钮；
- * 聚焦时描边变成主题的 ring（钴蓝），和系统搜索框的焦点反馈一致。
+ * 列表列的列头：衬线页标题 + 计数，右边是安静的搜索和刷新。
+ * 搜索框平时没有边框（只剩图标和底纹），聚焦才浮成一张白纸；空着时挂 ⌘F 键帽，有字时换清空。
  */
 
 const TITLE: Record<FilterId, string> = {
@@ -46,12 +46,15 @@ export function Toolbar() {
     return query().trim() ? `${n} 个结果` : `${n} 个任务`;
   };
   return (
-    <TitleBar class="h-[52px] shrink-0 border-b border-border bg-background">
-      <View class="min-w-0 flex-1 flex-row items-center gap-2.5 ps-5 pe-4">
-        <Text class="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] text-foreground">
+    <View class="shrink-0 gap-2 px-5 pb-2 pt-5">
+      <View class="h-8 flex-row items-center gap-2">
+        <Text
+          class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.01em] text-foreground"
+          style={{ fontFamily: SERIF }}
+        >
           {title()}
         </Text>
-        <Text class="shrink-0 text-xs tabular-nums text-faint">{count()}</Text>
+        <Text class="shrink-0 text-[11.5px] tabular-nums text-faint">{count()}</Text>
 
         <If when={botFilter() !== null}>
           <BaseButton
@@ -68,7 +71,7 @@ export function Toolbar() {
 
         <View class="flex-1" />
 
-        <View class="h-8 w-[228px] shrink-0 flex-row items-center gap-2 rounded-lg border border-border bg-card px-2.5 shadow-sm transition-colors duration-100 focus-within:border-ring">
+        <View class="h-7 w-[152px] shrink-0 flex-row items-center gap-1.5 rounded-[8px] border border-transparent px-2 transition-colors duration-150 hover:bg-foreground/5 focus-within:border-border focus-within:bg-card">
           <Icon name="search" class="size-3.5 tint-faint" />
           <Input
             ref={searchRef}
@@ -76,14 +79,14 @@ export function Toolbar() {
             value={query()}
             onChange={({ value }) => query.set(value)}
             placeholder="搜索任务"
-            class="h-8 min-w-0 flex-1 bg-transparent px-0 text-[13px] text-foreground placeholder:text-faint"
+            class="h-7 min-w-0 flex-1 bg-transparent px-0 text-[12.5px] text-foreground placeholder:text-faint"
           />
           <If when={query().length > 0} else={<Kbd label="⌘F" />}>
             <BaseButton
               testID="search-clear"
               accessibilityLabel="清空搜索"
               onPress={() => query.set("")}
-              class="size-4 shrink-0 items-center justify-center rounded-full hover:bg-accent active:bg-selected"
+              class="size-4 shrink-0 items-center justify-center rounded-full hover:bg-foreground/10 active:bg-selected"
             >
               <Icon name="x" class="size-3 tint-muted-foreground" />
             </BaseButton>
@@ -98,6 +101,6 @@ export function Toolbar() {
           onPress={() => void refresh()}
         />
       </View>
-    </TitleBar>
+    </View>
   );
 }

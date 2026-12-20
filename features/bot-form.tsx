@@ -2,6 +2,7 @@ import { Text, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
+import { SERIF } from "../ui/type";
 import {
   botDraftBrief,
   botDraftHue,
@@ -30,7 +31,7 @@ const HUES: { hue: number; dot: string }[] = [
 ];
 
 const FIELD =
-  "h-9 w-full rounded-lg border border-border bg-background px-3 text-[13px] text-foreground placeholder:text-faint focus:border-ring";
+  "h-9 w-full rounded-[8px] border border-border bg-background px-3 text-[13px] text-foreground placeholder:text-faint focus:border-ring";
 
 function TextField(props: {
   label: string;
@@ -97,20 +98,20 @@ export function BotForm() {
       }}
       backdropClass="bg-black/30"
       accessibilityLabel="新建 bot"
-      class="relative m-auto w-[400px] gap-5 rounded-xl border border-border bg-popover p-5 shadow-lg"
+      class="relative m-auto w-[400px] gap-5 rounded-[14px] border border-border bg-popover p-5 shadow-lg"
     >
       <View class="absolute end-3 top-3">
         <IconButton icon="x" label="关闭" size="sm" onPress={closeBotForm} />
       </View>
 
       <View class="gap-1 pe-8">
-        <Text class="text-[16px] font-semibold tracking-[-0.01em] text-popover-foreground">新建 bot</Text>
+        <Text class="text-[19px] font-semibold tracking-[-0.01em] text-popover-foreground" style={{ fontFamily: SERIF }}>新建 bot</Text>
         <Text class="text-xs leading-relaxed text-muted-foreground">
           写清它帮你做什么。建好后它出现在侧栏，Router 派活时会按职责找它。
         </Text>
       </View>
 
-      <View class="flex-row items-center gap-3 rounded-lg border border-border bg-secondary/60 p-3">
+      <View class="flex-row items-center gap-3 rounded-[10px] border border-border bg-background p-3">
         <BotAvatar hue={botDraftHue()} mood="idle" size="lg" />
         <View class="min-w-0 flex-1 gap-0.5">
           <Text class="truncate text-[13px] font-medium text-foreground">

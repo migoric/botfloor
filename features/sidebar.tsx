@@ -19,10 +19,9 @@ import {
 } from "./store";
 
 /**
- * 侧栏（macOS 上直接坐在窗口的 sidebar 材质上）：品牌 + 四个视图 + 助手名册 + 底部连接状态。
- * 视图行沿用系统源列表的语法：选中是一块抬起的浅色胶囊（带细描边和一点投影），不是色块。
- * 助手行是双行：头像｜名字 + 角色｜状态点；身份色只出现在头像和状态点上。
- * 「新建 bot」是「助手」分区头右侧的加号，和名单分开，不伪装成第五个助手。
+ * 侧栏：一块常驻的墨色面板——品牌印章、四个视图、助手名册、底部连接状态。
+ * 选中项是压在墨上的一张象牙签（不是浅色胶囊）；未选中的字和图标收在暖灰里。
+ * 小码没登录时，第二行直接换成琥珀色的「Claude Code 未登录」，不另起一行。
  */
 
 const NAV: { id: FilterId; label: string; icon: IconName }[] = [
@@ -32,10 +31,13 @@ const NAV: { id: FilterId; label: string; icon: IconName }[] = [
   { id: "done", label: "已结束", icon: "check-circle" },
 ];
 
-const ROW_BASE =
-  "w-full flex-row items-center rounded-lg border transition-colors duration-100 active:bg-selected";
-const ROW_ON = "border-border/70 bg-card/90 shadow-sm";
-const ROW_OFF = "border-transparent hover:bg-accent";
+const ROW =
+  "w-full flex-row items-center transition-colors duration-100";
+const ROW_ON = "bg-sidebar-active text-sidebar-active-foreground";
+const ROW_OFF =
+  "text-sidebar-muted-foreground hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground active:bg-sidebar-foreground/10";
+
+const SECTION_LABEL = "text-[10.5px] font-semibold tracking-[0.06em] text-sidebar-muted-foreground";
 
 function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
   const selected = () => filter() === props.id && botFilter() === null;
@@ -45,15 +47,26 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       testID={`nav-${props.id}`}
       selected={selected()}
       onPress={() => setFilter(props.id)}
-      class={`h-8 gap-2.5 px-2 ${ROW_BASE} ${selected() ? ROW_ON : ROW_OFF}`}
+      class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${selected() ? ROW_ON : ROW_OFF}`}
     >
-      <Icon name={props.icon} class={`size-4 ${selected() ? "tint-foreground" : "tint-muted-foreground"}`} />
-      <Text class={`flex-1 text-[13px] text-sidebar-foreground ${selected() ? "font-medium" : ""}`}>
+      <Icon
+        name={props.icon}
+        class={`size-4 ${selected() ? "tint-sidebar-active-foreground" : "tint-sidebar-muted-foreground"}`}
+      />
+      <Text
+        class={`flex-1 text-[13px] ${
+          selected() ? "font-medium text-sidebar-active-foreground" : "text-sidebar-foreground/85"
+        }`}
+      >
         {props.label}
       </Text>
       <Text
         class={`min-w-5 text-end text-[11px] tabular-nums ${
-          attention() ? "font-semibold text-approval" : "text-faint"
+          selected()
+            ? "text-sidebar-active-foreground/60"
+            : attention()
+              ? "font-semibold text-approval"
+              : "text-sidebar-muted-foreground"
         }`}
       >
         {counts()[props.id]}
@@ -64,7 +77,13 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
 
 function MoodDot(props: { mood: ReturnType<typeof botMood> }) {
   const color = () =>
-    props.mood === "waiting" ? "bg-approval" : props.mood === "working" ? "bg-running" : props.mood === "failed" ? "bg-failed" : "";
+    props.mood === "waiting"
+      ? "bg-approval"
+      : props.mood === "working"
+        ? "bg-running"
+        : props.mood === "failed"
+          ? "bg-failed"
+          : "";
   return (
     <If when={props.mood !== "idle"}>
       <View class={`size-1.5 shrink-0 rounded-full ${color()} ${props.mood === "working" ? "animate-pulse" : ""}`} />
@@ -76,33 +95,51 @@ function BotRow(props: { bot: () => Bot }) {
   const bot = () => props.bot();
   const mood = () => botMood(bot().id);
   const selected = () => botFilter() === bot().id;
-  const showHint = () => bot().id === "coder" && coderHint() !== null;
+  const hint = () => (bot().id === "coder" ? coderHint() : null);
   return (
-    <View class="gap-0.5">
-      <BaseButton
-        testID={`bot-${bot().id}`}
-        selected={selected()}
-        onPress={() => botFilter.set(selected() ? null : bot().id)}
-        class={`h-11 gap-2.5 px-2 ${ROW_BASE} ${selected() ? ROW_ON : ROW_OFF}`}
-      >
-        <BotAvatar hue={bot().hue} mood={mood()} size="md" />
-        <View class="min-w-0 flex-1 flex-col gap-0.5">
-          <Text class={`truncate text-[13px] leading-none text-sidebar-foreground ${selected() ? "font-medium" : ""}`}>
-            {bot().name}
+    <BaseButton
+      testID={`bot-${bot().id}`}
+      selected={selected()}
+      onPress={() => botFilter.set(selected() ? null : bot().id)}
+      class={`h-11 gap-2.5 rounded-[8px] px-2 ${ROW} ${
+        selected()
+          ? "bg-sidebar-active text-sidebar-active-foreground"
+          : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
+      }`}
+    >
+      <BotAvatar hue={bot().hue} mood={mood()} size="md" surface="ink" />
+      <View class="min-w-0 flex-1 flex-col gap-1">
+        <Text
+          class={`truncate text-[13px] leading-none ${
+            selected() ? "font-medium text-sidebar-active-foreground" : "text-sidebar-foreground"
+          }`}
+        >
+          {bot().name}
+        </Text>
+        <If
+          when={hint() !== null}
+          else={
+            <Text
+              class={`truncate text-[11px] leading-none ${
+                selected() ? "text-sidebar-active-foreground/60" : "text-sidebar-muted-foreground"
+              }`}
+            >
+              {bot().role}
+            </Text>
+          }
+        >
+          <Text
+            testID="coder-hint"
+            class={`truncate text-[11px] leading-none ${
+              selected() ? "text-sidebar-active-foreground/70" : "text-approval"
+            }`}
+          >
+            {hint() ?? ""}
           </Text>
-          <Text class="truncate text-[11px] leading-none text-muted-foreground">{bot().role}</Text>
-        </View>
-        <MoodDot mood={mood()} />
-      </BaseButton>
-      <If when={showHint()}>
-        <View class="flex-row items-start gap-1.5 ps-[46px] pe-2 pb-1.5 pt-0.5">
-          <Icon name="alert" class="mt-0.5 size-3 tint-approval" />
-          <Text testID="coder-hint" class="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">
-            {coderHint() ?? ""}
-          </Text>
-        </View>
-      </If>
-    </View>
+        </If>
+      </View>
+      <MoodDot mood={mood()} />
+    </BaseButton>
   );
 }
 
@@ -122,15 +159,20 @@ export function Sidebar() {
       </TitleBar>
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="gap-0.5 px-3 pt-1">
-          <Each of={NAV} key={(n) => n.id}>
-            {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
-          </Each>
+        <View class="px-3 pt-3">
+          <View class="h-7 flex-row items-center px-2.5">
+            <Text class={SECTION_LABEL}>任务</Text>
+          </View>
+          <View class="gap-0.5">
+            <Each of={NAV} key={(n) => n.id}>
+              {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
+            </Each>
+          </View>
         </View>
 
         <View class="px-3 pb-4 pt-6">
-          <View class="h-7 flex-row items-center justify-between ps-2 pe-0">
-            <Text class="text-[11px] font-semibold tracking-[0.08em] text-faint">助手</Text>
+          <View class="h-7 flex-row items-center justify-between ps-2.5 pe-0.5">
+            <Text class={SECTION_LABEL}>助手</Text>
             <IconButton testID="bot-new" icon="plus" label="新建 bot" size="sm" onPress={openBotForm} />
           </View>
           <View class="gap-0.5">
@@ -141,11 +183,11 @@ export function Sidebar() {
         </View>
       </Scroll>
 
-      <View class="h-10 shrink-0 flex-row items-center gap-2 border-t border-sidebar-border/70 px-5">
+      <View class="h-11 shrink-0 flex-row items-center gap-2 border-t border-sidebar-border px-5">
         <View class={`size-1.5 shrink-0 rounded-full ${dot()}`} />
         <Text
           class={`min-w-0 flex-1 truncate text-[11px] ${
-            conn() === "offline" ? "text-destructive" : "text-muted-foreground"
+            conn() === "offline" ? "text-failed" : "text-sidebar-muted-foreground"
           }`}
         >
           {label()}
