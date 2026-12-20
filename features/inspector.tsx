@@ -1,4 +1,4 @@
-import { Clipboard, createMotion, effect, Scroll, signal, Text, View } from "nsh";
+import { createMotion, effect, Scroll, signal, Text, View } from "nsh";
 import type { ScrollRef } from "nsh";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
@@ -8,26 +8,26 @@ import { Icon } from "../ui/icon";
 import { MONO, SERIF } from "../ui/type";
 import { ProgressLine } from "../ui/progress";
 import { detailSpec, enterSpec, riseIn, waveDelay } from "../ui/motion";
+import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
 import {
   approve,
   botById,
   botMood,
+  detailMode,
   elapsed,
   formatClock,
   formatTokens,
   progressOf,
-  redispatch,
   reject,
   selectedTask,
-  sending,
   taskCode,
   type StepState,
   type Task,
 } from "./store";
 
 /**
- * 详情：一页阅读版式的文档，不是仪表盘。
- * 顶部文档条（BF-1CC4 短号 + 创建时间）对齐列表列头 → 谁在干 → 衬线大标题
+ * 详情：一页阅读版式的文档，不是仪表盘（也可以切到「会话」读多 agent 的对话流）。
+ * 顶部文档条（BF-1CC4 短号 + 创建时间 + 文档/会话切换）对齐列表列头 → 谁在干 → 衬线大标题
  * → 四格规格带（格间压细线）+ 压底的 2px 进度线（进行中时线里有一道柔光来回扫）
  * → 带时间与等宽小注的活动时间线（执行中的点有呼吸圈）→ 带命令行预览的审批卡
  * → 结果白纸卡（可复制 + 落款）或失败原因（/login 指引 + 再派一次）。
@@ -36,19 +36,8 @@ import {
 
 type RailStep = { id: string; label: string; state: StepState; at: number | null; note: string | null; last: boolean };
 
-const copied = signal(false);
 /** 详情滚动容器：换任务时回到顶部 */
 const detailScroll = signal<ScrollRef>();
-
-function copyText(text: string) {
-  void Clipboard.writeText(text)
-    .then((res) => {
-      if (res === "failed") return;
-      copied.set(true);
-      setTimeout(() => copied.set(false), 1800);
-    })
-    .catch(() => {});
-}
 
 const STEP_LABEL: Record<StepState, string> = {
   pending: "待执行",
@@ -266,44 +255,6 @@ function ResultCard(props: { task: () => Task; copied: () => boolean; onCopy: ()
   );
 }
 
-function FailureBlock(props: { task: () => Task }) {
-  const task = () => props.task();
-  const needsLogin = () => /登录|login/i.test(task().error ?? "");
-  const enter = riseIn({ distance: 10, duration: 360 });
-  return (
-    <View class="gap-3" style={enter.style}>
-      <View class="gap-2.5">
-        <Text class="text-[11px] font-semibold tracking-[0.05em] text-destructive">失败原因</Text>
-        <View class="flex-row items-stretch gap-3">
-          <View class="w-[2px] shrink-0 rounded-full bg-destructive" />
-          <Text class="min-w-0 flex-1 text-[13.5px] leading-[1.75] text-foreground">{task().error}</Text>
-        </View>
-      </View>
-
-      <If when={needsLogin()}>
-        <View class="ms-[14px] flex-row items-center gap-2 rounded-[8px] border border-border bg-card px-3 py-2.5 shadow-sm">
-          <Icon name="terminal" class="size-3.5 tint-muted-foreground" />
-          <Text class="min-w-0 flex-1 text-[11.5px] leading-relaxed text-muted-foreground">
-            在终端运行 claude 并 /login 后，再派一次这个任务
-          </Text>
-        </View>
-      </If>
-
-      <View class="ms-[14px] flex-row items-center gap-2.5">
-        <Button
-          testID="retry-task"
-          label={sending() ? "派活中…" : "再派一次"}
-          variant="secondary"
-          size="sm"
-          disabled={sending()}
-          onPress={() => void redispatch(task().id)}
-        />
-        <Text class="min-w-0 flex-1 truncate text-[11px] text-faint">作为新任务重新交给 Router</Text>
-      </View>
-    </View>
-  );
-}
-
 export function TaskDetail(props: { task: () => Task }) {
   const task = () => props.task();
   const bot = () => botById(task().botId);
@@ -329,7 +280,7 @@ export function TaskDetail(props: { task: () => Task }) {
 
   return (
     <View class="min-h-0 flex-1">
-      {/* 文档条：和列表列头同一 60pt 高，左边是任务短号 + 创建时间，右边留给需要时的动作 */}
+      {/* 文档条：和列表列头同一 60pt 高，左边是任务短号 + 创建时间，右边切「文档 / 会话」 */}
       <View class="h-[60px] shrink-0 flex-row items-center gap-2 px-8 pb-2 pt-5">
         <Text class="shrink-0 text-[11px] font-medium tracking-[0.04em] text-muted-foreground" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
@@ -338,64 +289,73 @@ export function TaskDetail(props: { task: () => Task }) {
         <Text class="min-w-0 flex-1 truncate text-[11.5px] tabular-nums text-faint">
           {`${formatClock(task().createdAt)} 创建`}
         </Text>
+        <ModeSwitch />
       </View>
 
-      <Scroll ref={detailScroll} class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="gap-6 px-8 pb-16 pt-2" style={body.style}>
-          <View class="gap-4">
-            <View class="flex-row items-center gap-2.5">
-              <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="md" />
-              <View class="min-w-0 flex-1 flex-row items-baseline gap-2">
-                <Text class="shrink-0 text-[13px] font-semibold leading-none text-foreground">{bot()?.name}</Text>
-                <Text class="truncate text-[11.5px] leading-none text-muted-foreground">{bot()?.role}</Text>
-              </View>
-              <StatusBadge state={task().state} pulse={running()} />
-            </View>
+      <Scroll testID="detail-scroll" ref={detailScroll} class="min-h-0 flex-1" fadingEdgeLength={12}>
+        <View class="px-8 pb-16 pt-2" style={body.style}>
+          <If when={detailMode() === "doc"}>
+            <View class="gap-6">
+              <View class="gap-4">
+                <View class="flex-row items-center gap-2.5">
+                  <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="md" />
+                  <View class="min-w-0 flex-1 flex-row items-baseline gap-2">
+                    <Text class="shrink-0 text-[13px] font-semibold leading-none text-foreground">{bot()?.name}</Text>
+                    <Text class="truncate text-[11.5px] leading-none text-muted-foreground">{bot()?.role}</Text>
+                  </View>
+                  <StatusBadge state={task().state} pulse={running()} />
+                </View>
 
-            <Text
-              class="text-[26px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
-              style={{ fontFamily: SERIF, numberOfLines: 3 }}
-            >
-              {task().title}
-            </Text>
+                <Text
+                  class="text-[26px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
+                  style={{ fontFamily: SERIF, numberOfLines: 3 }}
+                >
+                  {task().title}
+                </Text>
 
-            {/* 规格带：上细线 + 四格数字（格间压线）+ 压底进度线（完成时是整条松绿，进行中是半条） */}
-            <View class="gap-0">
-              <View class="h-px bg-border" />
-              <View class="flex-row items-start py-3">
-                <Spec label="用时" value={elapsed(task())} first />
-                <Spec label="进度" value={task().steps.length > 0 ? `${percent()}%` : "—"} />
-                <Spec label="TOKENS" value={formatTokens(task().tokens)} />
-                <Spec label="费用" value={task().cost > 0 ? `$${task().cost.toFixed(5)}` : "—"} />
-                <View class="w-3" />
+                {/* 规格带：上细线 + 四格数字（格间压线）+ 压底进度线（完成时是整条松绿，进行中是半条） */}
+                <View class="gap-0">
+                  <View class="h-px bg-border" />
+                  <View class="flex-row items-start py-3">
+                    <Spec label="用时" value={elapsed(task())} first />
+                    <Spec label="进度" value={task().steps.length > 0 ? `${percent()}%` : "—"} />
+                    <Spec label="TOKENS" value={formatTokens(task().tokens)} />
+                    <Spec label="费用" value={task().cost > 0 ? `$${task().cost.toFixed(5)}` : "—"} />
+                    <View class="w-3" />
+                  </View>
+                  <If when={task().steps.length > 0} else={<View class="h-px bg-border" />}>
+                    <ProgressLine percent={percent} live={() => running() || queued()} />
+                  </If>
+                </View>
               </View>
-              <If when={task().steps.length > 0} else={<View class="h-px bg-border" />}>
-                <ProgressLine percent={percent} live={() => running() || queued()} />
+
+              <If when={task().steps.length > 0}>
+                <View class="gap-3">
+                  <Text class="text-[11px] font-semibold tracking-[0.05em] text-faint">步骤</Text>
+                  <View>
+                    <Each of={steps()} key={(s) => s.id}>
+                      {(step, index) => <TimelineRow step={step} index={index()} />}
+                    </Each>
+                  </View>
+                </View>
+              </If>
+
+              <If when={task().state === "needs_approval"}>
+                <ApprovalCard task={task} />
+              </If>
+
+              <If when={hasResult()}>
+                <ResultCard task={task} copied={copied} onCopy={() => copyText(task().resultText ?? "")} />
+              </If>
+
+              <If when={task().state === "failed"}>
+                <FailureBlock task={task} />
               </If>
             </View>
-          </View>
-
-          <If when={task().steps.length > 0}>
-            <View class="gap-3">
-              <Text class="text-[11px] font-semibold tracking-[0.05em] text-faint">步骤</Text>
-              <View>
-                <Each of={steps()} key={(s) => s.id}>
-                  {(step, index) => <TimelineRow step={step} index={index()} />}
-                </Each>
-              </View>
-            </View>
           </If>
 
-          <If when={task().state === "needs_approval"}>
-            <ApprovalCard task={task} />
-          </If>
-
-          <If when={hasResult()}>
-            <ResultCard task={task} copied={copied} onCopy={() => copyText(task().resultText ?? "")} />
-          </If>
-
-          <If when={task().state === "failed"}>
-            <FailureBlock task={task} />
+          <If when={detailMode() === "session"}>
+            <TaskSession task={task} />
           </If>
         </View>
       </Scroll>

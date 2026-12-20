@@ -16,6 +16,7 @@ import {
   composerRef,
   connection,
   counts,
+  detailMode,
   detailOpen,
   draft,
   dispatch,
@@ -34,6 +35,7 @@ import {
   type StepState,
   type Task,
 } from "./store";
+import { ModeSwitch, TaskSession } from "./session";
 
 /**
  * 手机端（iOS / Android）：和桌面同一套 store、同一个 superdesk。
@@ -226,82 +228,92 @@ function PhoneDetail(props: { task: () => Task }) {
           <Text class="text-[15px] text-foreground">返回</Text>
         </View>
         <View class="flex-1" />
+        <ModeSwitch />
+        <View class="w-1.5" />
         <StatusBadge state={task().state} pulse={task().state === "running"} />
         <View class="w-2" />
       </View>
 
-      <Scroll class="flex-1" fadingEdgeLength={14}>
-        <View class="gap-4 p-4 pb-6" style={body.style}>
-          <View class="flex-row items-center gap-2">
-            <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="lg" />
-            <View class="flex-1">
-              <Text class="text-[14px] font-medium text-foreground">{bot()?.name}</Text>
-              <Text class="text-xs text-muted-foreground">{bot()?.role}</Text>
+      <Scroll testID="phone-detail-scroll" class="flex-1" fadingEdgeLength={14}>
+        <If when={detailMode() === "doc"}>
+          <View class="gap-4 p-4 pb-6" style={body.style}>
+            <View class="flex-row items-center gap-2">
+              <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="lg" />
+              <View class="flex-1">
+                <Text class="text-[14px] font-medium text-foreground">{bot()?.name}</Text>
+                <Text class="text-xs text-muted-foreground">{bot()?.role}</Text>
+              </View>
             </View>
-          </View>
 
-          <Text
-            class="text-[23px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
-            style={{ fontFamily: SERIF }}
-          >
-            {task().title}
-          </Text>
+            <Text
+              class="text-[23px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
+              style={{ fontFamily: SERIF }}
+            >
+              {task().title}
+            </Text>
 
-          <View class="gap-2">
-            <View class="flex-row items-center justify-between">
-              <Text class="text-[13px] tabular-nums text-muted-foreground">{metaLine(task())}</Text>
-              <Text class="text-[13px] tabular-nums text-faint">{`${percent()}%`}</Text>
+            <View class="gap-2">
+              <View class="flex-row items-center justify-between">
+                <Text class="text-[13px] tabular-nums text-muted-foreground">{metaLine(task())}</Text>
+                <Text class="text-[13px] tabular-nums text-faint">{`${percent()}%`}</Text>
+              </View>
+              <ProgressLine percent={percent} live={() => task().state === "running" || task().state === "queued"} />
             </View>
-            <ProgressLine percent={percent} live={() => task().state === "running" || task().state === "queued"} />
-          </View>
 
-          <View class="h-px bg-border" />
+            <View class="h-px bg-border" />
 
-          <PhoneSteps task={task} />
+            <PhoneSteps task={task} />
 
-          <If when={task().state === "needs_approval"}>
-            <View class="gap-3">
-              <View class="h-px bg-border" />
-              <View class="gap-2.5">
-                <View class="flex-row items-center gap-1.5">
-                  <View class="size-1.5 animate-pulse rounded-full bg-approval" />
-                  <Text class="text-[13px] font-medium text-foreground">需要你批准</Text>
+            <If when={task().state === "needs_approval"}>
+              <View class="gap-3">
+                <View class="h-px bg-border" />
+                <View class="gap-2.5">
+                  <View class="flex-row items-center gap-1.5">
+                    <View class="size-1.5 animate-pulse rounded-full bg-approval" />
+                    <Text class="text-[13px] font-medium text-foreground">需要你批准</Text>
+                  </View>
+                  <Each of={task().pending} key={(a) => a.id}>
+                    {(approval) => (
+                      <View class="gap-1">
+                        <Text class="text-base font-medium text-foreground">{approval().action}</Text>
+                        <If when={approval().detail.length > 0}>
+                          <Text class="text-[13px] leading-relaxed text-muted-foreground">{approval().detail}</Text>
+                        </If>
+                      </View>
+                    )}
+                  </Each>
                 </View>
-                <Each of={task().pending} key={(a) => a.id}>
-                  {(approval) => (
-                    <View class="gap-1">
-                      <Text class="text-base font-medium text-foreground">{approval().action}</Text>
-                      <If when={approval().detail.length > 0}>
-                        <Text class="text-[13px] leading-relaxed text-muted-foreground">{approval().detail}</Text>
-                      </If>
-                    </View>
-                  )}
-                </Each>
+                <View class="flex-row gap-2">
+                  <Button label="批准" size="lg" class="h-11 flex-1 text-[16px]" onPress={() => approve(task().id)} />
+                  <Button label="拒绝" size="lg" variant="secondary" class="h-11 flex-1 text-[16px]" onPress={() => reject(task().id)} />
+                </View>
+                <Text class="text-xs text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
               </View>
-              <View class="flex-row gap-2">
-                <Button label="批准" size="lg" class="h-11 flex-1 text-[16px]" onPress={() => approve(task().id)} />
-                <Button label="拒绝" size="lg" variant="secondary" class="h-11 flex-1 text-[16px]" onPress={() => reject(task().id)} />
+            </If>
+
+            <If when={task().resultText !== null && task().resultText !== ""}>
+              <View class="gap-2">
+                <View class="h-px bg-border" />
+                <Text class="text-xs font-medium text-faint">结果</Text>
+                <Text class="text-[15px] leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
               </View>
-              <Text class="text-xs text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
-            </View>
-          </If>
+            </If>
 
-          <If when={task().resultText !== null && task().resultText !== ""}>
-            <View class="gap-2">
-              <View class="h-px bg-border" />
-              <Text class="text-xs font-medium text-faint">结果</Text>
-              <Text class="text-[15px] leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
-            </View>
-          </If>
+            <If when={task().state === "failed"}>
+              <View class="gap-2">
+                <View class="h-px bg-border" />
+                <Text class="text-[13px] font-medium text-destructive">失败原因</Text>
+                <Text class="text-[14px] leading-relaxed text-foreground">{task().error}</Text>
+              </View>
+            </If>
+          </View>
+        </If>
 
-          <If when={task().state === "failed"}>
-            <View class="gap-2">
-              <View class="h-px bg-border" />
-              <Text class="text-[13px] font-medium text-destructive">失败原因</Text>
-              <Text class="text-[14px] leading-relaxed text-foreground">{task().error}</Text>
-            </View>
-          </If>
-        </View>
+        <If when={detailMode() === "session"}>
+          <View class="p-4 pb-6" style={body.style}>
+            <TaskSession task={task} />
+          </View>
+        </If>
       </Scroll>
     </View>
   );

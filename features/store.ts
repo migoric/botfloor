@@ -49,12 +49,57 @@ export interface Approval {
   cwd?: string;
 }
 
+/** 会话模式里一次审批的状态：谁批的、等了多久（来自 trace 的 approval.decided） */
+export interface ApprovalTrace {
+  state: "pending" | "approved" | "rejected";
+  by: string | null;
+  waitedMs?: number;
+}
+
+/** 一个专员会话里的一步（本机操作的一步 / Claude Code 的一次调用 / 未知工具） */
+export interface SessionEntry {
+  id: string;
+  label: string;
+  state: StepState;
+  at: number | null;
+  note: string | null;
+  /** 交办给 Claude Code 的任务或本机操作的 why（原文） */
+  ask: string | null;
+  output: string | null;
+  command?: string;
+  cwd?: string;
+  approval?: ApprovalTrace;
+}
+
+export type SessionKind = "ops" | "coder" | "delegate" | "tool";
+
+/**
+ * 一次「多 agent 会话」里某个专员的独立会话：
+ * - delegate：Router 派给小研/小墨/自建专员（@SubAgent，独立上下文）——交办 + 回报；
+ * - ops：小操在 Mac 上的一串本机操作（每一步带审批状态与输出）；
+ * - coder：小码把你的活交给本机 Claude Code（交办 + 命令 + 输出）；
+ * - tool：其它工具调用（原样归到主会话名下）。
+ * 主会话（小助 / Router）本身不在这里：用户派活 + 小助的最终回复在 Task 上。
+ */
+export interface AgentSession {
+  id: string;
+  botId: string;
+  kind: SessionKind;
+  state: StepState;
+  at: number | null;
+  ask: string | null;
+  report: string | null;
+  entries: SessionEntry[];
+}
+
 export interface Task {
   id: string;
   title: string;
   botId: string;
   state: TaskState;
   steps: Step[];
+  /** 这次派活里各专员开的会话（按开始时间）；没有专员参与时是空数组 */
+  sessions: AgentSession[];
   tokens: number;
   cost: number;
   createdAt: number;
@@ -259,15 +304,21 @@ interface Derived {
 function derive(rec: TaskRecord): Derived {
   const spans: TraceSpan[] = rec.result?.trace?.spans ?? [];
   const events: TraceEvent[] = [];
-  let subBot: string | null = null;
-  let usedOps = false;
-  let usedCode = false;
+  // 这次派活里实际动手的专员：只有一位 → 任务归他；多位（小研查、小墨写…）→ 归主会话小助统筹
+  const workers = new Set<string>();
+  const noteWorker = (tool: string, input: Record<string, unknown>) => {
+    if (tool.startsWith("screen_")) workers.add("ops");
+    else if (tool === "claude_code") workers.add("coder");
+    else if (tool === "researcher") workers.add("research");
+    else if (tool === "writer") workers.add("writer");
+    else if (tool === "delegate") workers.add(typeof input.botId === "string" && input.botId ? input.botId : "assistant");
+  };
 
   for (const span of spans) {
     const sub = span.attributes?.subagent;
     if (typeof sub === "string") {
-      if (/writ/i.test(sub)) subBot = "writer";
-      else if (/research/i.test(sub)) subBot = "research";
+      if (/writ/i.test(sub)) workers.add("writer");
+      else if (/research/i.test(sub)) workers.add("research");
     }
     for (const ev of span.events ?? []) events.push(ev);
   }
@@ -279,10 +330,7 @@ function derive(rec: TaskRecord): Derived {
   const inputs: Record<string, { tool: string; input: Record<string, unknown> }> = {};
   const declared = toolUsesOf(rec);
   // 挂起的记录 trace 里可能只有 approval.requested（没有 tool.input）：归属和步骤要从 spec 里的 tool_use 补判
-  for (const d of Object.values(declared)) {
-    if (d.tool.startsWith("screen_")) usedOps = true;
-    if (d.tool === "claude_code") usedCode = true;
-  }
+  for (const d of Object.values(declared)) noteWorker(d.tool, d.input);
 
   const ensure = (id: string, tool: string, input: Record<string, unknown>): Step => {
     let step = byId[id];
@@ -302,11 +350,9 @@ function derive(rec: TaskRecord): Derived {
       const tool = String(body.tool ?? "");
       const id = String(body.tool_use_id ?? "");
       if (!id) continue;
-      if (tool.startsWith("screen_")) usedOps = true;
-      if (tool === "claude_code") usedCode = true;
       const parsed = parseInput(body.input);
       // delegate 是通用专员入口：真正干活的是 input.botId 指向的那位自定义 bot
-      if (tool === "delegate" && typeof parsed.botId === "string" && parsed.botId) subBot = parsed.botId;
+      noteWorker(tool, parsed);
       const st = ensure(id, tool, parsed);
       st.state = "running";
       if (at !== null) st.at = at;
@@ -333,8 +379,7 @@ function derive(rec: TaskRecord): Derived {
   const pending: Approval[] = [];
   for (const id of rec.pendingApprovals ?? []) {
     const known = inputs[id] ?? declared[id] ?? { tool: "操作", input: {} };
-    if (known.tool.startsWith("screen_")) usedOps = true;
-    if (known.tool === "claude_code") usedCode = true;
+    noteWorker(known.tool, known.input);
     const approval: Approval = {
       id,
       tool: known.tool,
@@ -364,9 +409,209 @@ function derive(rec: TaskRecord): Derived {
     }
   }
 
-  const botId = usedOps ? "ops" : usedCode ? "coder" : (subBot ?? "assistant");
+  const ids = [...workers];
+  const botId = ids.length === 1 ? ids[0] : "assistant";
   return { steps, pending, botId };
 }
+// ---------------------------------------------------------------- 多 agent 会话
+
+interface RawCall {
+  id: string;
+  tool: string;
+  input: Record<string, unknown>;
+  at: number | null;
+  resultText: string | null;
+  resultError: boolean;
+  output: string | null;
+  ok: boolean | null;
+  decided: { approved: boolean; by: string | null; waitedMs?: number } | null;
+  sawInput: boolean;
+}
+
+function textOfBlocks(content: unknown): string | null {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return null;
+  const parts: string[] = [];
+  for (const part of content) {
+    if (part && typeof part === "object") {
+      const b = part as { type?: unknown; text?: unknown };
+      if (b.type === "text" && typeof b.text === "string") parts.push(b.text);
+    }
+  }
+  return parts.length > 0 ? parts.join("\n") : null;
+}
+
+function sessionStateOf(entries: { state: StepState }[]): StepState {
+  if (entries.some((e) => e.state === "blocked")) return "blocked";
+  if (entries.some((e) => e.state === "running")) return "running";
+  if (entries.some((e) => e.state === "failed")) return "failed";
+  if (entries.length > 0 && entries.every((e) => e.state === "done" || e.state === "skipped")) return "done";
+  return "pending";
+}
+
+/**
+ * 把一次派活拆成多段 agent 会话：
+ * - Router 的工具调用顺序以 trace 的 tool.input 为准（非挂起记录里 spec.messages 往往只有用户那句）；
+ * - 挂起记录的 trace 可能只有 approval.requested，工具名和入参从 spec.messages 的 tool_use 补；
+ * - tool_result（spec.messages）与 tool.output（trace）互为补充，审批状态取 pendingApprovals / trace / approvals。
+ * 产出按第一次出现的时间排好；小助的主会话（用户那句 + 最终回复）留在 Task 上，不在这里。
+ */
+function buildSessions(rec: TaskRecord, steps: Step[]): AgentSession[] {
+  const stepById: Record<string, Step> = {};
+  for (const s of steps) stepById[s.id] = s;
+  const raws: Record<string, RawCall> = {};
+  const order: string[] = [];
+
+  const ensure = (id: string, tool: string, input: Record<string, unknown>): RawCall => {
+    let r = raws[id];
+    if (!r) {
+      r = { id, tool: tool || "tool", input, at: null, resultText: null, resultError: false, output: null, ok: null, decided: null, sawInput: false };
+      raws[id] = r;
+      order.push(id);
+      return r;
+    }
+    if (tool && tool !== "tool" && (r.tool === "tool" || !r.tool)) r.tool = tool;
+    if (Object.keys(r.input).length === 0 && Object.keys(input).length > 0) r.input = input;
+    return r;
+  };
+
+  // 1) spec.messages：tool_use 给出挂起时也拿得到的工具名/入参，tool_result 给出文字回报
+  for (const m of rec.spec?.messages ?? []) {
+    if (!Array.isArray(m.content)) continue;
+    for (const block of m.content as ContentBlock[]) {
+      if (!block || typeof block !== "object") continue;
+      if (block.type === "tool_use" && typeof block.id === "string") {
+        ensure(block.id, String(block.name ?? "tool"), parseInput(block.input));
+      } else if (block.type === "tool_result" && typeof block.tool_use_id === "string") {
+        const r = ensure(block.tool_use_id, "tool", {});
+        r.resultText = textOfBlocks(block.content);
+        r.resultError = block.is_error === true;
+      }
+    }
+  }
+
+  // 2) trace：tool.input 定顺序/时间/入参，approval.* 定审批经过，tool.output 定输出
+  for (const span of rec.result?.trace?.spans ?? []) {
+    for (const ev of span.events ?? []) {
+      const body = (ev.body ?? {}) as Record<string, unknown>;
+      const at = typeof ev.time === "number" ? ev.time : null;
+      if (ev.name === "tool.input") {
+        const id = String(body.tool_use_id ?? "");
+        if (!id) continue;
+        const r = ensure(id, String(body.tool ?? "tool"), parseInput(body.input));
+        r.sawInput = true;
+        if (r.at === null && at !== null) r.at = at;
+      } else if (ev.name === "approval.requested") {
+        const ids = Array.isArray(body.tool_use_ids) ? (body.tool_use_ids as string[]) : [];
+        for (const id of ids) {
+          const r = ensure(id, "tool", {});
+          if (r.at === null && at !== null) r.at = at;
+        }
+      } else if (ev.name === "approval.decided") {
+        const id = String(body.tool_use_id ?? "");
+        if (!id) continue;
+        const r = ensure(id, "tool", {});
+        r.decided = {
+          approved: body.approved !== false,
+          by: typeof body.decidedBy === "string" ? body.decidedBy : null,
+          waitedMs: typeof body.waitedMs === "number" ? body.waitedMs : undefined,
+        };
+      } else if (ev.name === "tool.output") {
+        const id = String(body.tool_use_id ?? "");
+        if (!id) continue;
+        const r = ensure(id, String(body.tool ?? "tool"), {});
+        if (typeof body.content === "string") r.output = body.content;
+        else if (body.content !== undefined) r.output = textOfBlocks(body.content);
+        r.ok = body.ok !== false;
+      }
+    }
+  }
+
+  const sessions: AgentSession[] = [];
+  let ops: AgentSession | null = null;
+  let coder: AgentSession | null = null;
+  let generic: AgentSession | null = null;
+
+  for (const id of order) {
+    const r = raws[id];
+    const step = stepById[id];
+    const failed = r.resultError || r.ok === false;
+    const hasOutput = r.resultText !== null || r.output !== null;
+    const state: StepState = step?.state ?? (failed ? "failed" : hasOutput ? "done" : "running");
+    const approval: ApprovalTrace | undefined = rec.pendingApprovals?.includes(id)
+      ? { state: "pending", by: null }
+      : r.decided
+        ? { state: r.decided.approved ? "approved" : "rejected", by: r.decided.by, waitedMs: r.decided.waitedMs }
+        : rec.approvals?.[id]
+          ? { state: rec.approvals[id]?.approved === false ? "rejected" : "approved", by: rec.approvals[id]?.decidedBy ?? null }
+          : undefined;
+    const output = r.resultText ?? r.output ?? null;
+    const entry = (): SessionEntry => ({
+      id,
+      label: step?.label ?? toolStepLabel(r.tool, r.input),
+      state,
+      at: r.at,
+      note: step?.note ?? (typeof r.input.why === "string" && r.input.why ? r.input.why : null),
+      ask: null,
+      output,
+      approval,
+    });
+
+    if (r.tool.startsWith("screen_")) {
+      if (!ops) {
+        ops = { id: "session:ops", botId: "ops", kind: "ops", state: "running", at: r.at, ask: null, report: null, entries: [] };
+        sessions.push(ops);
+      }
+      ops.entries.push(entry());
+      if (ops.at === null) ops.at = r.at;
+    } else if (r.tool === "claude_code") {
+      if (!coder) {
+        coder = { id: "session:coder", botId: "coder", kind: "coder", state: "running", at: r.at, ask: null, report: null, entries: [] };
+        sessions.push(coder);
+      }
+      const c = claudeCommand(r.input);
+      const e = entry();
+      e.command = c.command;
+      e.cwd = c.cwd;
+      e.ask = typeof r.input.task === "string" ? r.input.task : null;
+      coder.entries.push(e);
+      if (coder.ask === null && e.ask) coder.ask = e.ask;
+      if (coder.at === null) coder.at = r.at;
+    } else if (r.tool === "researcher" || r.tool === "writer" || r.tool === "delegate") {
+      const botId =
+        r.tool === "delegate" ? String(r.input.botId ?? "") || "assistant" : r.tool === "researcher" ? "research" : "writer";
+      const ask =
+        r.tool === "delegate"
+          ? String(r.input.task ?? "")
+          : r.tool === "researcher"
+            ? String(r.input.question ?? "")
+            : String(r.input.brief ?? "");
+      sessions.push({
+        id: `session:${id}`,
+        botId,
+        kind: "delegate",
+        state: failed ? "failed" : output !== null || state === "done" ? "done" : state,
+        at: r.at,
+        ask: ask || null,
+        report: output,
+        entries: [],
+      });
+    } else {
+      if (!generic) {
+        generic = { id: "session:router-tools", botId: "assistant", kind: "tool", state: "running", at: r.at, ask: null, report: null, entries: [] };
+        sessions.push(generic);
+      }
+      generic.entries.push(entry());
+      if (generic.at === null) generic.at = r.at;
+    }
+  }
+
+  for (const s of sessions) {
+    if (s.kind !== "delegate") s.state = sessionStateOf(s.entries);
+  }
+  return sessions;
+}
+
 function toTask(rec: TaskRecord): Task {
   const d = derive(rec);
   const usage = rec.usageTotal ?? {};
@@ -379,6 +624,7 @@ function toTask(rec: TaskRecord): Task {
     botId: d.botId,
     state,
     steps: d.steps,
+    sessions: buildSessions(rec, d.steps),
     tokens,
     cost: usage.costEstimate ?? 0,
     createdAt: rec.createdAt ?? Date.now(),
@@ -404,6 +650,11 @@ export const draft = signal("");
 export const query = signal("");
 /** 手机端：列表 / 详情两个页面 */
 export const detailOpen = signal(false);
+/** 详情页的两种读法：文档（规格带 / 步骤 / 结果）/ 会话（多 agent 会话流） */
+export const detailMode = signal<"doc" | "session">("doc");
+export function setDetailMode(mode: "doc" | "session") {
+  detailMode.set(mode);
+}
 /** 每秒加一，用来重算「跑了多久」 */
 export const tick = signal(0);
 /** 派活输入框的 ref：⌘K 和菜单的「派活…」都聚焦到这里 */

@@ -37,6 +37,17 @@ export interface ContentBlock {
   id?: string;
   name?: string;
   input?: unknown;
+  tool_use_id?: string;
+  content?: unknown;
+  is_error?: boolean;
+  text?: string;
+}
+
+export interface ApprovalRecord {
+  approved?: boolean;
+  decidedBy?: string;
+  decidedAt?: number;
+  requestedAt?: number;
 }
 
 export interface TaskRecord {
@@ -55,7 +66,7 @@ export interface TaskRecord {
   };
   error?: unknown;
   pendingApprovals?: string[];
-  approvals?: Record<string, { approved?: boolean; decidedBy?: string }>;
+  approvals?: Record<string, ApprovalRecord>;
   usageTotal?: UsageTotal;
 }
 

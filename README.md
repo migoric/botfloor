@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 27 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 30 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -54,7 +54,7 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:
 `features/store.ts` 把 superdesk 的 `TaskRecord` 翻译成界面要的 `Task`：
 
 - **状态**：`queued / running / suspended / succeeded / failed|cancelled` → 排队中 / 进行中 / 待批准 / 已完成 / 失败。
-- **谁在干**：trace 里 `attributes.subagent` 是 `researcher` → 小研、`writer` → 小墨；`tool.input` 是 `delegate` 且带 `botId` → 那个自定义 bot；有 `screen_*` 工具调用 → 小操（本机操作，需批准）；有 `claude_code` 工具调用 → 小码（写代码，调本机 Claude Code，需批准）；都没有 → 小助（统一入口自己答）。名单来自 `GET /bots`，没有编的。
+- **谁在干（v15 改）**：见过哪些 worker 收进一个 set——trace 里 span 的 `attributes.subagent` 是 `researcher` → 小研、`writer` → 小墨；`tool.input` 是 `delegate` 且带 `botId` → 那个自定义 bot（没带就记 assistant）；有 `screen_*` 工具调用 → 小操（本机操作，需批准）；有 `claude_code` 工具调用 → 小码（写代码，调本机 Claude Code，需批准）；都没有 → 小助（统一入口自己答）。**只有一个 worker → 归那个 bot；多个（或一个都没有）→ 归小助**。所以「小研调研 + 小墨成稿」在列表里归小助，详情会话卡里各归各的专员。名单来自 `GET /bots`，没有编的。
 - **步骤时间线**：扫所有 span 的 `events`（`tool.input` / `approval.requested` / `approval.decided` / `tool.output`），按 `time` 排序；挂起的工具调用标成"等你批准"。每步记下第一次出现的 `time`（epoch 毫秒 → `HH:mm` 显示）和一行等宽小注（`claude_code` 的模式 + 项目目录）。
 - **任务短号**：`taskCode(id)` 取 `task_` 之后前 4 个字母数字，大写拼成 `BF-1CC4` —— 列表行尾和详情文档条用它。
 - **待批准内容**：`pendingApprovals` 只有 tool_use_id；挂起记录的 trace 里**没有**那条 `tool.input`（批准后才执行），动作和 `why`（或 `claude_code` 的 task / cwd / mode）要从 `spec.messages` 里的 `tool_use` 块翻出来；归属也同时看 `spec.messages`（否则挂起的 coding 任务会被算成小助）。
@@ -73,6 +73,21 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码那一行的第二行直接换成琥珀色的「Claude Code 未登录」；就绪时安静显示角色「写代码」。`/coders` 失败不影响看板在线判定。
 - **批准之后**：superdesk 才真正 spawn `claude -p …`；结果（改了什么、验证、费用）由 Router 写进 `finalText`，详情页「结果」里能看到；Claude Code 报错（例如没登录）也会被 Router 如实带回。
 
+## 会话模式（v15：一次派活 = 多段 agent 会话）
+
+详情栏右上角「文档 / 会话」开关（`features/session.tsx` 的 `ModeSwitch`，`detailMode` signal），手机详情顶部同一个开关。只是同一份记录的第二种读法，不另拉接口；文档模式（时间线 + 规格带 + 结果纸卡）原样保留。
+
+- **参与者行**：「会话 · 2 位专员 · 2 段专员会话」+ 小助（统一入口）→ 各专员 chip（头像 + 名字 + 角色；同一专员多次会话只占一个位置），右侧 `StatusBadge`。
+- **你派的话**：`bg-secondary` 气泡「你 · 23:24 派活」+ 原标题。
+- **每段 agent 会话一张卡**（`SessionCard`：左侧 3px 身份色条 + 白纸卡，按索引 40ms 错峰 `riseIn`）：
+  - **专员**（`researcher` / `writer` / `delegate`）：`独立会话` 标签——`交给它的活`（`question` / `brief` / `task`）+ `回报`（`tool_result` 或 `tool.output`；还没完就写"还在独立上下文里干…"）。一段 `@SubAgent` 就是一次独立 run：trace 里有它自己的 `attributes.subagent` 能力 span 和子 `llm.turn`，中间往返不出它的上下文，只有报告回到主会话。
+  - **小码**（`claude_code`）：`终端会话` 标签——`交给 Claude Code 的活` + 等宽终端块 `$ claude -p "…"` + `cwd`（plan 模式 `--permission-mode plan`）+ 输出。一次任务的多次 `claude_code` 调用合并进同一段。
+  - **小操**（`screen_*`）：`本机操作` 标签——一步一行（状态点 + 标签 + `HH:mm` + 状态 + `why` 小注），有输出就摊一块等宽文本；挂起的那一步是琥珀光环节点，卡内直接给 `需要你批准` 框 + 拒绝 / 批准（手机把按钮放大到 `md`），批完就地变 `已批准 · Mac · 等了 19s`（`decidedBy` + `waitedMs`）。
+  - 其余工具调用合成一段 `tool` 会话（小助自己干）。
+- **小助回复卡**：`ReplyCard`——小助头像 + `复制`（`copyPop`）+ 衬线正文（`result.finalText`）+ 落款 `由 小助 汇总 · N tokens` + 成本。
+- **还在路上 / 兜底**：没有会话、没有结果也没失败时显示「排队中，小助马上接手…」/「小助正在看这个活…」+ 三点脉动；只有 `pendingApprovals` 而会话还没落盘时给 `PendingBlock` 照样就地批准；失败走共用的 `FailureBlock`（原因 + `/login` 指引 + 再派一次）。底部一行小字：「会话只列已落盘的记录 · 专员的中间往返不出它的独立上下文」。
+- **数据从哪来**（`store.ts` 的 `buildSessions`）：把 `spec.messages` 的 `tool_use` / `tool_result` 块和 trace 事件（`tool.input` / `approval.requested` / `approval.decided` / `tool.output`）按 `tool_use_id` 合成一条 `RawCall`（保留首次出现顺序；挂起时 trace 没有 `tool.input`，从 `tool_use` 补工具名和入参），再分组：`screen_*` → 一段小操，`claude_code` → 一段小码，`researcher` / `writer` / `delegate` → 每调用一段专员会话，其余 → 一段小助工具。审批状态：`pendingApprovals` 含它 → 等批准；有 `approval.decided` → 已批准 / 已拒绝（带 `decidedBy`、`waitedMs`）；否则看 `rec.approvals`。非专员段的状态取条目优先级 blocked > running > failed > done。`Task.sessions` 是派生字段，`Task` 其余字段（steps / result / usage）照旧。
+
 ## 手机端
 
 `features/phone.tsx`，`platform.os` 是 `ios` / `android` 时启用；同一套 store、同一个轮询。
@@ -81,7 +96,7 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - 四个文字标签（下划线选中，带计数）：全部 / 待批准 / 进行中 / 已结束。
 - 列表排序按"此刻最需要人"：待批准 → 进行中 → 已结束，组内新的在上。
 - 待批准的卡片把动作、原因和 **批准 / 拒绝** 两个大按钮直接放在卡片里，不用点进去找。
-- 点卡片进整页详情（chevron 图标 +「返回」+ 状态、bot、衬线大标题、用时·tokens·成本、2px 进度线、步骤、批准区、结果/失败原因），底部派活栏只在列表页。
+- 点卡片进整页详情（chevron 图标 +「返回」+ 右上「文档 / 会话」开关 + 状态、bot、衬线大标题、用时·tokens·成本、2px 进度线、步骤或会话流、批准区、结果/失败原因），底部派活栏只在列表页；会话模式在手机上同样显示参与者、派活气泡、专员会话卡（小研 / 小墨 / 小码 / 小操）和小助汇总回复，卡内批准按钮用 `md` 尺寸。
 - 安全区：根视图 `pt-[env(safe-area-inset-top)]`，底部 padding 用 `safeArea().bottom + keyboardFrame().height`（两个 env 不能在一个 `calc()` 里相加）。
 - 桌面专属的 `TitleBar` / 原生菜单栏 / 快捷键只在桌面装；手机上不挂 `installCommands`。
 
@@ -167,25 +182,31 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新），标题换任务时重播。
 - `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；模糊遮罩 + 内容 280ms 弹入）。
 - `features/composer.tsx` — 派活白纸卡（聚焦松绿描边 + 轻投影，预判行嵌在卡内；发送键弹入、预判行随 bot 切换重播）。
-- `features/store.ts` — 翻译（含步骤时间/小注、审批命令）+ signals（`query` / `paletteOpen` 等）+ 轮询 + `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
-- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、纸面、`ProgressLine`、弹入标签下划线）。
+- `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生）+ signals（`query` / `paletteOpen` / `detailMode` 等）+ 轮询 + `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
+- `features/session.tsx` — 会话模式（`ModeSwitch`、「文档 / 会话」切换；参与者行、派活气泡、专员 / 小码 / 小操会话卡、`ApprovalInline` 就地审批、小助 `ReplyCard`、`PendingBlock`、`FailureBlock`、`copied` / `copyText`）。
+- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、纸面、`ProgressLine`、弹入标签下划线；详情里的「文档 / 会话」切换）。
 
 ## 目录
 
 ```
 App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：列表列 388｜详情）；挂 BotForm / Palette
-App.test.tsx       27 个测试（桌面 23 + 手机 4，全部走 network 桩）
+App.test.tsx       30 个测试（桌面 25 + 手机 5，全部走 network 桩；v15 加：会话模式多段专员会话、会话内就地批准带 decidedBy、手机会话模式）
 theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深；含 sidebar-warn / danger / running 墨上色）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
 ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（纸面与侧栏材质）/ motion（入场 token）/ progress（进度线 + 柔光）
-features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / phone / bot-form
+features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session（v15 会话模式）/ phone / bot-form
 screenshot-v14-light.png         桌面浅色整窗（窗光纸纹 + 象牙签 + 待批准琥珀色 + 审批卡）
 screenshot-v14-dark.png          桌面深色整窗
 screenshot-v14-palette.png       ⌘K 命令面板（浅色，模糊遮罩 + 弹入）
 screenshot-v14-palette-dark.png  命令面板（深色）
 screenshot-v14-result.png        结果纸卡（衬线正文 + 复制 + 落款）
+screenshot-v15-session.png       会话模式（多专员任务：小助 → 小研 / 小墨，参与者行 + 派活气泡 + 小研独立会话卡）
+screenshot-v15-session-reply.png 会话模式下半（小墨成稿卡 + 小助汇总回复卡 + 底部说明）
+screenshot-v15-approval.png      会话模式里小操挂起的一步：本机操作时间线 + 卡内「需要你批准」拒绝/批准
+screenshot-v15-approved.png      就地批准之后：已批准 · Mac · 等了 19s + 小助回复「已在 Mac 上完成操作。」
 phone-list-light.png  phone-list-dark.png                手机列表
 phone-detail-light.png  phone-detail-dark.png            手机详情
+phone-session.png                                        手机会话模式（深色：参与者换行 + 派活气泡 + 小研/小墨独立会话卡）
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -223,4 +244,4 @@ phone-detail-light.png  phone-detail-dark.png            手机详情
 29. **`motion.style` 会盖掉组件自己的 class 样式**：`createMotion({ enter }).style` 是整套内联 `{ opacity, transform }`，展开到 `Button` / `BaseButton` 的 `style` 上会连带把它的 `transition` / 按下缩放一起顶没。给按钮加入场时在外面包一层 `<View style={m.style}>`，按钮保持自己的 class。
 30. **`createAnimatedValue(...).timing(...)` 的 `easing` 要的是 `Easing` 值**（`Easing.bezier(x1, y1, x2, y2)` 或 `Easing.cubicOut` 这类枚举），不能传 `cubic-bezier(…)` 字符串；字符串只给 `createMotion` 的 `easing` 和 CSS `transitionTimingFunction`。另外 `createMotion` / `createAnimatedValue` 自己遵守系统「减弱动态效果」，但 CSS 的 `active:scale-*` 不会——按下缩放要手动配 `motion-reduce:active:scale-100`。
 31. **动态入场的 motion 要建在组件函数体里一次**：`riseIn()` / `enterSpec()` 生成的 `motion.style` 一直用在同一个 `<View>` 上；重播用同一实例的 `m.play(spec)`（`detailSpec()` 这类纯数据可以每次新建）。「首次挂载不重播、值真变了才播」要靠闭包里的 `lastId` / `lastTitle` 守卫，否则每次响应式更新都会重演一遍入场。
-32. **同一时间只有热更新会话时，`nsh test --attach` 是驱动界面的捷径**：`printf '%s\n' 'await app.press("id:…"); await new Promise(r => setTimeout(r, 700))' | nsh test --attach` 可对正在跑的桌面或手机宿主点按钮 / 截图；`app.press` 只命中可点控件（`Input` 之类点不了，列表行用 `testID`），窗口级截图仍用 `screencapture -x -l <id>`。
+32. **同一时间只有热更新会话时，`nsh test --attach` 是驱动界面的捷径**：`printf '%s\n' 'await app.press("id:…"); await new Promise(r => setTimeout(r, 700))' | nsh test --attach` 可对正在跑的桌面或手机宿主点按钮 / 截图；`app.press` 只命中可点控件（`Input` 之类点不了，列表行用 `testID`），窗口级截图仍用 `screencapture -x -l <id>`。`app.wheel` 只在 headless 测试里支持，`--attach` 下会报 `ERR_NSH_TEST_UNSUPPORTED`；要给运行中的宿主滚屏，用 Swift `CGEvent(scrollWheelEvent2Source:)` 往详情区投滚轮事件（会话模式长列表的下半就是这样截的），长滚动面留个 `testID` 方便以后 headless 验证。

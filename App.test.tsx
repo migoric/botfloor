@@ -219,6 +219,61 @@ function delegatedRecord(botId: string): FakeRecord {
   };
 }
 
+/** 一次派活里两位专员各开一段会话：Router → researcher → writer → 汇总（真实落盘的 trace 形状：spec.messages 只有用户那句） */
+function multiRecord(): FakeRecord {
+  return {
+    taskId: "task_multi",
+    status: "succeeded",
+    createdAt: 4000,
+    startedAt: 4000,
+    finishedAt: 9000,
+    spec: { messages: [{ role: "user", content: "调研 NSH 动效再整理成周报" }] },
+    result: {
+      finalText: "先让小研查了一遍，又交给小墨整理成稿。",
+      trace: {
+        spans: [
+          { kind: "run", name: "superdesk-router", events: [] },
+          {
+            kind: "llm.turn",
+            name: "claude-opus-5",
+            events: [
+              {
+                time: 10,
+                name: "tool.input",
+                body: { tool: "researcher", tool_use_id: "tu_research", input: JSON.stringify({ question: "调研 NSH 动效再整理成周报" }) },
+              },
+              {
+                time: 20,
+                name: "tool.output",
+                body: { tool: "researcher", tool_use_id: "tu_research", ok: true, content: "关键事实：NSH 动效靠 createMotion；建议：进入用 ease-out。" },
+              },
+            ],
+          },
+          { kind: "capability", name: "researcher", attributes: { subagent: "researcher" }, events: [] },
+          {
+            kind: "llm.turn",
+            name: "claude-opus-5",
+            events: [
+              {
+                time: 30,
+                name: "tool.input",
+                body: { tool: "writer", tool_use_id: "tu_writer", input: JSON.stringify({ brief: "把调研整理成周报" }) },
+              },
+              {
+                time: 40,
+                name: "tool.output",
+                body: { tool: "writer", tool_use_id: "tu_writer", ok: true, content: "周报成稿：本周三条进展。" },
+              },
+            ],
+          },
+          { kind: "capability", name: "writer", attributes: { subagent: "writer" }, events: [] },
+        ],
+      },
+    },
+    usageTotal: { inputTokens: 60, outputTokens: 40, costEstimate: 0.0012 },
+  };
+}
+
 /** 一个会随请求变化的假 superdesk：批准/拒绝让挂起任务变成完成，派活新增一条挂起任务，/bots 支持新建。 */
 function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders?: FakeCoder[] }) {
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
@@ -618,4 +673,56 @@ test("桌面：命令面板里的「新建 bot…」会打开新建对话框", a
   await app.press("id:palette-new-bot");
   await app.waitFor("text:它帮你做什么");
   expect(app.shows("id:palette-input")).toBe(false);
+});
+
+test("桌面：会话模式把一次派活展开成多段 agent 会话（小研、小墨各自独立上下文）", async () => {
+  const { routes } = fakeSuperdesk({ records: [multiRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("text:调研 NSH 动效再整理成周报");
+  // 默认是文档（步骤里只有两条 delegating 步骤），多位专员一起干的任务归小助统筹
+  await app.waitFor("text:派给小研调研");
+  expect(app.texts()).toContain("统一入口");
+  await app.press("id:detail-mode-session");
+  await app.waitFor("text:周报成稿：本周三条进展。");
+  expect(app.shows("text:2 位专员 · 2 段专员会话")).toBe(true);
+  expect(app.texts()).toContain("独立会话");
+  expect(app.texts()).toContain("交给它的活");
+  expect(app.texts()).toContain("关键事实：NSH 动效靠 createMotion；建议：进入用 ease-out。");
+  expect(app.texts()).toContain("先让小研查了一遍，又交给小墨整理成稿。");
+  // 会话里的独立会话卡不混进文档模式
+  await app.press("id:detail-mode-doc");
+  await app.waitFor("text:结果");
+  expect(app.shows("text:周报成稿：本周三条进展。")).toBe(false);
+});
+
+test("桌面：会话模式里挂起的本机操作可以就地批准，POST /approve 带上 decidedBy=mac", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.press("id:task-task_wait");
+  await app.press("id:detail-mode-session");
+  await app.waitFor("text:打开写邮件按钮（需用户批准）");
+  expect(app.texts()).toContain("本机操作");
+  expect(app.texts()).toContain("读取当前界面");
+  await app.press("role:button[批准]");
+  await app.waitFor("text:需要你批准", { state: "gone" });
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/approve"));
+  expect(req?.url).toBe(`${BASE}/tasks/task_wait/approve`);
+  expect(req?.body).toContain('"tu_click":true');
+  expect(req?.body).toContain('"decidedBy":"mac"');
+  await app.waitFor("text:已在 Mac 上完成操作。");
+});
+
+test("手机：会话模式在详情里显示专员会话与回报", async () => {
+  const { routes } = fakeSuperdesk({ records: [multiRecord()] });
+  const app = await phone(routes);
+  await app.waitFor("text:调研 NSH 动效再整理成周报");
+  await app.press("id:phone-task-task_multi");
+  await app.waitFor("id:phone-back");
+  await app.press("id:detail-mode-session");
+  await app.waitFor("text:周报成稿：本周三条进展。");
+  expect(app.shows("text:2 位专员 · 2 段专员会话")).toBe(true);
+  expect(app.texts()).toContain("独立会话");
+  await app.press("id:detail-mode-doc");
+  await app.waitFor("text:步骤");
 });
