@@ -19,9 +19,10 @@ import {
 } from "./store";
 
 /**
- * 侧栏：品牌 + 四个视图 + 助手名单，底部常驻连接状态。
- * 视图行是「图标｜名字｜数量」三列对齐；助手行的身份色只出现在头像上。
- * 「新建 bot」是「助手」分区头右侧的加号，和列表项分开，不伪装成第五个助手。
+ * 侧栏（macOS 上直接坐在窗口的 sidebar 材质上）：品牌 + 四个视图 + 助手名册 + 底部连接状态。
+ * 视图行沿用系统源列表的语法：选中是一块抬起的浅色胶囊（带细描边和一点投影），不是色块。
+ * 助手行是双行：头像｜名字 + 角色｜状态点；身份色只出现在头像和状态点上。
+ * 「新建 bot」是「助手」分区头右侧的加号，和名单分开，不伪装成第五个助手。
  */
 
 const NAV: { id: FilterId; label: string; icon: IconName }[] = [
@@ -31,6 +32,11 @@ const NAV: { id: FilterId; label: string; icon: IconName }[] = [
   { id: "done", label: "已结束", icon: "check-circle" },
 ];
 
+const ROW_BASE =
+  "w-full flex-row items-center rounded-lg border transition-colors duration-100 active:bg-selected";
+const ROW_ON = "border-border/70 bg-card/90 shadow-sm";
+const ROW_OFF = "border-transparent hover:bg-accent";
+
 function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
   const selected = () => filter() === props.id && botFilter() === null;
   const attention = () => props.id === "approval" && counts().approval > 0;
@@ -39,13 +45,17 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       testID={`nav-${props.id}`}
       selected={selected()}
       onPress={() => setFilter(props.id)}
-      class="h-8 w-full flex-row items-center gap-2.5 rounded-md px-2 transition-colors duration-100 hover:bg-accent active:bg-selected selected:bg-selected"
+      class={`h-8 gap-2.5 px-2 ${ROW_BASE} ${selected() ? ROW_ON : ROW_OFF}`}
     >
       <Icon name={props.icon} class={`size-4 ${selected() ? "tint-foreground" : "tint-muted-foreground"}`} />
-      <Text class={`flex-1 text-[13px] ${selected() ? "font-medium text-foreground" : "text-foreground"}`}>
+      <Text class={`flex-1 text-[13px] text-sidebar-foreground ${selected() ? "font-medium" : ""}`}>
         {props.label}
       </Text>
-      <Text class={`min-w-5 text-end text-[11px] tabular-nums ${attention() ? "font-medium text-approval" : "text-faint"}`}>
+      <Text
+        class={`min-w-5 text-end text-[11px] tabular-nums ${
+          attention() ? "font-semibold text-approval" : "text-faint"
+        }`}
+      >
         {counts()[props.id]}
       </Text>
     </BaseButton>
@@ -73,15 +83,19 @@ function BotRow(props: { bot: () => Bot }) {
         testID={`bot-${bot().id}`}
         selected={selected()}
         onPress={() => botFilter.set(selected() ? null : bot().id)}
-        class="h-8 w-full flex-row items-center gap-2.5 rounded-md px-2 transition-colors duration-100 hover:bg-accent active:bg-selected selected:bg-selected"
+        class={`h-11 gap-2.5 px-2 ${ROW_BASE} ${selected() ? ROW_ON : ROW_OFF}`}
       >
-        <BotAvatar hue={bot().hue} mood={mood()} size="sm" />
-        <Text class={`text-[13px] ${selected() ? "font-medium" : ""} text-foreground`}>{bot().name}</Text>
-        <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{bot().role}</Text>
+        <BotAvatar hue={bot().hue} mood={mood()} size="md" />
+        <View class="min-w-0 flex-1 flex-col gap-0.5">
+          <Text class={`truncate text-[13px] leading-none text-sidebar-foreground ${selected() ? "font-medium" : ""}`}>
+            {bot().name}
+          </Text>
+          <Text class="truncate text-[11px] leading-none text-muted-foreground">{bot().role}</Text>
+        </View>
         <MoodDot mood={mood()} />
       </BaseButton>
       <If when={showHint()}>
-        <View class="flex-row items-start gap-1.5 ps-[38px] pe-2 pb-1.5 pt-0.5">
+        <View class="flex-row items-start gap-1.5 ps-[46px] pe-2 pb-1.5 pt-0.5">
           <Icon name="alert" class="mt-0.5 size-3 tint-approval" />
           <Text testID="coder-hint" class="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">
             {coderHint() ?? ""}
@@ -100,26 +114,26 @@ export function Sidebar() {
     conn() === "offline" ? "未连接 superdesk" : conn() === "connecting" ? "正在连接 superdesk…" : "已连接 superdesk";
   return (
     <View class="flex-1">
-      <TitleBar class="h-12 shrink-0 border-b border-sidebar-border bg-sidebar">
-        <View class="flex-1 flex-row items-center gap-2 px-4">
+      <TitleBar class="h-[52px] shrink-0">
+        <View class="flex-1 flex-row items-center gap-2.5 px-5">
           <BrandMark />
-          <Text class="text-[13px] font-semibold tracking-tight text-sidebar-foreground">BotFloor</Text>
+          <Text class="text-[14px] font-semibold tracking-[-0.01em] text-sidebar-foreground">BotFloor</Text>
         </View>
       </TitleBar>
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="gap-px px-2 pt-3">
+        <View class="gap-0.5 px-3 pt-1">
           <Each of={NAV} key={(n) => n.id}>
             {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
           </Each>
         </View>
 
-        <View class="px-2 pb-4 pt-6">
-          <View class="h-7 flex-row items-center justify-between ps-2 pe-0.5">
-            <Text class="text-[11px] font-medium text-faint">助手</Text>
+        <View class="px-3 pb-4 pt-6">
+          <View class="h-7 flex-row items-center justify-between ps-2 pe-0">
+            <Text class="text-[11px] font-semibold tracking-[0.08em] text-faint">助手</Text>
             <IconButton testID="bot-new" icon="plus" label="新建 bot" size="sm" onPress={openBotForm} />
           </View>
-          <View class="gap-px">
+          <View class="gap-0.5">
             <Each of={bots()} key={(b) => b.id}>
               {(bot) => <BotRow bot={bot} />}
             </Each>
@@ -127,9 +141,13 @@ export function Sidebar() {
         </View>
       </Scroll>
 
-      <View class="h-9 shrink-0 flex-row items-center gap-2 border-t border-sidebar-border px-3">
+      <View class="h-10 shrink-0 flex-row items-center gap-2 border-t border-sidebar-border/70 px-5">
         <View class={`size-1.5 shrink-0 rounded-full ${dot()}`} />
-        <Text class={`flex-1 truncate text-[11px] ${conn() === "offline" ? "text-destructive" : "text-muted-foreground"}`}>
+        <Text
+          class={`min-w-0 flex-1 truncate text-[11px] ${
+            conn() === "offline" ? "text-destructive" : "text-muted-foreground"
+          }`}
+        >
           {label()}
         </Text>
       </View>

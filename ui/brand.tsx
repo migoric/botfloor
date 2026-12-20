@@ -1,17 +1,10 @@
-import { View } from "nsh";
+import { Text, View } from "nsh";
 
-/** 品牌标记：四个小方块，右下角那块淡一档——一个入口，剩下的交给它。 */
+/** 品牌标：钴蓝方章里一个白 B。旁边跟字标 BotFloor，两者一起出现。 */
 export function BrandMark() {
   return (
-    <View class="gap-[2px]">
-      <View class="flex-row gap-[2px]">
-        <View class="size-[4px] rounded-[1px] bg-foreground" />
-        <View class="size-[4px] rounded-[1px] bg-foreground" />
-      </View>
-      <View class="flex-row gap-[2px]">
-        <View class="size-[4px] rounded-[1px] bg-foreground" />
-        <View class="size-[4px] rounded-[1px] bg-foreground/30" />
-      </View>
+    <View class="size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-primary">
+      <Text class="text-[11px] font-bold leading-none text-primary-foreground">B</Text>
     </View>
   );
 }

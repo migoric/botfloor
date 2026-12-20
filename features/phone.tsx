@@ -109,7 +109,7 @@ function PhoneTab(props: { id: FilterId; label: string }) {
           </Text>
         </If>
       </View>
-      <View class={`mt-1 h-[2px] w-full rounded-full ${selected() ? "bg-foreground" : "bg-transparent"}`} />
+      <View class={`mt-1 h-[2px] w-full rounded-full ${selected() ? "bg-primary" : "bg-transparent"}`} />
     </View>
   );
 }
@@ -230,7 +230,7 @@ function PhoneDetail(props: { task: () => Task }) {
             </View>
             <View class="h-1 overflow-hidden rounded-full bg-muted">
               <View
-                class="h-full w-full origin-left rounded-full bg-foreground/70 transition-transform duration-300 ease-out"
+                class="h-full w-full origin-left rounded-full bg-primary transition-transform duration-300 ease-out"
                 style={{ scale: [percent() / 100, 1] }}
               />
             </View>

@@ -551,8 +551,22 @@ function matchesFilters(t: Task): boolean {
   return true;
 }
 
+const LANE: Record<TaskState, number> = {
+  needs_approval: 0,
+  running: 1,
+  queued: 1,
+  done: 2,
+  failed: 2,
+};
+
+/**
+ * 列表看到的顺序：等你拍板的在最上，其次进行中，最后已结束；组内新任务在上。
+ * 默认选中的是「屏幕上的第一条」，所以它和列表里高亮的那行永远是同一条。
+ */
 export function visibleTasks(): Task[] {
-  return tasks().filter(matchesFilters);
+  return tasks()
+    .filter(matchesFilters)
+    .sort((a, b) => LANE[a.state] - LANE[b.state] || b.createdAt - a.createdAt);
 }
 
 /** 选中的任务；它被筛掉时退回到列表里的第一条，详情永远说的是屏幕上看得见的任务。 */
@@ -583,6 +597,27 @@ export function progressOf(task: Task): number {
   if (task.steps.length === 0) return task.state === "done" ? 100 : 0;
   const settled = task.steps.filter((s) => s.state === "done" || s.state === "skipped" || s.state === "failed").length;
   return Math.round((settled / task.steps.length) * 100);
+}
+
+function squash(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}
+
+/** 列表行第二行：这条任务在干什么 / 干成了什么 / 为什么卡住，一眼扫完 */
+export function summaryOf(task: Task): string {
+  if (task.state === "needs_approval") return task.pending[0]?.action ?? "等你批准";
+  if (task.state === "queued") return "排队中";
+  if (task.state === "running") {
+    const cur = [...task.steps].reverse().find((s) => s.state === "running" || s.state === "blocked");
+    return cur ? cur.label : "正在执行";
+  }
+  if (task.state === "failed") return squash(task.error ?? "") || "执行失败";
+  return squash(task.resultText ?? "") || "已完成";
+}
+
+/** Tokens 的千分位：52 → 52，12,480 → 12,480 */
+export function formatTokens(n: number): string {
+  return n.toLocaleString("en-US");
 }
 
 /** 派活时实时预判：和 superdesk Router 的 system prompt 同一套判断规则。 */

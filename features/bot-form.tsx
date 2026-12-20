@@ -30,7 +30,7 @@ const HUES: { hue: number; dot: string }[] = [
 ];
 
 const FIELD =
-  "h-9 w-full rounded-md border border-border bg-background px-2.5 text-[13px] text-foreground placeholder:text-faint focus:border-ring";
+  "h-9 w-full rounded-lg border border-border bg-background px-3 text-[13px] text-foreground placeholder:text-faint focus:border-ring";
 
 function TextField(props: {
   label: string;
@@ -104,7 +104,7 @@ export function BotForm() {
       </View>
 
       <View class="gap-1 pe-8">
-        <Text class="text-[15px] font-semibold tracking-tight text-popover-foreground">新建 bot</Text>
+        <Text class="text-[16px] font-semibold tracking-[-0.01em] text-popover-foreground">新建 bot</Text>
         <Text class="text-xs leading-relaxed text-muted-foreground">
           写清它帮你做什么。建好后它出现在侧栏，Router 派活时会按职责找它。
         </Text>

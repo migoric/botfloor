@@ -3,8 +3,8 @@ import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "./icon";
 
 /**
- * 按钮：四种语义、两种尺寸。平、无阴影、无弹跳——按下只是颜色立刻压深一层，
- * 像系统原生控件的反馈，而不是网页动效。
+ * 按钮：四种语义、四种尺寸。平、无阴影、无弹跳——按下只是颜色立刻压深一层，
+ * 像系统原生控件的反馈，而不是网页动效。主按钮用主题的 primary（钴蓝）。
  */
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
@@ -18,10 +18,10 @@ const VARIANT: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  xs: "h-7 rounded-md px-2.5 text-xs",
-  sm: "h-7 rounded-md px-2.5 text-xs",
-  md: "h-8 rounded-md px-3 text-[13px]",
-  lg: "h-10 rounded-lg px-4 text-[15px]",
+  xs: "h-7 rounded-lg px-2.5 text-xs",
+  sm: "h-7 rounded-lg px-2.5 text-xs",
+  md: "h-8 rounded-lg px-3 text-[13px]",
+  lg: "h-9 rounded-lg px-4 text-[13px]",
 };
 
 export function Button(props: {
@@ -68,7 +68,7 @@ export function IconButton(props: {
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class={`shrink-0 flex-row items-center justify-center rounded-md transition-colors duration-100 hover:bg-accent active:bg-selected ${box()} ${props.class ?? ""}`}
+      class={`shrink-0 flex-row items-center justify-center rounded-lg transition-colors duration-100 hover:bg-accent active:bg-selected ${box()} ${props.class ?? ""}`}
     >
       <Icon name={props.icon} class={`size-4 ${props.iconClass ?? "tint-muted-foreground"}`} />
     </BaseButton>

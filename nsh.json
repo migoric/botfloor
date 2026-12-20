@@ -11,13 +11,14 @@
       "height": 760
     },
     "minSize": {
-      "width": 900,
-      "height": 560
+      "width": 940,
+      "height": 580
     },
     "titleBar": {
       "style": "hidden",
-      "height": 44
-    }
+      "height": 52
+    },
+    "backdrop": "sidebar"
   },
   "capabilities": {
     "network": {
