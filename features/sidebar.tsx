@@ -1,4 +1,4 @@
-import { Scroll, Text, View } from "nsh";
+import { createAnimatedValue, Easing, effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { IconButton } from "../ui/button";
@@ -6,6 +6,7 @@ import { Icon, type IconName } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
 import { BrandMark } from "../ui/brand";
 import { MONO } from "../ui/type";
+import { SIDEBAR_EDGE, SIDEBAR_SHEEN, SETTLE } from "../ui/atmosphere";
 import { API_BASE } from "./api";
 import {
   botFilter,
@@ -24,8 +25,9 @@ import {
 } from "./store";
 
 /**
- * 侧栏：一块常驻的墨色面板——品牌印章、四个视图、助手名册、底部连接状态。
- * 选中项是压在墨上的一张象牙签（不是浅色胶囊）；未选中的字和图标收在暖灰里。
+ * 侧栏：一块常驻的墨色面板——刷过漆的油光、刻出来的象牙印章、四个视图、助手名册、底部连接状态。
+ * 选中的视图不是每行各亮各的：一枚象牙签压在所有行下面，切换时用 320ms 滑到新位置；
+ * 选了某个 bot 时象牙签淡出，那张签换到助手行上（助手行是独立的胶囊）。
  * 小码没登录时，第二行直接换成琥珀色的「Claude Code 未登录」，不另起一行。
  */
 
@@ -36,13 +38,20 @@ const NAV: { id: FilterId; label: string; icon: IconName }[] = [
   { id: "done", label: "已结束", icon: "check-circle" },
 ];
 
-const ROW =
-  "w-full flex-row items-center transition-colors duration-100";
-const ROW_ON = "bg-sidebar-active text-sidebar-active-foreground";
+/** 导航行高 32 + 间距 2：象牙签每次滑 34pt */
+const NAV_PITCH = 34;
+
+const ROW = "w-full flex-row items-center transition-[background-color,color,transform] duration-150 ease-out";
 const ROW_OFF =
   "text-sidebar-muted-foreground hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground active:bg-sidebar-foreground/10";
 
 const SECTION_LABEL = "text-[10.5px] font-semibold tracking-[0.06em] text-sidebar-muted-foreground";
+
+function navIndex(): number {
+  if (botFilter() !== null) return -1;
+  const i = NAV.findIndex((n) => n.id === filter());
+  return i < 0 ? 0 : i;
+}
 
 function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
   const selected = () => filter() === props.id && botFilter() === null;
@@ -52,25 +61,33 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       testID={`nav-${props.id}`}
       selected={selected()}
       onPress={() => setFilter(props.id)}
-      class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${selected() ? ROW_ON : ROW_OFF}`}
+      class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} active:scale-[0.98] motion-reduce:active:scale-100 ${
+        selected() ? "" : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
+      }`}
     >
       <Icon
         name={props.icon}
-        class={`size-4 ${selected() ? "tint-sidebar-active-foreground" : "tint-sidebar-muted-foreground"}`}
+        class={`size-4 transition-colors duration-200 ${
+          selected()
+            ? "tint-sidebar-active-foreground"
+            : attention()
+              ? "tint-sidebar-warn"
+              : "tint-sidebar-muted-foreground"
+        }`}
       />
       <Text
-        class={`flex-1 text-[13px] ${
+        class={`flex-1 text-[13px] transition-colors duration-200 ${
           selected() ? "font-medium text-sidebar-active-foreground" : "text-sidebar-foreground/85"
         }`}
       >
         {props.label}
       </Text>
       <Text
-        class={`min-w-5 text-end text-[11px] tabular-nums ${
+        class={`min-w-5 text-end text-[11px] tabular-nums transition-colors duration-200 ${
           selected()
             ? "text-sidebar-active-foreground/60"
             : attention()
-              ? "font-semibold text-approval"
+              ? "font-semibold text-sidebar-warn"
               : "text-sidebar-muted-foreground"
         }`}
       >
@@ -83,11 +100,11 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
 function MoodDot(props: { mood: ReturnType<typeof botMood> }) {
   const color = () =>
     props.mood === "waiting"
-      ? "bg-approval"
+      ? "bg-sidebar-warn"
       : props.mood === "working"
-        ? "bg-running"
+        ? "bg-sidebar-running"
         : props.mood === "failed"
-          ? "bg-failed"
+          ? "bg-sidebar-danger"
           : "";
   return (
     <If when={props.mood !== "idle"}>
@@ -106,16 +123,16 @@ function BotRow(props: { bot: () => Bot }) {
       testID={`bot-${bot().id}`}
       selected={selected()}
       onPress={() => botFilter.set(selected() ? null : bot().id)}
-      class={`h-11 gap-2.5 rounded-[8px] px-2 ${ROW} ${
+      class={`h-11 gap-2.5 rounded-[8px] px-2 ${ROW} active:scale-[0.98] motion-reduce:active:scale-100 ${
         selected()
-          ? "bg-sidebar-active text-sidebar-active-foreground"
+          ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
           : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
       }`}
     >
       <BotAvatar hue={bot().hue} mood={mood()} size="md" surface="ink" />
       <View class="min-w-0 flex-1 flex-col gap-1">
         <Text
-          class={`truncate text-[13px] leading-none ${
+          class={`truncate text-[13px] leading-none transition-colors duration-200 ${
             selected() ? "font-medium text-sidebar-active-foreground" : "text-sidebar-foreground"
           }`}
         >
@@ -125,7 +142,7 @@ function BotRow(props: { bot: () => Bot }) {
           when={hint() !== null}
           else={
             <Text
-              class={`truncate text-[11px] leading-none ${
+              class={`truncate text-[11px] leading-none transition-colors duration-200 ${
                 selected() ? "text-sidebar-active-foreground/60" : "text-sidebar-muted-foreground"
               }`}
             >
@@ -136,7 +153,7 @@ function BotRow(props: { bot: () => Bot }) {
           <Text
             testID="coder-hint"
             class={`truncate text-[11px] leading-none ${
-              selected() ? "text-sidebar-active-foreground/70" : "text-approval"
+              selected() ? "text-sidebar-active-foreground/70" : "text-sidebar-warn"
             }`}
           >
             {hint() ?? ""}
@@ -151,16 +168,46 @@ function BotRow(props: { bot: () => Bot }) {
 export function Sidebar() {
   const conn = () => connection();
   const dot = () =>
-    conn() === "offline" ? "bg-failed" : conn() === "connecting" ? "animate-pulse bg-idle" : "bg-done";
+    conn() === "offline" ? "bg-sidebar-danger" : conn() === "connecting" ? "animate-pulse bg-idle" : "bg-done";
+  const halo = () =>
+    conn() === "offline" ? "bg-sidebar-danger/15" : conn() === "connecting" ? "bg-idle/20" : "bg-done/15";
   const label = () =>
     conn() === "offline" ? "未连接 superdesk" : conn() === "connecting" ? "正在连接 superdesk…" : "已连接 superdesk";
   const host = API_BASE.replace(/^https?:\/\//, "");
+
+  // 象牙签：一枚绝对定位的底片，切换视图时滑到新的行位；选了 bot 就淡出
+  const first = navIndex();
+  const tagY = createAnimatedValue((first >= 0 ? first : 0) * NAV_PITCH);
+  const tagOpacity = createAnimatedValue(0);
+  effect(() => {
+    const idx = navIndex();
+    if (idx >= 0) {
+      void tagY.timing(idx * NAV_PITCH, { duration: 320, easing: Easing.bezier(SETTLE[0], SETTLE[1], SETTLE[2], SETTLE[3]) });
+      void tagOpacity.timing(1, { duration: 200 });
+    } else {
+      void tagOpacity.timing(0, { duration: 140 });
+    }
+  });
+
   return (
-    <View class="flex-1">
+    <View class="relative flex-1" style={{ backgroundImage: SIDEBAR_SHEEN }}>
+      {/* 右缘一线受光，把墨面与米纸切开 */}
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          right: 0,
+          width: 1,
+          pointerEvents: "none",
+          backgroundImage: SIDEBAR_EDGE,
+        }}
+      />
+
       <TitleBar class="h-[52px] shrink-0">
         <View class="flex-1 flex-row items-center gap-2.5 px-5">
           <BrandMark />
-          <Text class="text-[14px] font-semibold tracking-[-0.01em] text-sidebar-foreground">BotFloor</Text>
+          <Text class="text-[14.5px] font-semibold tracking-[-0.01em] text-sidebar-foreground">BotFloor</Text>
         </View>
       </TitleBar>
 
@@ -170,7 +217,7 @@ export function Sidebar() {
           testID="sidebar-search"
           accessibilityLabel="搜索任务"
           onPress={focusSearch}
-          class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${ROW_OFF}`}
+          class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${ROW_OFF} active:scale-[0.985]`}
         >
           <Icon name="search" class="size-4 tint-sidebar-muted-foreground" />
           <Text class="flex-1 text-[13px] text-sidebar-foreground/85">搜索任务</Text>
@@ -183,14 +230,28 @@ export function Sidebar() {
           <View class="h-7 flex-row items-center px-2.5">
             <Text class={SECTION_LABEL}>任务</Text>
           </View>
-          <View class="gap-0.5">
-            <Each of={NAV} key={(n) => n.id}>
-              {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
-            </Each>
+          <View class="relative">
+            {/* 滑动的象牙签：压在四项下面，不接指针 */}
+            <View
+              class="absolute left-0 right-0 top-0 h-8 rounded-[8px] bg-sidebar-active"
+              style={{
+                pointerEvents: "none",
+                translate: [0, tagY],
+                opacity: tagOpacity,
+                boxShadow: "0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
+                backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0) 48%)",
+              }}
+            />
+            <View class="gap-0.5">
+              <Each of={NAV} key={(n) => n.id}>
+                {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
+              </Each>
+            </View>
           </View>
         </View>
 
-        <View class="px-3 pb-4 pt-6">
+        <View class="px-3 pb-4 pt-4">
+          <View class="mb-2 h-px" style={{ backgroundImage: "linear-gradient(90deg, rgba(255,244,224,0.10), rgba(255,244,224,0.02) 78%, rgba(255,244,224,0))" }} />
           <View class="h-7 flex-row items-center justify-between ps-2.5 pe-0.5">
             <Text class={SECTION_LABEL}>助手</Text>
             <IconButton testID="bot-new" icon="plus" label="新建 bot" size="sm" onPress={openBotForm} />
@@ -203,13 +264,15 @@ export function Sidebar() {
         </View>
       </Scroll>
 
-      {/* 连接页脚：状态 + 服务地址两行，右端一个 ⌘K 入口（命令面板） */}
-      <View class="h-[54px] shrink-0 flex-row items-center gap-2.5 border-t border-sidebar-border ps-5 pe-3">
-        <View class={`size-1.5 shrink-0 rounded-full ${dot()}`} />
+      {/* 连接页脚：状态点带一圈柔和光晕 + 两行文字，右端一枚 ⌘K 键帽也是命令面板入口 */}
+      <View class="relative h-[54px] shrink-0 flex-row items-center gap-2.5 border-t border-sidebar-border ps-5 pe-3">
+        <View class={`size-3.5 shrink-0 items-center justify-center rounded-full ${halo()}`}>
+          <View class={`size-1.5 shrink-0 rounded-full ${dot()}`} />
+        </View>
         <View class="min-w-0 flex-1 gap-1">
           <Text
             class={`truncate text-[11.5px] leading-none ${
-              conn() === "offline" ? "text-failed" : "text-sidebar-foreground/85"
+              conn() === "offline" ? "text-sidebar-danger" : "text-sidebar-foreground/85"
             }`}
           >
             {label()}
@@ -225,7 +288,7 @@ export function Sidebar() {
           testID="open-palette-side"
           accessibilityLabel="命令面板"
           onPress={openPalette}
-          class="h-7 shrink-0 flex-row items-center rounded-[7px] px-1.5 transition-colors duration-100 hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15"
+          class="h-7 shrink-0 flex-row items-center rounded-[7px] px-1.5 transition-[background-color,transform] duration-150 hover:bg-sidebar-foreground/10 active:scale-[0.94] active:bg-sidebar-foreground/15 motion-reduce:active:scale-100"
         >
           <Kbd label="⌘K" tone="ink" />
         </BaseButton>

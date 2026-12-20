@@ -1,4 +1,4 @@
-import { keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
+import { createMotion, effect, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { StatusBadge } from "../ui/badge";
@@ -6,6 +6,9 @@ import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { SERIF } from "../ui/type";
+import { paperAtmosphere, SETTLE } from "../ui/atmosphere";
+import { detailSpec, riseIn, waveDelay } from "../ui/motion";
+import { ProgressLine } from "../ui/progress";
 import {
   approve,
   botById,
@@ -101,7 +104,7 @@ function PhoneTab(props: { id: FilterId; label: string }) {
       class="h-10 flex-col justify-end"
     >
       <View class="flex-row items-center gap-1">
-        <Text class={`text-[14px] ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+        <Text class={`text-[14px] transition-colors duration-200 ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>
           {props.label}
         </Text>
         <If when={count() > 0}>
@@ -110,23 +113,29 @@ function PhoneTab(props: { id: FilterId; label: string }) {
           </Text>
         </If>
       </View>
-      <View class={`mt-1 h-[2px] w-full rounded-full ${selected() ? "bg-primary" : "bg-transparent"}`} />
+      <View
+        class={`mt-1 h-[2px] w-full origin-left rounded-full bg-primary transition-transform duration-200 ${
+          selected() ? "scale-x-100" : "scale-x-0"
+        }`}
+        style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
+      />
     </View>
   );
 }
 
-function PhoneCard(props: { task: () => Task }) {
+function PhoneCard(props: { task: () => Task; index: number }) {
   const task = () => props.task();
   const bot = () => botById(task().botId);
   const firstPending = () => task().pending[0];
   const quiet = () => task().state === "done" || task().state === "failed";
+  const enter = riseIn({ delay: waveDelay(props.index, 30), distance: 6, duration: 380 });
 
   return (
-    <View class="border-b border-border">
+    <View class="border-b border-border" style={enter.style}>
       <View
         testID={`phone-task-${task().id}`}
         onPress={() => selectTask(task().id)}
-        class="gap-1.5 px-4 pb-2.5 pt-3 active:bg-selected"
+        class="gap-1.5 px-4 pb-2.5 pt-3 transition-colors duration-150 active:bg-selected"
       >
         <View class="flex-row items-center gap-2">
           <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="sm" />
@@ -168,9 +177,12 @@ function PhoneSteps(props: { task: () => Task }) {
         <Each of={steps()} key={(s) => s.id}>
           {(step) => (
             <View class="h-8 flex-row items-center gap-2.5">
-              <View
-                class={`size-[6px] rounded-full ${STEP_DOT[step().state]} ${step().state === "running" ? "animate-pulse" : ""}`}
-              />
+              <View class="relative size-2 items-center justify-center">
+                <If when={step().state === "running"}>
+                  <View class="absolute size-2 rounded-full bg-running/45 animate-ping" />
+                </If>
+                <View class={`size-[6px] rounded-full ${STEP_DOT[step().state]}`} />
+              </View>
               <Text
                 class={`flex-1 truncate text-[14px] ${
                   step().state === "running" || step().state === "blocked" ? "font-medium text-foreground" : "text-foreground"
@@ -193,6 +205,14 @@ function PhoneDetail(props: { task: () => Task }) {
   const task = () => props.task();
   const bot = () => botById(task().botId);
   const percent = () => progressOf(task());
+  const body = createMotion({ initial: { opacity: 0, translateY: 12 } });
+  let lastId = "";
+  effect(() => {
+    const id = task().id;
+    if (id === lastId) return;
+    lastId = id;
+    void body.play(detailSpec());
+  });
 
   return (
     <View class="flex-1">
@@ -200,7 +220,7 @@ function PhoneDetail(props: { task: () => Task }) {
         <View
           testID="phone-back"
           onPress={() => detailOpen.set(false)}
-          class="h-10 flex-row items-center gap-0.5 rounded-md ps-1 pe-2.5 active:bg-selected"
+          class="h-10 flex-row items-center gap-0.5 rounded-md ps-1 pe-2.5 transition-colors duration-150 active:bg-selected"
         >
           <Icon name="chevron-left" class="size-5 tint-foreground" />
           <Text class="text-[15px] text-foreground">返回</Text>
@@ -211,7 +231,7 @@ function PhoneDetail(props: { task: () => Task }) {
       </View>
 
       <Scroll class="flex-1" fadingEdgeLength={14}>
-        <View class="gap-4 p-4 pb-6">
+        <View class="gap-4 p-4 pb-6" style={body.style}>
           <View class="flex-row items-center gap-2">
             <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="lg" />
             <View class="flex-1">
@@ -232,12 +252,7 @@ function PhoneDetail(props: { task: () => Task }) {
               <Text class="text-[13px] tabular-nums text-muted-foreground">{metaLine(task())}</Text>
               <Text class="text-[13px] tabular-nums text-faint">{`${percent()}%`}</Text>
             </View>
-            <View class="h-[2px] overflow-hidden rounded-full bg-border">
-              <View
-                class="h-full w-full origin-left rounded-full bg-primary transition-transform duration-300 ease-out"
-                style={{ scale: [percent() / 100, 1] }}
-              />
-            </View>
+            <ProgressLine percent={percent} live={() => task().state === "running" || task().state === "queued"} />
           </View>
 
           <View class="h-px bg-border" />
@@ -364,7 +379,7 @@ function PhoneList() {
     <View class="flex-1">
       <Scroll class="flex-1" fadingEdgeLength={16}>
         <Each of={list()} key={(t) => t.id}>
-          {(task) => <PhoneCard task={task} />}
+          {(task, index) => <PhoneCard task={task} index={index()} />}
         </Each>
 
         <If when={list().length === 0}>
@@ -396,7 +411,18 @@ export function PhoneApp() {
   // 底部让出 home indicator 和弹出的键盘（两个 env 不能相加，直接用读数）
   const bottom = () => safeArea().bottom + keyboardFrame().height;
   return (
-    <View class="flex-1 bg-background pt-[env(safe-area-inset-top)]" style={{ paddingBottom: bottom() }}>
+    <View class="relative flex-1 bg-background pt-[env(safe-area-inset-top)]" style={{ paddingBottom: bottom() }}>
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: 0,
+          bottom: 0,
+          pointerEvents: "none",
+          backgroundImage: paperAtmosphere(),
+        }}
+      />
       <PhoneBody />
       <If when={!inDetail()}>
         <PhoneComposer />

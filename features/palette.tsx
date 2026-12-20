@@ -1,7 +1,8 @@
-import { cleanup, effect, Scroll, Text, View } from "nsh";
+import { cleanup, createMotion, effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { Icon, type IconName } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
+import { SETTLE } from "../ui/atmosphere";
 import {
   botFilter,
   bots,
@@ -27,6 +28,8 @@ import {
  * 三组：动作（派活、搜索、新建 bot、再派一次当前任务）、视图（四个过滤，带 ⌘1–4 键帽）、
  * 助手（只看某位 bot，带它手上的任务数）。
  * 输入即过滤；⏎ 执行第一项；esc / 点背景关闭（Dialog 原生行为）。
+ * 遮罩是模糊的墨色（backdrop blur），面板本身再淡入下滑 6pt、98.5% 放大到 100%（280ms），
+ * 打开时比 Dialog 的原生淡入更有「从上面落下来」的实体感。
  * 所有动作都调 store 里真实的同一套函数，不另起一套逻辑。
  */
 
@@ -191,6 +194,16 @@ export function Palette() {
     cleanup(() => clearTimeout(t));
   });
 
+  const pop = createMotion({
+    enter: {
+      duration: 280,
+      keyframes: [
+        { opacity: 0, translateY: -6, scale: 0.985, easing: SETTLE },
+        { opacity: 1, translateY: 0, scale: 1 },
+      ],
+    },
+  });
+
   return (
     <Dialog
       open={paletteOpen()}
@@ -198,54 +211,56 @@ export function Palette() {
       onOpenChange={(e) => {
         if (!e.open) closePalette();
       }}
-      backdropClass="bg-black/30"
+      backdropClass="bg-black/25 backdrop-blur-[3px]"
       accessibilityLabel="命令面板"
       class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-[14px] border border-border bg-popover shadow-lg"
     >
-      <View class="h-12 flex-row items-center gap-2.5 border-b border-border px-4">
-        <Icon name="search" class="size-4 tint-muted-foreground" />
-        <Input
-          ref={paletteRef}
-          testID="palette-input"
-          value={paletteQuery()}
-          onChange={({ value }) => paletteQuery.set(value)}
-          onSubmit={runFirst}
-          submitBehavior="submit"
-          placeholder="输入命令、视图或助手…"
-          class="h-11 min-w-0 flex-1 bg-transparent px-0 text-[14px] text-foreground placeholder:text-faint"
-        />
-        <Kbd label="esc" />
-      </View>
+      <View class="w-full flex-col" style={pop.style}>
+        <View class="h-12 flex-row items-center gap-2.5 border-b border-border px-4">
+          <Icon name="search" class="size-4 tint-muted-foreground" />
+          <Input
+            ref={paletteRef}
+            testID="palette-input"
+            value={paletteQuery()}
+            onChange={({ value }) => paletteQuery.set(value)}
+            onSubmit={runFirst}
+            submitBehavior="submit"
+            placeholder="输入命令、视图或助手…"
+            class="h-11 min-w-0 flex-1 bg-transparent px-0 text-[14px] text-foreground placeholder:text-faint"
+          />
+          <Kbd label="esc" />
+        </View>
 
-      <Scroll class="h-[352px]" fadingEdgeLength={12}>
-        <View class="p-1.5">
-          <Each of={filteredGroups()} key={(g) => g.group}>
-            {(group) => (
-              <View class="gap-0.5 pb-1.5">
-                <View class="h-7 flex-row items-center px-2.5">
-                  <Text class="text-[10.5px] font-semibold tracking-[0.06em] text-faint">{group().group}</Text>
+        <Scroll class="h-[352px]" fadingEdgeLength={12}>
+          <View class="p-1.5">
+            <Each of={filteredGroups()} key={(g) => g.group}>
+              {(group) => (
+                <View class="gap-0.5 pb-1.5">
+                  <View class="h-7 flex-row items-center px-2.5">
+                    <Text class="text-[10.5px] font-semibold tracking-[0.06em] text-faint">{group().group}</Text>
+                  </View>
+                  <Each of={group().items} key={(c) => c.id}>
+                    {(cmd) => <PaletteRow cmd={cmd} />}
+                  </Each>
                 </View>
-                <Each of={group().items} key={(c) => c.id}>
-                  {(cmd) => <PaletteRow cmd={cmd} />}
-                </Each>
-              </View>
-            )}
-          </Each>
+              )}
+            </Each>
 
-          <If when={filteredGroups().length === 0}>
-            <View class="h-[300px] items-center justify-center gap-1.5">
-              <Text class="text-[13px] font-medium text-foreground">没有匹配的命令</Text>
-              <Text class="text-[12px] text-muted-foreground">换个词试试：派活、待批准、搜索、助手的名字</Text>
-            </View>
+            <If when={filteredGroups().length === 0}>
+              <View class="h-[300px] items-center justify-center gap-1.5">
+                <Text class="text-[13px] font-medium text-foreground">没有匹配的命令</Text>
+                <Text class="text-[12px] text-muted-foreground">换个词试试：派活、待批准、搜索、助手的名字</Text>
+              </View>
+            </If>
+          </View>
+        </Scroll>
+
+        <View class="h-9 flex-row items-center gap-3 border-t border-border px-4">
+          <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">输入筛选 · ⏎ 执行第一项 · esc 关闭</Text>
+          <If when={filter() !== "all" || botFilter() !== null}>
+            <Text class="shrink-0 text-[10.5px] text-faint">当前视图有筛选</Text>
           </If>
         </View>
-      </Scroll>
-
-      <View class="h-9 flex-row items-center gap-3 border-t border-border px-4">
-        <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">输入筛选 · ⏎ 执行第一项 · esc 关闭</Text>
-        <If when={filter() !== "all" || botFilter() !== null}>
-          <Text class="shrink-0 text-[10.5px] text-faint">当前视图有筛选</Text>
-        </If>
       </View>
     </Dialog>
   );

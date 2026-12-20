@@ -1,9 +1,10 @@
-import { Text, View } from "nsh";
+import { createMotion, effect, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { SERIF } from "../ui/type";
+import { SETTLE } from "../ui/atmosphere";
 import {
   botById,
   botFilter,
@@ -18,6 +19,7 @@ import {
 
 /**
  * 列表列的列头：衬线页标题 + 计数，右边是安静的搜索和刷新。
+ * 切视图 / 换助手时标题会轻轻上浮换字（280ms，只动 transform/opacity）；
  * 搜索框平时没有边框（只剩图标和底纹），聚焦才浮成一张白纸；空着时挂 ⌘F 键帽，有字时换清空。
  */
 
@@ -45,23 +47,45 @@ export function Toolbar() {
     const n = visibleTasks().length;
     return query().trim() ? `${n} 个结果` : `${n} 个任务`;
   };
+
+  // 标题只在文字真的变了的时候重播一次入场；轮询刷新（bots 名单回来）不会让它反复动
+  const titleM = createMotion({});
+  let lastTitle = "";
+  effect(() => {
+    const t = title();
+    if (t === lastTitle) return;
+    const mounted = lastTitle !== "";
+    lastTitle = t;
+    if (!mounted) return;
+    void titleM.play({
+      duration: 280,
+      easing: SETTLE,
+      keyframes: [
+        { opacity: 0, translateY: 5 },
+        { opacity: 1, translateY: 0 },
+      ],
+    });
+  });
+
   return (
     <View class="shrink-0 gap-2 px-5 pb-2 pt-5">
       <View class="h-8 flex-row items-center gap-2">
-        <Text
-          class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.01em] text-foreground"
-          style={{ fontFamily: SERIF }}
-        >
-          {title()}
-        </Text>
-        <Text class="shrink-0 text-[11.5px] tabular-nums text-faint">{count()}</Text>
+        <View class="shrink-0 flex-row items-baseline gap-2" style={titleM.style}>
+          <Text
+            class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.01em] text-foreground"
+            style={{ fontFamily: SERIF }}
+          >
+            {title()}
+          </Text>
+          <Text class="shrink-0 text-[11.5px] tabular-nums text-faint">{count()}</Text>
+        </View>
 
         <If when={botFilter() !== null}>
           <BaseButton
             testID="clear-bot-filter"
             accessibilityLabel="清除助手筛选"
             onPress={() => botFilter.set(null)}
-            class="ms-1 h-6 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card ps-2 pe-1.5 shadow-sm transition-colors duration-100 hover:bg-accent active:bg-selected"
+            class="ms-1 h-6 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card ps-2 pe-1.5 shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-accent active:scale-[0.96] active:bg-selected motion-reduce:active:scale-100"
           >
             <View class={`size-1.5 rounded-full ${HUE_DOT[botById(botFilter() ?? "")?.hue ?? 1] ?? HUE_DOT[1]}`} />
             <Text class="text-[11px] text-foreground">{botById(botFilter() ?? "")?.name ?? ""}</Text>
@@ -71,7 +95,7 @@ export function Toolbar() {
 
         <View class="flex-1" />
 
-        <View class="h-7 w-[152px] shrink-0 flex-row items-center gap-1.5 rounded-[8px] border border-transparent px-2 transition-colors duration-150 hover:bg-foreground/5 focus-within:border-border focus-within:bg-card">
+        <View class="h-7 w-[152px] shrink-0 flex-row items-center gap-1.5 rounded-[8px] border border-transparent px-2 transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:bg-foreground/5 focus-within:border-primary/45 focus-within:bg-card focus-within:shadow-sm">
           <Icon name="search" class="size-3.5 tint-faint" />
           <Input
             ref={searchRef}
@@ -86,7 +110,7 @@ export function Toolbar() {
               testID="search-clear"
               accessibilityLabel="清空搜索"
               onPress={() => query.set("")}
-              class="size-4 shrink-0 items-center justify-center rounded-full hover:bg-foreground/10 active:bg-selected"
+              class="size-4 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-foreground/10 active:bg-selected"
             >
               <Icon name="x" class="size-3 tint-muted-foreground" />
             </BaseButton>

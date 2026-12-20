@@ -1,6 +1,7 @@
-import { Scroll, Text, View } from "nsh";
+import { createMotion, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, ContextMenu, MenuItem, MenuSeparator } from "nsh/base";
 import { Icon, type IconName } from "../ui/icon";
+import { enterSpec, riseIn, waveDelay } from "../ui/motion";
 import {
   approve,
   botById,
@@ -22,9 +23,10 @@ import { MONO } from "../ui/type";
 
 /**
  * 任务列表：直接坐在米纸画布上的一列纸面行，没有边框、没有分隔线。
- * 每条双行：状态图标｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时。
- * 选中是一条抬起的白纸卡（细描边 + 轻投影）；分组标题是「小标签 + 细线 + 计数」。
- * 右键任何一行都能批准 / 拒绝 / 查看详情。
+ * 每条双行：状态图标｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时与编号。
+ * 选中是一条抬起的白纸卡（细描边 + 轻投影）；分组标题是「小标签 + 压出来的细线 + 计数」。
+ * 列表像一波水纹进来：每行淡入上浮 6pt，相隔 34ms、最多等 8 行；之后轮询刷新不会重播。
+ * 右键任何一行都能批准 / 拒绝 / 查看详情，菜单从左上角长出来（150ms）。
  */
 
 const SECTIONS: { id: string; title: string; match: (t: Task) => boolean }[] = [
@@ -58,9 +60,12 @@ const HUE_DOT: Record<number, string> = {
   5: "bg-chart-5",
 };
 
-const MENU_POPUP = "min-w-[168px] rounded-[10px] border border-border bg-popover p-1 shadow-lg";
+const MENU_POPUP =
+  "min-w-[168px] origin-top-left rounded-[10px] border border-border bg-popover p-1 shadow-lg transition-[opacity,transform] duration-150 ease-out";
+const MENU_START = "opacity-0 -translate-y-1 scale-[0.97]";
+const MENU_END = "opacity-0 scale-[0.97]";
 const MENU_ITEM =
-  "h-7 flex-row items-center rounded-[5px] px-2 text-[13px] text-foreground hover:bg-accent focus:bg-accent active:bg-selected";
+  "h-7 flex-row items-center rounded-[5px] px-2 text-[13px] text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
 
 function StateIcon(props: { state: TaskState }) {
   return (
@@ -71,17 +76,20 @@ function StateIcon(props: { state: TaskState }) {
   );
 }
 
-function TaskRow(props: { task: () => Task }) {
+function TaskRow(props: { task: () => Task; index: number }) {
   const task = () => props.task();
   const selected = () => selectedTask()?.id === task().id;
   const bot = () => botById(task().botId);
   const emphasize = () => selected() || task().state === "needs_approval";
+  const enter = createMotion({ enter: enterSpec(waveDelay(props.index), 6, 380) });
+
   const row = (
     <BaseButton
       testID={`task-${task().id}`}
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
-      class={`w-full flex-row items-start gap-2.5 rounded-[10px] border px-2.5 py-2.5 transition-colors duration-100 ${
+      style={enter.style}
+      class={`w-full flex-row items-start gap-2.5 rounded-[10px] border px-2.5 py-2.5 transition-[background-color,border-color,box-shadow] duration-150 ease-out ${
         selected()
           ? "border-border bg-card shadow-sm"
           : "border-transparent hover:bg-foreground/5 active:bg-selected"
@@ -115,7 +123,13 @@ function TaskRow(props: { task: () => Task }) {
   );
 
   return (
-    <ContextMenu popupClass={MENU_POPUP} backdropClass="bg-black/20" trigger={row}>
+    <ContextMenu
+      popupClass={MENU_POPUP}
+      popupStartingClass={MENU_START}
+      popupEndingClass={MENU_END}
+      backdropClass="bg-black/20"
+      trigger={row}
+    >
       <If when={task().state === "needs_approval"}>
         <MenuItem class={MENU_ITEM} onSelect={() => approve(task().id)}>
           <Text>批准</Text>
@@ -154,7 +168,7 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
           </Text>
         </View>
         <Each of={rows()} key={(t) => t.id}>
-          {(task) => <TaskRow task={task} />}
+          {(task, index) => <TaskRow task={task} index={index()} />}
         </Each>
       </View>
     </If>
@@ -187,9 +201,10 @@ function Skeleton() {
 
 function Empty() {
   const searching = () => query().trim().length > 0;
+  const enter = riseIn({ distance: 6, duration: 340 });
   return (
     <If when={visibleTasks().length === 0 && connection() !== "connecting"}>
-      <View class="items-center gap-1.5 px-6 pt-20">
+      <View class="items-center gap-1.5 px-6 pt-20" style={enter.style}>
         <View class="mb-2 size-10 items-center justify-center rounded-full border border-border bg-card shadow-sm">
           <Icon name="inbox" class="size-4 tint-faint" />
         </View>

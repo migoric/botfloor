@@ -85,23 +85,30 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 - 安全区：根视图 `pt-[env(safe-area-inset-top)]`，底部 padding 用 `safeArea().bottom + keyboardFrame().height`（两个 env 不能在一个 `calc()` 里相加）。
 - 桌面专属的 `TitleBar` / 原生菜单栏 / 快捷键只在桌面装；手机上不挂 `installCommands`。
 
-## 设计取向（v13：墨 × 米纸 × 松绿 × 衬线，补全产品骨架）
+## 设计取向（v14：墨 × 米纸 × 松绿 × 衬线；v13 补骨架，v14 上材质与动效）
 
-**v12 定了两块色面（墨色侧栏 + 米纸工作区）和「界面无衬线、文档用衬线」；v13 对标 Linear / Things 3 / Raycast / Transmit / Claude Code 的成熟桌面产品，把「看起来雅但空」的地方补成真正有结构的工具：编号、规格带、带时间与等宽注的活动时间线、命令预览、结果纸卡、失败重试、命令面板。**
+**v12 定了两块色面（墨色侧栏 + 米纸工作区）和「界面无衬线、文档用衬线」；v13 对标 Linear / Things 3 / Raycast / Claude Code 的成熟桌面产品，把骨架补成真正有结构的工具（短号、规格带、活动时间线、命令预览、结果纸卡、失败重试、命令面板）；v14 不加控件，把已有的面做成有材质、有光、有手感的界面——纸有窗光和纤维，墨侧栏有漆面高光，选中的是一枚会滑动的象牙签，出现 / 切换 / 按下都有方向、有重量、不弹跳。**
 
-- **两块色面**（沿用 v12）：侧栏恒为墨色（`bg-sidebar` `#1a1815`，深色 `#0b0a08`），选中的视图/助手是一张**象牙签**（`bg-sidebar-active`）；右侧列表列（388pt）与详情栏共享米纸 `#f6f2e9`（深色 `#14120f`），只隔一条 `border-s`。纸面上抬起的白纸：**派活卡、选中任务行、审批卡、结果卡**（`border + bg-card + shadow-sm`）。
-- **配色**（沿用 v12）：松绿 `#1f5b47` / `#63b28f` 是唯一行动色（主按钮、进度线、sparkles、焦点）；琥珀只给审批，红只给失败/拒绝/离线；`running` 靛蓝；5 个身份色陶土 / 石青 / 苔绿 / 赭石 / 紫檀。**等宽**（`ui/type.ts` 的 `MONO`）只给机器的东西：任务短号、步骤时间与小注、终端命令、服务地址。
+- **两块色面**（v12 定，v14 加材质）：侧栏恒为墨色（`bg-sidebar` 浅 `#191714` / 深 `#080706`），选中的视图 / 助手是一张**象牙签**（`bg-sidebar-active`，v14 起是在导航间滑动的一枚标签，见「材质层」）；右侧列表列（388pt）与详情栏共享米纸（浅 `#f3eee3` / 深 `#100e0c`），只隔一条 `border-s`。纸面上抬起的白纸：**派活卡、选中任务行、审批卡、结果卡**（`border + bg-card + shadow-sm`）。
+- **材质层**（v14，`ui/atmosphere.ts` + `ui/progress.tsx`）：
+  - **纸面**：工作区根与手机根各压一层 `pointerEvents: "none"` 的绝对定位纸面——左上窗光 `radial-gradient(circle at 6% 0%, …)` + 右下暖影 `radial-gradient(circle at 100% 110%, …)` + 两道垂直的 `repeating-linear-gradient` 1px 纤维（浅色 0.014 / 0.009，深色压到 0.008 / 0.005，只留暖光与右下松绿反光）。内容都在 `relative` 正常流里，纸面不挡点击。
+  - **墨侧栏**：`SIDEBAR_SHEEN`（左上暖光 + 纵向渐暗）+ 右缘 1px `SIDEBAR_EDGE` 高光线；导航 / 助手 / 页脚之间是从亮到灭的细线。
+  - **象牙签**：绝对定位在导航列表下的一枚 `bg-sidebar-active` 圆角条（顶高光 + 投影），`NAV_PITCH = 34`，`navIndex()` 随选中视图变化，`createAnimatedValue` 用 `SETTLE` 贝塞尔 320ms 滑到新位置；只看某个 bot 时导航没有选中项，标签淡出（`tagOpacity → 0`）。
+  - **方印与头像**：方印是象牙漆面 `linear-gradient(154deg, #fdf9ef 0%, #f1e9d7 52%, #e0d2b6 100%)` + 顶内高光 + 底内暗边 + 双外阴影（`tone="adaptive"` 时改 `bg-foreground`）；头像叠一层 154° 釉面高光 + `inset 0 1px 0` 顶光。
+  - **进度线**（`ProgressLine`）：2pt 轨道 + `scale` 填充，填充顶部 30% 白高光；`live`（进行中 / 排队）时一条 80pt 斜向柔光在轨道里循环扫过（1900ms，`translateX -90 → 430`）。
+  - **墨上色**：侧栏恒深，不能复用会随主题翻深色的 `approval / failed / running`；`theme.json` 另开 `sidebar-warn #e3a948` / `sidebar-danger #ef8a80` / `sidebar-running #86aee0`（两套主题同值）——「待批准」计数与导航图标、小码「Claude Code 未登录」、等待 / 执行 / 离线状态点（外圈 15% 光晕 + 内点）在墨上直接可读。
+- **配色**（沿用 v12）：松绿 `#1f5b47` / `#63b28f` 是唯一行动色（主按钮、进度线、sparkles、焦点）；琥珀只给审批，红只给失败 / 拒绝 / 离线；`running` 靛蓝；5 个身份色陶土 / 石青 / 苔绿 / 赭石 / 紫檀。**等宽**（`ui/type.ts` 的 `MONO`）只给机器的东西：任务短号、步骤时间与小注、终端命令、服务地址。
 - **文档条**（新增，`features/inspector.tsx`）：详情顶部 60pt 与列表列头等高——左侧等宽 `BF-B92F` · `07:22 创建`，下面是正文；列表列头（衬线标题 + 计数 + 搜索 + 刷新）和详情文档条在同一水平线上，两栏像一份文件的对开页。
 - **规格带**（新增）：衬线标题下面是一条上 hairline + 四格 `用时 / 进度 / TOKENS / 费用`（10.5 标签 + 14 等宽数字），底边直接就是 2px 进度线（完成 = 整条松绿，进行中 = 左半）。取代 v11 的统计卡和 v12 的散装一行 meta。
-- **活动时间线**（升级）：每步右边是等宽 `HH:mm` + 状态（完成 / 执行中 / 等你批准 / 失败…）；`claude_code` 步下有一行等宽小注 `可改文件、跑命令 · /绝对路径`；等你批准的那个点是琥珀圆环。
+- **活动时间线**（v13 升级，v14 加点与入场）：每步右边是等宽 `HH:mm` + 状态（完成 / 执行中 / 等你批准 / 失败…）；`claude_code` 步下有一行等宽小注 `可改文件、跑命令 · /绝对路径`；等你批准的是琥珀光环 + 实点，执行中的点带 `animate-ping` 光晕；每步按索引错峰（28ms / 步，最多 8 步）自下 5pt 淡入。
 - **审批卡**（升级）：左侧 3px 琥珀条的白纸卡；动作标题 +（若会跑本机命令）一块等宽的终端预览 `$ claude -p "…" --output-format json --dangerously-skip-permissions` + `cwd /路径`，像 Claude Code / Cursor 的权限提示一样把要执行的东西摊开；分隔线之下是提示 + 右对齐「拒绝」ghost / 松绿「批准」/ `⌘⏎`。
 - **结果卡**（升级）：白纸卡——头部「结果」+「复制」（`Clipboard.writeText`，按钮短暂变「已复制」）→ 衬线 15 / 1.9 正文 → 底部落款「由 小码 生成 · 19:28」+ tokens。
 - **失败区**（升级）：2px 红竖线 + 原因；错误里提到登录时补一条 `terminal` 图标的提示「在终端运行 claude 并 /login 后，再派一次这个任务」；下面是「再派一次」（真实 `POST /dispatch` 把原标题重新交给 Router）+ 说明。
 - **列表行**（细化）：右侧两行——用时 + 等宽短号 `BF-1CC4`；标题不再对已完成任务发灰（只有摘要弱化）；失败摘要用红；右键菜单给失败任务加「再派一次」。分组头仍是「小标签 + 细线 + 计数」（待批准组琥珀）。
-- **侧栏**（补全）：品牌条下常驻一行「搜索任务 ⌘F」（点了聚焦列头搜索框，Linear 侧栏的 Search 位）；底部两行连接页脚——状态点 +「已连接 superdesk」/ `127.0.0.1:8788`（等宽），右端一枚 `⌘K` 键帽也是命令面板入口。
+- **侧栏**（v13 补全，v14 加材质）：品牌条下常驻一行「搜索任务 ⌘F」（点了聚焦列头搜索框，Linear 侧栏的 Search 位）；底部两行连接页脚——状态点（外圈 14pt 同色光晕）+「已连接 superdesk」/ `127.0.0.1:8788`（等宽），右端一枚 `⌘K` 键帽也是命令面板入口，按下缩到 0.94。
 - **命令面板**（新增，`features/palette.tsx`）：`⌘K` 打开，Dialog 浮在顶部（`mx-auto mt-[92px] w-[520px]`），输入框 + 三组命令——**动作**（派活… ⇧⌘K / 搜索任务… ⌘F / 新建 bot… / 对已结束任务「再派一次…」）、**视图**（全部 / 待批准 / 进行中 / 已结束 + 计数 + ⌘1–4）、**助手**（只看某位 bot + 他手上的任务数，色点代替图标）。输入即过滤，⏎ 执行第一项，Esc / 点背景关闭；所有命令调用 store 里同一套函数。
 - **衬线只给文档**：`SERIF`（New York + Songti SC / STSong）。列表列标题 22、详情标题 26 / 1.32 / 最多 3 行（`numberOfLines: 3`）、结果正文 15 / 1.9、空态与新建 bot 标题 18–19；其余全系统无衬线。
-- **状态与克制**：状态仍是「色点 + 文字」；hover/按下只换底色 100ms；running 色点 pulse；进度条 `scale + 300ms`；头像呼吸/摇头；没有发光、没有渐变、没有弹跳。
+- **动效**（v14，`ui/motion.ts`）：一套 `SETTLE = [0.22, 1, 0.36, 1]`（快起、长收、不过冲，`Easing.bezier(0.22, 1, 0.36, 1)` 同值）；`enterSpec(delay, distance, duration)` 生成「8–12pt 位移 + 0→1 不透明度」的入场，`riseIn()` / `dropIn()` / `detailSpec()` / `waveDelay(index, step, max)` 是它的预设。原则：**入场有方向（内容向上、浮层向下）、切换有因果（换任务才重播，首次挂载不播）、按压缩放 0.94–0.98 不位移、循环动效只给「此刻真的在动」的东西**（进行中光晕、进度线柔光、忙的头像）。逐项清单见下表。
 
 ## 交互
 
@@ -121,48 +128,64 @@ superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 
 | 侧栏底部 | 两行连接页脚：状态点 + 「已连接 / 正在连接… / 未连接 superdesk」+ `127.0.0.1:8788`；右端 ⌘K 键帽开命令面板 |
 | 离线横幅 | 主区顶部一条：wifi-off 图标 +「未连接 superdesk（地址）」+ 重试 |
 
-动效清单（克制到只剩必要）：
+动效清单（v14；「减动效」列：`createMotion` / `createAnimatedValue` 自动遵守系统「减弱动态效果」，CSS 过渡另用 `motion-reduce:` 关掉缩放）：
 
-| 变化 | 手段 |
-| --- | --- |
-| 行 / 按钮 hover、press | `transition-colors` 100ms，洗一层 5% 墨、按下一档；无缩放无阴影 |
-| 进行中的色点 / 节点 | `animate-pulse` |
-| bot 在忙 / 失败 | `breathe`（循环）/ `headShake`（一次） |
-| 进度条推进 | `scale: [x, 1]` + `origin-left` + `transition-transform` 300ms |
+| 变化 | 手段 | 减动效 |
+| --- | --- | --- |
+| 任务行进场 / 筛选重排 | `TaskRow`：`createMotion({ enter: enterSpec(waveDelay(index, 34), 6, 380) })`，整行 `translateY 6→0` + fade | 自动 |
+| 时间线步骤 / 手机卡片 | 同上，步距 28ms / 30ms，位移 5pt / 6pt | 自动 |
+| 详情切任务 | 正文容器 `detailSpec()`（12pt 上升 + fade，420ms）+ `scrollTo({ y: 0 })`，按 `task().id` 触发 | 自动 |
+| 审批卡 / 结果卡 / 失败区 / 空态 / 离线横幅 | `riseIn({ distance: 10, duration: 360–400 })`；横幅 `dropIn({ distance: 10, duration: 320 })` | 自动 |
+| 复制成功 | `copyPop`：`scale [1, 1.07, 1]`，280ms | 自动 |
+| 进度线推进 | `scale-x` + `transition-transform duration-500` + `cubic-bezier(SETTLE)` | 仅属性过渡 |
+| 进度线「在干活」 | `Sheen`：80pt 斜向白条 1900ms 无限循环（`live` 时挂载） | 自动 |
+| 侧栏象牙签 | `tagY` `.timing(idx × 34, { duration: 320, easing: Easing.bezier(…SETTLE) })`；`tagOpacity` 200 / 140ms | 自动 |
+| 侧栏导航 / ⌘K / 清除筛选 chip | `active:scale-[0.98]` / `[0.94]` / `[0.96]`，`transition-[background-color,transform] 150ms` | `motion-reduce:active:scale-100` |
+| 按钮 / 图标按钮 | `active:scale-[0.97]` / `[0.94]`，`transition-[transform,background-color,border-color,color,box-shadow] 150ms`，`ease-out` 再叠内联 `cubic-bezier(0.22,1,0.36,1)`；主按钮 `hover:shadow-md`，次按钮 hover 换 `bg-accent` | 同上 |
+| 搜索框 / 派活卡聚焦 | `focus-within:border-primary/45 focus-within:bg-card focus-within:shadow-sm` / `border-primary/50 shadow-md`，`duration-200` | 纯颜色，保留 |
+| 派活发送键与预判行 | 草稿空→非空时 `SendButton` 弹入（`scale .92→1`、2pt、220ms）；`RouteHint` 预判 bot 变了时 `swap`（3pt + fade，240ms） | 自动 |
+| 列表标题 | `titleM` 在标题真的变了时重播（5pt 下落 + fade，280ms），首次挂载不播 | 自动 |
+| 右键菜单 | `popupStartingClass="opacity-0 -translate-y-1 scale-[0.97]"` + `origin-top-left`，`duration-150` 展开；关闭 `opacity-0 scale-[0.97]` | 无（系统菜单） |
+| 命令面板 / 新建 bot | `Dialog animation="fade"` + `backdrop-blur-[3px]`；内容 `pop`（面板 -6pt / 0.985，对话框 6pt / 0.97 → 1，280ms） | 自动 |
+| 手机标签下划线 | `origin-left` + `scale-x-0/100`，`transition-transform 200ms` + SETTLE | 仅属性过渡 |
+| bot 头像 | 忙 `breathe`（循环）/ 失败 `headShake`（一次） | 自动 |
+| 状态点 | 进行中 `animate-ping` 光晕 + 实点；等待审批的节点琥珀光环 + 实点 | 颜色保留 |
 
 ## 设计系统
 
-`theme.json` 两套值，界面没有裸 hex：浅色 `background #f6f2e9` / `card #fffdf8` / 墨 `#1d1a16` / 松绿 primary `#1f5b47` / **墨色侧栏 `sidebar #1a1815` + `sidebar-active #f2ecdf`（象牙签）**；深色 `background #14120f` / `card #1e1b17` / primary `#63b28f` / `sidebar #0b0a08` + `sidebar-active #25231e`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / running / approval / failed / done / idle / chart-1…5`。
+`theme.json` 两套值，界面没有裸 hex：浅色 `background #f3eee3` / `card #fffefb` / 墨 `#1c1915` / 松绿 primary `#1f5b47` / **墨色侧栏 `sidebar #191714` + `sidebar-active #f5f0e3`（象牙签）**；深色 `background #100e0c` / `card #1c1915` / primary `#63b28f` / `sidebar #080706` + `sidebar-active #27231d`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
 
 - `ui/type.ts` — `SERIF` / `MONO` 字族与 `EYEBROW` 小标题类。
 - `ui/icon.tsx` — 21 个单色 SVG（新增 `command` / `copy`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
 - `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[4px]`，`border-border bg-card`；`tone="ink"` 给墨色侧栏上的 `⌘F` / `⌘K`）。
-- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走松绿 `bg-primary`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`。
+- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走松绿 `bg-primary`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`；v14 起带按下缩放（0.97 / 0.94）与描边/阴影过渡。
 - `ui/badge.tsx` — `StatusBadge` = 6px 色点 + 11.5 文字。
-- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`；`ui/brand.tsx` — 方印 `B`（默认象牙印给墨侧栏，`tone="adaptive"` 给手机顶栏随主题翻转）。
-- `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新）。
-- `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项）。
-- `features/composer.tsx` — 派活白纸卡（聚焦松绿描边，预判行嵌在卡内）。
+- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`，v14 加釉面高光；`ui/brand.tsx` — 方印 `B`（象牙漆面给墨侧栏，`tone="adaptive"` 给手机顶栏随主题翻转）。
+- `ui/atmosphere.ts` — 纸面 `PAPER_LIGHT / PAPER_DARK`（`paperAtmosphere()` 按 `colorScheme()` 取）、墨侧栏 `SIDEBAR_SHEEN / SIDEBAR_EDGE`、统一缓动 `SETTLE`。
+- `ui/motion.ts` — `enterSpec / riseIn / dropIn / detailSpec / waveDelay`（入场 motion 与错峰 token）。
+- `ui/progress.tsx` — `ProgressLine`（2pt 轨道 + `scale` 填充 + `live` 时循环柔光）。
+- `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新），标题换任务时重播。
+- `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；模糊遮罩 + 内容 280ms 弹入）。
+- `features/composer.tsx` — 派活白纸卡（聚焦松绿描边 + 轻投影，预判行嵌在卡内；发送键弹入、预判行随 bot 切换重播）。
 - `features/store.ts` — 翻译（含步骤时间/小注、审批命令）+ signals（`query` / `paletteOpen` 等）+ 轮询 + `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
-- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、2px 进度、松绿主按钮）。
+- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、纸面、`ProgressLine`、弹入标签下划线）。
 
 ## 目录
 
 ```
-App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（墨侧栏 232 + 米纸工作区：列表列 388｜详情）；挂 BotForm / Palette
+App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：列表列 388｜详情）；挂 BotForm / Palette
 App.test.tsx       27 个测试（桌面 23 + 手机 4，全部走 network 桩）
-theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深）
+theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深；含 sidebar-warn / danger / running 墨上色）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
-ui/                type / icon / kbd / button / badge / avatar / brand
+ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（纸面与侧栏材质）/ motion（入场 token）/ progress（进度线 + 柔光）
 features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / phone / bot-form
-screenshot-v13-light.png       桌面浅色整窗（文档条 + 规格带 + 时间线 + 审批卡 + BF 短号）
-screenshot-v13-dark.png        桌面深色整窗
-screenshot-v13-approval.png    小码的 Claude Code 审批卡（终端命令 + cwd 预览）
-screenshot-v13-result.png      结果纸卡（衬线正文 + 复制 + 落款）
-screenshot-v13-palette.png     ⌘K 命令面板（浅色，带遮罩）
-screenshot-v13-palette-dark.png 命令面板（深色）
-phone-list-light.png  phone-list-dark.png              手机列表
-phone-detail-light.png  phone-detail-dark.png          手机详情
+screenshot-v14-light.png         桌面浅色整窗（窗光纸纹 + 象牙签 + 待批准琥珀色 + 审批卡）
+screenshot-v14-dark.png          桌面深色整窗
+screenshot-v14-palette.png       ⌘K 命令面板（浅色，模糊遮罩 + 弹入）
+screenshot-v14-palette-dark.png  命令面板（深色）
+screenshot-v14-result.png        结果纸卡（衬线正文 + 复制 + 落款）
+phone-list-light.png  phone-list-dark.png                手机列表
+phone-detail-light.png  phone-detail-dark.png            手机详情
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -196,3 +219,8 @@ phone-detail-light.png  phone-detail-dark.png          手机详情
 25. **剪贴板要声明能力**：`Clipboard.writeText(text)` 在 `nsh.json` `capabilities` 里要有 `"clipboard": true`，否则拒绝（`ERR_ACCESS_DENIED`）；返回值 `ClipboardWrite`（`written | failed | requested`），按钮反馈只在非 `failed` 时给。
 26. **命令面板这种「顶部浮层」**：还是 `nsh/base` 的 `Dialog`，内容类给 `mx-auto mt-[92px] w-[520px]`（不要 `m-auto` 居中）；打开后等一帧再 `ref()?.focus()`，抓 Esc 用 `onOpenChange(false)`，别自己绑键盘。
 27. **trace 事件的 `time` 是 epoch 毫秒**，真实记录同一毫秒内一批事件（mock 测试里是 1、2、3 的小数字）；格式化 `HH:mm` 前按 `typeof ev.time === "number"` 存下即可，不为 0/小值特判。`waitFor("text:…")` 是整串精确匹配——带落款/时间的组合句（如「由 小操 生成 · 08:00」）要么用 `app.texts().some(t => t.startsWith(...))` 断言，要么拆成独立 `<Text>`。
+28. **`backgroundImage` 只认两种渐变写法**：`radial-gradient(circle at X% Y%, 颜色 p%, …)` 和普通 `linear-gradient(…deg, …)` / `repeating-linear-gradient(…)`；带尺寸或椭圆参数的 `radial-gradient(120% 85% at 6% -12%, …)`、`ellipse …`、负位置一律 `warn invalid value for style backgroundImage` 并被静默丢掉。多层渐变用逗号拼在同一字符串里没问题；改完看 `nsh check .` 或跑测试，有 warn 就说明写坏了。要「窗光」就老老实实写 `radial-gradient(circle at 6% 0%, rgba(…) 0%, rgba(…, 0) 60%)`。
+29. **`motion.style` 会盖掉组件自己的 class 样式**：`createMotion({ enter }).style` 是整套内联 `{ opacity, transform }`，展开到 `Button` / `BaseButton` 的 `style` 上会连带把它的 `transition` / 按下缩放一起顶没。给按钮加入场时在外面包一层 `<View style={m.style}>`，按钮保持自己的 class。
+30. **`createAnimatedValue(...).timing(...)` 的 `easing` 要的是 `Easing` 值**（`Easing.bezier(x1, y1, x2, y2)` 或 `Easing.cubicOut` 这类枚举），不能传 `cubic-bezier(…)` 字符串；字符串只给 `createMotion` 的 `easing` 和 CSS `transitionTimingFunction`。另外 `createMotion` / `createAnimatedValue` 自己遵守系统「减弱动态效果」，但 CSS 的 `active:scale-*` 不会——按下缩放要手动配 `motion-reduce:active:scale-100`。
+31. **动态入场的 motion 要建在组件函数体里一次**：`riseIn()` / `enterSpec()` 生成的 `motion.style` 一直用在同一个 `<View>` 上；重播用同一实例的 `m.play(spec)`（`detailSpec()` 这类纯数据可以每次新建）。「首次挂载不重播、值真变了才播」要靠闭包里的 `lastId` / `lastTitle` 守卫，否则每次响应式更新都会重演一遍入场。
+32. **同一时间只有热更新会话时，`nsh test --attach` 是驱动界面的捷径**：`printf '%s\n' 'await app.press("id:…"); await new Promise(r => setTimeout(r, 700))' | nsh test --attach` 可对正在跑的桌面或手机宿主点按钮 / 截图；`app.press` 只命中可点控件（`Input` 之类点不了，列表行用 `testID`），窗口级截图仍用 `screencapture -x -l <id>`。

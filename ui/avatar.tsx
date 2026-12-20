@@ -1,11 +1,11 @@
-import { createMotion, effect, View } from "nsh";
+import { colorScheme, createMotion, effect, View } from "nsh";
 import type { BotMood } from "../features/store";
 
 /**
- * bot 头像：平涂的色块圆脸 + 两只眼睛 + 一张嘴，没有渐变、没有光晕、没有角标。
+ * bot 头像：一块圆脸 + 两只眼睛 + 一张嘴，没有渐变背景、没有光晕、没有角标。
  * 身份色只出现在这一处和详情里；状态是旁边文字和圆点的事，不往脸上叠东西。
- * - paper（默认，纸面/面板上）：25% 淡彩脸 + 身份色五官；
- * - ink（墨色侧栏上）：整块身份色的漆面圆章 + 墨色五官——在深底上仍然亮得起来。
+ * - paper（默认，纸面/面板上）：25% 淡彩脸 + 身份色五官；叠一层从左上落到右下的釉光；
+ * - ink（墨色侧栏上）：整块身份色的漆面圆章 + 墨色五官 + 顶部高光（搪瓷扣子），在深底上仍然亮得起来。
  * 在忙：慢慢呼吸。失败：摇一下头。其余时候不动。
  */
 
@@ -47,6 +47,9 @@ const INK_PAPER: Record<number, string> = {
 
 const INK_INK = "bg-sidebar";
 
+const PAPER_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.14) 46%, rgba(0,0,0,0.05) 100%)";
+const INK_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.06) 44%, rgba(0,0,0,0.18) 100%)";
+
 export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize; surface?: AvatarSurface }) {
   const size = () => props.size ?? "md";
   const onInk = () => props.surface === "ink";
@@ -63,7 +66,13 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
 
   return (
     <View class="relative" style={motion.style}>
-      <View class={`items-center justify-center rounded-full ${BOX[size()]} ${face()}`}>
+      <View
+        class={`items-center justify-center rounded-full ${BOX[size()]} ${onInk() ? `${face()} shadow-sm` : `${face()} border border-foreground/5`}`}
+        style={{
+          backgroundImage: onInk() ? INK_GLAZE : colorScheme() === "dark" ? "linear-gradient(154deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 46%, rgba(0,0,0,0.10) 100%)" : PAPER_GLAZE,
+          boxShadow: onInk() ? "0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.28)" : undefined,
+        }}
+      >
         <View class={`flex-row items-center ${GAP[size()]}`}>
           <View class={`rounded-full ${EYE[size()]} ${ink()}`} />
           <View class={`rounded-full ${EYE[size()]} ${ink()}`} />
