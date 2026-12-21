@@ -9,7 +9,7 @@ export function BrandMark(props?: { tone?: "seal" | "adaptive" }) {
   const adaptive = () => props?.tone === "adaptive";
   return (
     <View
-      class={`relative size-[24px] shrink-0 items-center justify-center rounded-[7px] ${adaptive() ? "bg-foreground" : ""}`}
+      class={`relative size-[24px] shrink-0 items-center justify-center rounded-[8px] ${adaptive() ? "bg-foreground" : ""}`}
       style={
         adaptive()
           ? undefined
@@ -20,7 +20,7 @@ export function BrandMark(props?: { tone?: "seal" | "adaptive" }) {
       }
     >
       <Text
-        class={`text-[13px] font-bold leading-none tracking-[-0.02em] ${adaptive() ? "text-background" : ""}`}
+        class={`text-[12px] font-bold leading-none tracking-[-0.02em] ${adaptive() ? "text-background" : ""}`}
         style={adaptive() ? undefined : { color: "#fbfaf6" }}
       >
         B

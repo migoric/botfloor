@@ -67,7 +67,7 @@ const MENU_POPUP =
 const MENU_START = "opacity-0 -translate-y-1 scale-[0.97]";
 const MENU_END = "opacity-0 scale-[0.97]";
 const MENU_ITEM =
-  "h-7 flex-row items-center rounded-[5px] px-2 text-[13px] text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
+  "h-7 flex-row items-center rounded-[6px] px-2 text-[12px] text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
 
 function StateIcon(props: { state: TaskState }) {
   if (props.state === "running") {
@@ -93,9 +93,9 @@ function TaskRow(props: { task: () => Task; index: number }) {
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
       style={enter.style}
-      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-[10px] border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-200 ease-out ${
+      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-[12px] border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-200 ease-out ${
         selected()
-          ? "border-foreground/10 bg-card shadow-md"
+          ? "border-foreground/10 bg-raised shadow-md"
           : "border-transparent hover:border-border hover:bg-card hover:shadow-sm active:bg-card"
       }`}
     >
@@ -108,15 +108,15 @@ function TaskRow(props: { task: () => Task; index: number }) {
       />
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
-        <Text class={`truncate text-[13px] leading-[1.45] text-foreground ${emphasize() ? "font-medium" : ""}`}>
+        <Text class={`truncate text-[12px] leading-[1.45] text-foreground ${emphasize() ? "font-medium" : ""}`}>
           {task().title}
         </Text>
         <View class="flex-row items-center gap-1.5">
           <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-          <Text class="shrink-0 text-[11.5px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
-          <Text class="shrink-0 text-[11px] leading-4 text-faint">·</Text>
+          <Text class="shrink-0 text-[12px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
+          <Text class="shrink-0 text-[12px] leading-4 text-faint">·</Text>
           <Text
-            class={`min-w-0 flex-1 truncate text-[11.5px] leading-4 ${
+            class={`min-w-0 flex-1 truncate text-[12px] leading-4 ${
               task().state === "failed" ? "text-destructive" : "text-muted-foreground"
             }`}
           >
@@ -125,8 +125,8 @@ function TaskRow(props: { task: () => Task; index: number }) {
         </View>
       </View>
       <View class="shrink-0 items-end gap-1 pt-px">
-        <Text class="text-[11px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
-        <Text class="text-[10px] leading-none text-faint" style={{ fontFamily: MONO }}>
+        <Text class="text-[12px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
+        <Text class="text-[10.5px] leading-none text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>
       </View>
@@ -223,7 +223,7 @@ function Empty() {
         >
           <Icon name="inbox" class="size-[18px] tint-signal" />
         </View>
-        <Text class="text-[13.5px] font-medium text-foreground">
+        <Text class="text-[12px] font-medium text-foreground">
           {searching() ? "没有匹配的任务" : "这里还没有任务"}
         </Text>
         <Text class="text-center text-[12px] leading-relaxed text-muted-foreground">

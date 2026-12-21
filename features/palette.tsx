@@ -231,7 +231,7 @@ function PaletteRow(props: { cmd: () => Cmd }) {
     <BaseButton
       testID={`palette-${cmd().id}`}
       onPress={() => cmd().run()}
-      class="h-9 w-full flex-row items-center gap-2.5 rounded-[7px] px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-selected motion-reduce:active:scale-100"
+      class="h-9 w-full flex-row items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-selected motion-reduce:active:scale-100"
     >
       <If
         when={cmd().dot !== undefined}
@@ -239,9 +239,9 @@ function PaletteRow(props: { cmd: () => Cmd }) {
       >
         <View class={`size-2 shrink-0 rounded-full ${cmd().dot ?? ""}`} />
       </If>
-      <Text class="min-w-0 flex-1 truncate text-[13px] text-foreground">{cmd().label}</Text>
+      <Text class="min-w-0 flex-1 truncate text-[12px] text-foreground">{cmd().label}</Text>
       <If when={cmd().count !== undefined}>
-        <Text class="shrink-0 text-[11px] tabular-nums text-faint">{cmd().count ?? 0}</Text>
+        <Text class="shrink-0 text-[12px] tabular-nums text-faint">{cmd().count ?? 0}</Text>
       </If>
       <If when={cmd().hint !== undefined}>
         <Kbd label={cmd().hint ?? ""} />
@@ -280,7 +280,7 @@ export function Palette() {
       class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-[16px] border border-border bg-popover shadow-lg"
     >
       <View class="w-full flex-col" style={pop.style}>
-        <View class="h-[2px] w-full bg-signal" />
+        <View class="h-px w-full bg-foreground/10" />
         <View class="h-12 flex-row items-center gap-2.5 border-b border-border px-4">
           <Icon name="search" class="size-4 tint-muted-foreground" />
           <Input
@@ -314,7 +314,7 @@ export function Palette() {
 
             <If when={filteredGroups().length === 0}>
               <View class="h-[300px] items-center justify-center gap-1.5">
-                <Text class="text-[13px] font-medium text-foreground">没有匹配的命令</Text>
+                <Text class="text-[12px] font-medium text-foreground">没有匹配的命令</Text>
                 <Text class="text-[12px] text-muted-foreground">换个词试试：派活、待批准、搜索、助手的名字</Text>
               </View>
             </If>

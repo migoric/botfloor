@@ -96,14 +96,14 @@ function TimelineRow(props: { step: () => RailStep; index: number }) {
       <View class={`min-w-0 flex-1 flex-row items-start justify-between gap-3 ${step().last ? "pb-0.5" : "pb-4"}`}>
         <View class="min-w-0 flex-1 gap-1">
           <Text
-            class={`min-w-0 text-[13px] leading-5 ${
+            class={`min-w-0 text-[12px] leading-5 ${
               dim() ? "text-muted-foreground" : strong() ? "font-medium text-foreground" : "text-foreground"
             }`}
           >
             {step().label}
           </Text>
           <If when={step().note !== null}>
-            <Text class="min-w-0 truncate text-[11px] leading-4 text-faint" style={{ fontFamily: MONO }}>
+            <Text class="min-w-0 truncate text-[12px] leading-4 text-faint" style={{ fontFamily: MONO }}>
               {step().note ?? ""}
             </Text>
           </If>
@@ -114,7 +114,7 @@ function TimelineRow(props: { step: () => RailStep; index: number }) {
               {formatClock(step().at ?? 0)}
             </Text>
           </If>
-          <Text class={`min-w-[46px] text-end text-[11.5px] leading-5 ${STEP_TEXT[state()]}`}>
+          <Text class={`min-w-[46px] text-end text-[12px] leading-5 ${STEP_TEXT[state()]}`}>
             {STEP_LABEL[state()]}
           </Text>
         </View>
@@ -127,7 +127,7 @@ function Spec(props: { label: string; value: string; first?: boolean }) {
   return (
     <View class={`min-w-0 flex-1 gap-1.5 ${props.first ? "pe-3" : "border-s border-border ps-4 pe-3"}`}>
       <Text class="text-[10.5px] font-medium tracking-[0.02em] text-muted-foreground">{props.label}</Text>
-      <Text class="truncate text-[15.5px] font-semibold leading-5 tracking-[-0.01em] tabular-nums text-foreground">
+      <Text class="truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] tabular-nums text-foreground">
         {props.value}
       </Text>
     </View>
@@ -137,9 +137,13 @@ function Spec(props: { label: string; value: string; first?: boolean }) {
 function ApprovalCard(props: { task: () => Task }) {
   const task = () => props.task();
   const enter = riseIn({ distance: 10, duration: 380 });
-  // 挂载时铃铛轻摇一下（一次，不循环），把注意力落到这张卡上
+  // 铃铛只在新审批落到不同任务时摇一次；同一任务的轮询更新不再重播
   const bell = createMotion({});
+  let lastWiggled: string | undefined;
   effect(() => {
+    const id = task().id;
+    if (lastWiggled === id) return;
+    lastWiggled = id;
     void bell.play("wiggle", { duration: 520 });
   });
   return (
@@ -148,34 +152,34 @@ function ApprovalCard(props: { task: () => Task }) {
       style={{ ...enter.style, boxShadow: "0 1px 1px rgba(16,16,18,0.04), 0 14px 30px -18px rgba(168,101,10,0.45)" }}
     >
       <View class="flex-row">
-        <View class="w-[3px] shrink-0 animate-pulse bg-approval" />
+        <View class="w-[3px] shrink-0 bg-approval" />
         <View class="min-w-0 flex-1 gap-3.5 p-4">
           <View class="gap-2.5">
             <View class="flex-row items-center gap-1.5">
               <View style={bell.style}>
                 <Icon name="alert" class="size-3.5 tint-approval" />
               </View>
-              <Text class="text-[11.5px] font-semibold tracking-[0.01em] text-approval">需要你批准</Text>
+              <Text class="text-[12px] font-semibold tracking-[0.01em] text-approval">需要你批准</Text>
             </View>
             <Each of={task().pending} key={(a) => a.id}>
               {(approval) => (
                 <View class="gap-2">
                   <View class="gap-1">
-                    <Text class="text-[15px] font-medium leading-snug text-foreground">{approval().action}</Text>
+                    <Text class="text-[14px] font-medium leading-snug text-foreground">{approval().action}</Text>
                     {/* 会跑命令的审批由下面的命令块说清任务与目录，不再重复一段 detail */}
                     <If when={approval().command === undefined && approval().detail.length > 0}>
-                      <Text class="text-[12.5px] leading-relaxed text-muted-foreground">{approval().detail}</Text>
+                      <Text class="text-[12px] leading-relaxed text-muted-foreground">{approval().detail}</Text>
                     </If>
                   </View>
                   {/* 会跑本机命令的审批：把命令和目录原样摊开（Claude Code 的权限提示） */}
                   <If when={approval().command !== undefined}>
                     <View class="gap-1 rounded-[8px] border border-border/80 bg-background px-3 py-2.5">
                       <View class="flex-row items-start gap-2">
-                        <Text class="shrink-0 text-[11.5px] leading-[18px] text-approval" style={{ fontFamily: MONO }}>
+                        <Text class="shrink-0 text-[12px] leading-[18px] text-approval" style={{ fontFamily: MONO }}>
                           $
                         </Text>
                         <Text
-                          class="min-w-0 flex-1 text-[11.5px] leading-[18px] text-foreground"
+                          class="min-w-0 flex-1 text-[12px] leading-[18px] text-foreground"
                           style={{ fontFamily: MONO, numberOfLines: 2 }}
                         >
                           {approval().command ?? ""}
@@ -202,7 +206,7 @@ function ApprovalCard(props: { task: () => Task }) {
           <View class="h-px bg-border" />
 
           <View class="flex-row items-center gap-2">
-            <Text class="min-w-0 flex-1 truncate text-[11.5px] text-faint">
+            <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">
               批准后 superdesk 会继续执行挂起的那一步
             </Text>
             <Button label="拒绝" variant="ghost" size="sm" onPress={() => reject(task().id)} />
@@ -245,7 +249,7 @@ function ResultCard(props: { task: () => Task; copied: () => boolean; onCopy: ()
         </View>
       </View>
       <View class="px-5 pb-4 pt-1">
-        <Text class="text-[14.5px] leading-[1.8] text-foreground">
+        <Text class="text-[14px] leading-[1.8] text-foreground">
           {task().resultText ?? ""}
         </Text>
       </View>
@@ -254,10 +258,10 @@ function ResultCard(props: { task: () => Task; copied: () => boolean; onCopy: ()
         <View
           class={`size-1.5 shrink-0 rounded-full ${botMood(task().botId) === "waiting" ? "bg-approval" : "bg-done"}`}
         />
-        <Text class="min-w-0 flex-1 truncate text-[11px] text-faint">
+        <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">
           {`由 ${bot()?.name ?? "助手"} 生成 · ${formatClock(task().finishedAt ?? task().createdAt)}`}
         </Text>
-        <Text class="shrink-0 text-[11px] tabular-nums text-faint">
+        <Text class="shrink-0 text-[12px] tabular-nums text-faint">
           {`${formatTokens(task().tokens)} tokens`}
         </Text>
       </View>
@@ -292,11 +296,11 @@ export function TaskDetail(props: { task: () => Task }) {
     <View class="min-h-0 flex-1">
       {/* 文档条：和列表列头同一 60pt 高，左边是任务短号 + 创建时间，右边切「文档 / 会话」 */}
       <View class="h-[56px] shrink-0 flex-row items-center gap-2 px-7 pb-1 pt-3">
-        <Text class="shrink-0 text-[11px] font-medium text-faint" style={{ fontFamily: MONO }}>
+        <Text class="shrink-0 text-[12px] font-medium text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>
         <View class="size-[3px] shrink-0 rounded-full bg-faint/70" />
-        <Text class="min-w-0 flex-1 truncate text-[11.5px] tabular-nums text-faint">
+        <Text class="min-w-0 flex-1 truncate text-[12px] tabular-nums text-faint">
           {`${formatClock(task().createdAt)} 创建`}
         </Text>
         <ModeSwitch />
@@ -310,8 +314,8 @@ export function TaskDetail(props: { task: () => Task }) {
                 <View class="flex-row items-center gap-2.5">
                   <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} size="md" />
                   <View class="min-w-0 flex-1 flex-row items-baseline gap-2">
-                    <Text class="shrink-0 text-[13px] font-semibold leading-none text-foreground">{bot()?.name}</Text>
-                    <Text class="truncate text-[11.5px] leading-none text-muted-foreground">{bot()?.role}</Text>
+                    <Text class="shrink-0 text-[12px] font-semibold leading-none text-foreground">{bot()?.name}</Text>
+                    <Text class="truncate text-[12px] leading-none text-muted-foreground">{bot()?.role}</Text>
                   </View>
                   <StatusBadge state={task().state} pulse={running()} />
                 </View>
@@ -379,7 +383,7 @@ function KeyHint(props: { keys: string; label: string }) {
   return (
     <View class="flex-row items-center gap-1.5">
       <Kbd label={props.keys} />
-      <Text class="text-[11px] text-muted-foreground">{props.label}</Text>
+      <Text class="text-[12px] text-muted-foreground">{props.label}</Text>
     </View>
   );
 }
@@ -389,7 +393,7 @@ function EmptyInspector() {
   return (
     <View class="flex-1 items-center justify-center gap-4 px-8" style={enter.style}>
       <View
-        class="size-12 items-center justify-center rounded-[14px] bg-primary"
+        class="size-12 items-center justify-center rounded-[12px] bg-primary"
         style={{ boxShadow: "0 14px 30px -14px rgba(14,14,16,0.5), inset 0 1px 0 rgba(255,255,255,0.12)" }}
       >
         <Icon name="command" class="size-[19px] tint-signal" />
@@ -398,7 +402,7 @@ function EmptyInspector() {
         <Text class="text-[18px] font-semibold tracking-[-0.02em] text-foreground">
           还没有选中任务
         </Text>
-        <Text class="text-center text-[12.5px] leading-relaxed text-muted-foreground">
+        <Text class="text-center text-[12px] leading-relaxed text-muted-foreground">
           从左边挑一条看步骤和结果，或者直接派一个新活
         </Text>
       </View>

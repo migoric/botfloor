@@ -259,6 +259,29 @@ v18 换成了 macOS 原生语言，但「浅灰侧栏 + 白卡片 + 系统蓝主
 - **旧 `text-primary` / `bg-primary/10` / `tint-primary` 全部清掉**：墨色主题下 `primary` 在深色会翻白（`bg-primary/10 text-primary` 不再是「浅蓝底蓝字」）。语义强调一律改 `bg-signal/10` 或 `bg-signal/15` + `text-foreground`，图标 `tint-signal`（点名胶囊、组长徽章、可以调用、信任行、规矩图标、去市场挑现成的、市场 hover 描边等），白字只出现在 `bg-primary` 的按钮 / 墨药丸里。
 - **验证**：`nsh check .` 0 错；`nsh test .` **48/48**（1m 8s）；浅色逐屏 + 深色 3 张共 12 张 `screenshot-v19-*.png`（`nsh.json` 临时 `"appearance": "dark"` 验完已还原，`git diff nsh.json` 为空）。
 
+## v20：可读性收口（按评审把分数拉回 4.5+）
+
+v19 的风格方向保留，这一轮只修评审里扣分的三件事：**弱文字对比度、色彩语义过载、尺度太散**。界面结构、交互、testID、48 个测试一行未动。
+
+- **对比度**：从最终 `theme.json` 直接读值复算 WCAG，浅 / 深两套里下面每一组都 ≥ 4.5:1（小字标准）：
+
+| 组合 | 浅色 | 深色 | 说明 |
+| --- | --- | --- | --- |
+| `foreground` / `background` | 16.28:1 | 17.08:1 | 正文 |
+| `muted-foreground` / `background` | 6.52:1 | 10.31:1 | 次要文字（原浅 4.81 → 6.52，深 7.31 → 10.31） |
+| `faint` / `background` | 5.54:1 | 6.57:1 | eyebrow / 计数 / 时间（原浅 2.66 → 5.54，深 3.69 → 6.57） |
+| `faint` / `selected` | 4.78:1 | 4.86:1 | 最苛刻的弱文字场景也达标 |
+| `faint` / `raised` | 6.31:1 | 4.53:1 | 深色选中行（v20 改 `bg-raised`）上的小字 |
+| `sidebar-muted-foreground` / `sidebar` | 5.10:1 | 5.23:1 | 侧栏分组标签 / 键帽（原浅 3.78） |
+| `signal-foreground` / `signal` | 5.74:1 | 7.12:1 | 橙色徽章上的字由白改墨（原 3.12 / 2.59） |
+| `signal-ink` / `background` | 4.94:1 | 8.26:1 | 新令牌：浅色 `#b93d0a`、深色 `#ff8a4c`，给 `text-signal` / `tint-signal` 的小字与浅底图标 |
+| `done` / `card` | 5.34:1 | 8.96:1 | 完成状态（原浅 4.34） |
+
+- **尺度收敛**：字号从 11 档压到 6 档——`10.5 / 12 / 14 / 18 / 22 / 26px`（原 9–26px 散布；标题 26、次标题 22、正文 14、meta 12、刻度 10.5）；圆角从 8 档压到 4 档——`6 / 8 / 12 / 16px`（另有 1 / 1.5px 的刻度方块；`theme.theme.radius` 也从 10px 改为 8px）。层级没塌，但 class 分布可数：`text-[12px] 198`、`text-[10.5px] 89`、`text-[14px] 21`、`text-[18px] 11`、`text-[22px] 4`、`text-[26px] 3`。
+- **信号橙收敛**：亮橙只留在「选中 / 在动 / 焦点 / 墨底图标」——进度线、选中条、Spinner、刷新旋转、侧栏待批徽章、蜂巢选中描边、墨块里的图标、手机页签下划线。浅色面上的文字与图标改 `signal-ink`，静态刻度（自动化 / 蜂巢 eyebrow）改 `bg-foreground/25`，命令面板 / 快捷派活顶部的装饰条改 `h-px bg-foreground/10`。
+- **动效收敛**：审批卡的 `wiggle` 只在审批对象（任务 id）变化时播一次，同任务轮询不再重播；去掉审批条 `animate-pulse` 的装饰性循环；深色选中行由 `bg-card` 改 `bg-raised`，抬高一级但仍保持「骨白 / 墨」的体系。
+- **验证**：`nsh check .` 0 错 0 warn；`nsh test .` **48/48**（1m 7s）；9 张 `screenshot-v20-*.png`（浅色 7 + 深色 2，`nsh.json` 临时 `"appearance": "dark"` 验完已还原，`git diff nsh.json` 为空）。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v19（墨与信号）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
@@ -312,7 +335,7 @@ v18 换成了 macOS 原生语言，但「浅灰侧栏 + 白卡片 + 系统蓝主
 | 侧栏底部 | 两行连接页脚：状态点 + 「已连接 / 正在连接… / 未连接 superdesk」+ `127.0.0.1:8788`；右端 ⌘K 键帽开命令面板 |
 | 离线横幅 | 主区顶部一条：wifi-off 图标 +「未连接 superdesk（地址）」+ 重试 |
 
-动效清单（v14；「减动效」列：`createMotion` / `createAnimatedValue` 自动遵守系统「减弱动态效果」，CSS 过渡另用 `motion-reduce:` 关掉缩放）：
+动效清单（v14 建立，v19 / v20 增补见上文；「减动效」列：`createMotion` / `createAnimatedValue` 自动遵守系统「减弱动态效果」，CSS 过渡另用 `motion-reduce:` 关掉缩放）：
 
 | 变化 | 手段 | 减动效 |
 | --- | --- | --- |
@@ -323,21 +346,21 @@ v18 换成了 macOS 原生语言，但「浅灰侧栏 + 白卡片 + 系统蓝主
 | 复制成功 | `copyPop`：`scale [1, 1.07, 1]`，280ms | 自动 |
 | 进度线推进 | `scale-x` + `transition-transform duration-500` + `cubic-bezier(SETTLE)` | 仅属性过渡 |
 | 进度线「在干活」 | `Sheen`：80pt 斜向白条 1900ms 无限循环（`live` 时挂载） | 自动 |
-| 侧栏象牙签 | `tagY` `.timing(idx × 34, { duration: 320, easing: Easing.bezier(…SETTLE) })`；`tagOpacity` 200 / 140ms | 自动 |
+| 侧栏选中药丸 | v19 起 `tagY.spring(idx × 34, { stiffness: 380, damping: 30, mass: 0.9 })`；`tagOpacity` 180 / 140ms | 自动 |
 | 侧栏导航 / ⌘K / 清除筛选 chip | `active:scale-[0.98]` / `[0.94]` / `[0.96]`，`transition-[background-color,transform] 150ms` | `motion-reduce:active:scale-100` |
 | 按钮 / 图标按钮 | `active:scale-[0.97]` / `[0.94]`，`transition-[transform,background-color,border-color,color,box-shadow] 150ms`，`ease-out` 再叠内联 `cubic-bezier(0.22,1,0.36,1)`；主按钮 `hover:shadow-md`，次按钮 hover 换 `bg-accent` | 同上 |
-| 搜索框 / 派活卡聚焦 | `focus-within:border-primary/45 focus-within:bg-card focus-within:shadow-sm` / `border-primary/50 shadow-md`，`duration-200` | 纯颜色，保留 |
+| 搜索框 / 派活卡聚焦 | v19 起聚焦描边由 `Input` 自己画（`ring` = 信号橙），外层卡片只保留 `shadow-sm / shadow-md` + `duration-200`，避免双层橙框 | 纯颜色，保留 |
 | 派活发送键与预判行 | 草稿空→非空时 `SendButton` 弹入（`scale .92→1`、2pt、220ms）；`RouteHint` 预判 bot 变了时 `swap`（3pt + fade，240ms） | 自动 |
 | 列表标题 | `titleM` 在标题真的变了时重播（5pt 下落 + fade，280ms），首次挂载不播 | 自动 |
 | 右键菜单 | `popupStartingClass="opacity-0 -translate-y-1 scale-[0.97]"` + `origin-top-left`，`duration-150` 展开；关闭 `opacity-0 scale-[0.97]` | 无（系统菜单） |
-| 命令面板 / 新建 bot | `Dialog animation="fade"` + `backdrop-blur-[3px]`；内容 `pop`（面板 -6pt / 0.985，对话框 6pt / 0.97 → 1，280ms） | 自动 |
+| 命令面板 / 新建 bot | `Dialog animation="fade"` + 模糊遮罩；v19 起内容用 `SNAP` 340ms（面板 -12pt / 0.965，表单 +12pt / 0.955 → 1） | 自动 |
 | 手机标签下划线 | `origin-left` + `scale-x-0/100`，`transition-transform 200ms` + SETTLE | 仅属性过渡 |
 | bot 头像 | 忙 `breathe`（循环）/ 失败 `headShake`（一次） | 自动 |
 | 状态点 | 进行中 `animate-ping` 光晕 + 实点；等待审批的节点琥珀光环 + 实点 | 颜色保留 |
 
 ## 设计系统
 
-`theme.json` 两套值（v19 墨与信号），界面没有裸 hex：浅色 `background #f2f0eb`、`foreground #131316`、`card/popover/raised #ffffff`、**墨主色 `primary #17171a` + `primary-foreground #fbfaf6`**、**信号橙 `signal #ff5a1f`**、`ring #ff5a1f`、`border #e3e0d8`、侧栏 `sidebar #e8e6df` + 墨药丸 `sidebar-active #17171a`；深色 `background #0e0e10` / `card #17171a` / `popover #1b1b1f` / `raised #2f2f35` / `primary #f3f1ec` + `primary-foreground #141416` / `signal #ff7a45` / `sidebar #121214` + `sidebar-active #f3f1ec`。状态 `running #ff5a1f / approval #a8650a / done #1e8a5a / failed #d92d20 / idle #98948a`，身份色 `chart-1…5 #ff5a1f #2e63e6 #169c73 #e0a020 #d24a76`（深色各自提亮）。完整对照表见上面「v19：墨与信号」。令牌：`background / foreground / card / popover / primary / primary-foreground / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / raised / signal / signal-foreground / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
+`theme.json` 两套值（v20 墨与信号 · 可读性收口），界面没有裸 hex：浅色 `background #f2f0eb`、`foreground #131316`、`muted-foreground #58554f`、`faint #655f57`、墨主色 `primary #17171a`、信号橙 `signal #ff5a1f` + 浅底小字 `signal-ink #b93d0a`、`signal-foreground #17171a`、`ring #ff5a1f`、侧栏 `sidebar #e8e6df` + 墨药丸 `sidebar-active #17171a`；深色 `background #0e0e10`、`muted-foreground #c2bdb4`、`faint #9c968c`、`primary #f3f1ec`、`signal #ff7a45` + `signal-ink #ff8a4c`、`signal-foreground #141416`、`raised #2f2f35`。状态 `running #ff5a1f / approval #a8650a / done #187a4f / failed #d92d20 / idle #655f57`（深色各自提亮）。所有关键文字 / 背景组合都 ≥ 4.5:1，完整对照表见上面「v20：可读性收口」。令牌：`background / foreground / card / popover / primary / primary-foreground / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / raised / signal / signal-foreground / signal-ink / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
 
 - `ui/type.ts` — `MONO` 字族与 `EYEBROW` 小标题类（v19 收到 `text-[10.5px] font-semibold text-faint`；标题一律系统无衬线半粗 + 负字距）。
 - `ui/icon.tsx` — 24 个单色 SVG（v16 新增 `hexagon` / `zap`，v17 新增 `store`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
@@ -364,7 +387,7 @@ v18 换成了 macOS 原生语言，但「浅灰侧栏 + 白卡片 + 系统蓝主
 ```
 App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（坐标格画布 + 浅灰侧栏 232 + 视图切换 ViewStage 入场：任务（列表列 388｜详情）或蜂巢或自动化；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette / MarketPanel
 App.test.tsx       48 个测试（桌面 41 + 手机 7，全部走 network 桩；v16 加：蜂巢入口/专员档案/档案点名派活、⇧⌘Space 快捷派活 + 起手式 + /route 分工 + ⏎ 派活、派活卡多步分工 + 点名 + botId、新建专员 skills + 蜂巢档案、蜂巢点任务回任务工作区、手机快捷派活；v17 加：档案助手设置 + 长期规矩删改 + PATCH 编辑、助手市场装内容团 + 组长可以调用、市场分段/搜索/自己建一个、自动化建前预览 + 建/暂停/立即跑/删 + 听不出时间报错、快捷派活规矩/自动化提示与派活、派活卡特殊行 + 查重、新建专员 agent/effort/quota/workspace、@小翻 点名、命令面板自动化/助手市场、手机特殊提示）
-theme.json         设计令牌（v19 墨与信号：骨白 + 墨 primary + 信号橙 signal + 墨药丸侧栏，浅 / 深；含 raised / signal / signal-foreground / sidebar-warn / danger / running）
+theme.json         设计令牌（v20 墨与信号 · 可读性收口：骨白 + 墨 primary + 信号橙 signal + 墨药丸侧栏，浅 / 深；含 raised / signal / signal-foreground / signal-ink / sidebar-warn / danger / running）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
 ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（88pt 坐标格画布、侧栏顶光、SETTLE/SNAP）/ motion（入场 token）/ progress（进度线 + 柔光 + Spinner）
 features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session / phone / bot-form / hive（v16 蜂巢）/ quick（v16 快捷派活）/ automations（v17 定时任务）/ market（v17 助手市场）
@@ -418,6 +441,15 @@ screenshot-v19-palette.png        命令面板（v19）：顶部 2px 信号橙�
 screenshot-v19-quick.png          快捷派活（v19）：信号橙顶条 + 墨色「记下」+ 单层聚焦描边
 screenshot-v19-dark-quick.png     快捷派活（深色，v19）
 screenshot-v19-session.png        会话模式（v19）：文档 / 会话弹簧滑块 + 会话卡
+screenshot-v20-light.png          桌面浅色（v20）：对比度收口后的任务工作区（弱文字 / 徽章 / 状态色全部达标）
+screenshot-v20-dark.png           桌面深色（v20）：#0e0e10 底 + 骨白药丸 + 墨字橙徽章 + 抬高一级的选中行
+screenshot-v20-hive.png           蜂巢（v20）：静态刻度退墨、信号橙只留选中与在动
+screenshot-v20-dark-hive.png      蜂巢（深色，v20）
+screenshot-v20-quick.png          快捷派活（v20）：去掉装饰橙条、浅底图标改深橙
+screenshot-v20-automations.png    自动化（v20）
+screenshot-v20-palette.png        命令面板（v20）：顶部改细发丝线 + 墨色刻度
+screenshot-v20-bot-new.png        新建 bot 表单（v20）
+screenshot-v20-session.png        会话模式（v20）
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -472,4 +504,8 @@ screenshot-v19-session.png        会话模式（v19）：文档 / 会话弹簧�
 47. **聚焦描边只留一层**：`Input` 自带聚焦描边（`ring` = 信号橙），外层卡片再写 `focus-within:border-ring/60` 会变成双层橙框；外层只留 `focus-within:shadow-md`（或什么都不留）。
 48. **`border-*-foreground/…` 与 `Kbd` 的反白键帽**：在墨色按钮里放键帽不要靠透传 `class`（内层文字色写死在 `tone` 上），用 `tone="solid"`；`focus-within:` 改 `shadow-*` 前记得 NSH 不认 `ring-1`。
 49. **`createAnimatedValue` 的弹簧**：`.spring(to, { stiffness, damping, mass })` 有回弹，给「跟手滑动」的指示器（侧栏墨药丸、文档 / 会话滑块）；`motion.play("wiggle", …)` 这类内置 motions 要放在 `effect` 里播，并且只播一次（别放进每次渲染都重跑的分支）。
+50. **对比度要用最终主题值复算，不要凭「看起来还行」**：从 `theme.json` 读 token 按 WCAG 公式算，尤其 `faint` 落在 `secondary / selected / raised` 上会比落在画布上低 0.5–1.5；浅色 `faint` 取 `#655f57` 才能在全部浅面 ≥ 4.5:1。
+51. **橙底上的字不能是白的**：`#ff5a1f` 上白字只有 3.12:1（深色橙 2.59:1），改成墨字是 5.74 / 7.12:1；浅色面上需要橙字时用 `signal-ink #b93d0a`，亮橙只给墨底图标 / 进度 / 选中。
+52. **批量替换 class 时别把 `px` 吃掉**：`re.sub(r'text-\[([0-9.]+)px\]', …)` 的 group 是数字，拼接时必须把 `px` 写回去；替换完用 `nsh check .` 看有没有 `unknown class text-[11]` 这类 warn（类型检查本身不会报）。
+
 

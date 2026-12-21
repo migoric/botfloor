@@ -10,7 +10,7 @@ export function StatusBadge(props: { state: TaskState; pulse?: boolean }) {
   return (
     <View class="shrink-0 flex-row items-center gap-1.5">
       <View class={`size-1.5 rounded-full ${meta().dot} ${props.pulse ? "animate-pulse" : ""}`} />
-      <Text class="text-[11.5px] font-medium text-muted-foreground">{meta().label}</Text>
+      <Text class="text-[12px] font-medium text-muted-foreground">{meta().label}</Text>
     </View>
   );
 }

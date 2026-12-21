@@ -77,7 +77,7 @@ export function Toolbar() {
           <Text class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.03em] text-foreground">
             {title()}
           </Text>
-          <Text class="shrink-0 text-[11px] font-medium tabular-nums text-faint">{count()}</Text>
+          <Text class="shrink-0 text-[12px] font-medium tabular-nums text-faint">{count()}</Text>
         </View>
 
         <If when={botFilter() !== null}>
@@ -88,7 +88,7 @@ export function Toolbar() {
             class="ms-1 h-6 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card ps-2 pe-1.5 shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-accent active:scale-[0.96] active:bg-selected motion-reduce:active:scale-100"
           >
             <View class={`size-1.5 rounded-full ${HUE_DOT[botById(botFilter() ?? "")?.hue ?? 1] ?? HUE_DOT[1]}`} />
-            <Text class="text-[11px] text-foreground">{botById(botFilter() ?? "")?.name ?? ""}</Text>
+            <Text class="text-[12px] text-foreground">{botById(botFilter() ?? "")?.name ?? ""}</Text>
             <Icon name="x" class="size-3 tint-muted-foreground" />
           </BaseButton>
         </If>
@@ -103,7 +103,7 @@ export function Toolbar() {
             value={query()}
             onChange={({ value }) => query.set(value)}
             placeholder="搜索任务"
-            class="h-7 min-w-0 flex-1 bg-transparent px-0 text-[12.5px] text-foreground placeholder:text-faint"
+            class="h-7 min-w-0 flex-1 bg-transparent px-0 text-[12px] text-foreground placeholder:text-faint"
           />
           <If when={query().length > 0} else={<Kbd label="⌘F" />}>
             <BaseButton
