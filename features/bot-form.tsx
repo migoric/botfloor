@@ -3,7 +3,7 @@ import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SETTLE } from "../ui/atmosphere";
+import { SETTLE, SNAP } from "../ui/atmosphere";
 import {
   botDraftAgent,
   botDraftBrief,
@@ -120,10 +120,10 @@ function ChipRow(props: {
                 testID={`${props.testPrefix}-${opt().id}`}
                 onPress={() => props.onPick(opt().id)}
                 class={`h-7 flex-row items-center rounded-full border px-2.5 transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
-                  on() ? "border-primary/50 bg-primary/10" : "border-border bg-background hover:bg-accent"
+                  on() ? "border-primary bg-primary shadow-sm" : "border-border bg-background hover:border-foreground/20 hover:bg-accent"
                 }`}
               >
-                <Text class={`text-[11.5px] ${on() ? "font-medium text-primary" : "text-foreground"}`}>{opt().label}</Text>
+                <Text class={`text-[11.5px] ${on() ? "font-medium text-primary-foreground" : "text-foreground"}`}>{opt().label}</Text>
               </BaseButton>
             );
           }}
@@ -163,9 +163,9 @@ export function BotForm() {
   const editing = () => botEditingId() !== null;
   const pop = createMotion({
     enter: {
-      duration: 280,
+      duration: 340,
       keyframes: [
-        { opacity: 0, translateY: 6, scale: 0.97, easing: SETTLE },
+        { opacity: 0, translateY: 12, scale: 0.955, easing: SNAP },
         { opacity: 1, translateY: 0, scale: 1 },
       ],
     },
@@ -183,15 +183,15 @@ export function BotForm() {
       class="relative m-auto w-[560px] max-w-[94%]"
     >
       <View
-        class="w-full gap-4 rounded-[14px] border border-border bg-popover p-5 shadow-lg"
-        style={pop.style}
+        class="w-full gap-4 rounded-[16px] border border-border bg-popover p-5 shadow-lg"
+        style={{ ...pop.style, boxShadow: "0 2px 4px rgba(16,16,18,0.06), 0 28px 60px -24px rgba(16,16,18,0.4)" }}
       >
         <View class="absolute end-3 top-3">
           <IconButton icon="x" label="关闭" size="sm" onPress={closeBotForm} />
         </View>
 
         <View class="gap-1 pe-8">
-          <Text class="text-[19px] font-semibold tracking-[-0.01em] text-popover-foreground">
+          <Text class="text-[21px] font-semibold tracking-[-0.025em] text-popover-foreground">
             {editing() ? "编辑专员" : "新建 bot"}
           </Text>
           <Text class="text-xs leading-relaxed text-muted-foreground">
@@ -315,8 +315,8 @@ export function BotForm() {
                 }}
                 class="h-6 flex-row items-center gap-1 rounded-[6px] px-1 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
               >
-                <Icon name="store" class="size-3 tint-primary" />
-                <Text class="text-[11.5px] font-medium text-primary">去助手市场挑现成的</Text>
+                <Icon name="store" class="size-3 tint-signal" />
+                <Text class="text-[11.5px] font-medium text-foreground">去助手市场挑现成的</Text>
               </BaseButton>
             </View>
             <Text class="text-[10.5px] text-faint">自建 bot 只做纯文本；写代码交给内置的小码</Text>

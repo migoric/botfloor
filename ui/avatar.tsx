@@ -45,8 +45,8 @@ const INK_PAPER: Record<number, string> = {
   5: "bg-chart-5",
 };
 
-/** 侧栏头像的五官用白色（两套主题下 primary-foreground 都是白） */
-const INK_INK = "bg-primary-foreground";
+/** 侧栏头像（整块身份色圆章）的五官恒为白色：两套主题下都靠白五官撑住对比，不跟 primary-foreground 翻色 */
+const INK_INK_STYLE = { backgroundColor: "#ffffff" };
 
 const PAPER_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.14) 46%, rgba(0,0,0,0.05) 100%)";
 const INK_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.05) 46%, rgba(0,0,0,0.12) 100%)";
@@ -55,7 +55,7 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
   const size = () => props.size ?? "md";
   const onInk = () => props.surface === "ink";
   const face = () => (onInk() ? FACE_INK[props.hue] : FACE_PAPER[props.hue]) ?? (onInk() ? FACE_INK[1] : FACE_PAPER[1]);
-  const ink = () => (onInk() ? INK_INK : (INK_PAPER[props.hue] ?? INK_PAPER[1]));
+  const ink = () => (INK_PAPER[props.hue] ?? INK_PAPER[1]);
   const motion = createMotion({});
 
   effect(() => {
@@ -75,10 +75,10 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
         }}
       >
         <View class={`flex-row items-center ${GAP[size()]}`}>
-          <View class={`rounded-full ${EYE[size()]} ${ink()}`} />
-          <View class={`rounded-full ${EYE[size()]} ${ink()}`} />
+          <View class={`rounded-full ${EYE[size()]} ${onInk() ? "" : ink()}`} style={onInk() ? INK_INK_STYLE : undefined} />
+          <View class={`rounded-full ${EYE[size()]} ${onInk() ? "" : ink()}`} style={onInk() ? INK_INK_STYLE : undefined} />
         </View>
-        <View class={`rounded-full opacity-60 ${MOUTH[size()]} ${ink()}`} />
+        <View class={`rounded-full opacity-60 ${MOUTH[size()]} ${onInk() ? "" : ink()}`} style={onInk() ? INK_INK_STYLE : undefined} />
       </View>
     </View>
   );

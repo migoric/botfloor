@@ -17,9 +17,10 @@ import {
 } from "./store";
 
 /**
- * 列表列的列头：衬线页标题 + 计数，右边是安静的搜索和刷新。
+ * 列表列的列头（v19）：22pt 紧排标题 + 一枚等宽计数，右边是安静的搜索和刷新。
  * 切视图 / 换助手时标题会轻轻上浮换字（280ms，只动 transform/opacity）；
- * 搜索框平时没有边框（只剩图标和底纹），聚焦才浮成一张白纸；空着时挂 ⌘F 键帽，有字时换清空。
+ * 搜索框平时是骨白面上的灰胶囊，聚焦后浮成白卡 + 信号橙描边；空着时挂 ⌘F 键帽，有字时换清空。
+ * 刷新按钮按下时图标自己转一圈（480ms），转完再刷新——动作有回应。
  */
 
 const TITLE: Record<FilterId, string> = {
@@ -47,6 +48,9 @@ export function Toolbar() {
     return query().trim() ? `${n} 个结果` : `${n} 个任务`;
   };
 
+  // 刷新按钮：按一下转一圈
+  const spin = createMotion({});
+
   // 标题只在文字真的变了的时候重播一次入场；轮询刷新（bots 名单回来）不会让它反复动
   const titleM = createMotion({});
   let lastTitle = "";
@@ -69,11 +73,11 @@ export function Toolbar() {
   return (
     <View class="shrink-0 gap-2 px-5 pb-2 pt-4">
       <View class="h-8 flex-row items-center gap-2">
-        <View class="shrink-0 flex-row items-baseline gap-2" style={titleM.style}>
-          <Text class="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] text-foreground">
+        <View class="min-w-0 shrink-0 flex-row items-baseline gap-2" style={titleM.style}>
+          <Text class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.03em] text-foreground">
             {title()}
           </Text>
-          <Text class="shrink-0 text-[12px] tabular-nums text-faint">{count()}</Text>
+          <Text class="shrink-0 text-[11px] font-medium tabular-nums text-faint">{count()}</Text>
         </View>
 
         <If when={botFilter() !== null}>
@@ -91,7 +95,7 @@ export function Toolbar() {
 
         <View class="flex-1" />
 
-        <View class="h-7 w-[168px] shrink-0 flex-row items-center gap-1.5 rounded-[7px] border border-transparent bg-secondary px-2 transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:bg-foreground/5 focus-within:border-primary/50 focus-within:bg-card focus-within:shadow-sm">
+        <View class="h-7 w-[168px] shrink-0 flex-row items-center gap-1.5 rounded-[8px] border border-transparent bg-secondary px-2 transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:bg-foreground/[0.07] focus-within:bg-card focus-within:shadow-sm">
           <Icon name="search" class="size-3.5 tint-faint" />
           <Input
             ref={searchRef}
@@ -113,13 +117,18 @@ export function Toolbar() {
           </If>
         </View>
 
-        <IconButton
-          testID="refresh"
-          icon="refresh"
-          label="刷新看板"
-          iconClass={connection() === "offline" ? "tint-failed" : "tint-muted-foreground"}
-          onPress={() => void refresh()}
-        />
+        <View style={spin.style}>
+          <IconButton
+            testID="refresh"
+            icon="refresh"
+            label="刷新看板"
+            iconClass={connection() === "offline" ? "tint-failed" : "tint-muted-foreground"}
+            onPress={() => {
+              void spin.play({ duration: 480, easing: SETTLE, keyframes: { rotate: [0, 360] } });
+              void refresh();
+            }}
+          />
+        </View>
       </View>
     </View>
   );

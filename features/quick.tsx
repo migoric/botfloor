@@ -4,7 +4,7 @@ import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
-import { SETTLE } from "../ui/atmosphere";
+import { SETTLE, SNAP } from "../ui/atmosphere";
 import { riseIn } from "../ui/motion";
 import {
   botById,
@@ -118,7 +118,7 @@ function PlanLine() {
             >
               {/* 「每天 / 每周X + 时间……」：会建一条定时自动化 */}
               <View testID="quick-plan-automate" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
-                <Icon name="clock" class="size-3.5 tint-primary" />
+                <Icon name="clock" class="size-3.5 tint-signal" />
                 <Text class="text-[11px] font-semibold text-muted-foreground">定时自动化</Text>
                 <Text class="text-[12px] font-medium text-foreground">{`${autoHuman()} 自动开工`}</Text>
                 <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{autoTask()}</Text>
@@ -128,7 +128,7 @@ function PlanLine() {
         >
           {/* 「以后……」：记成某位专员的长期规矩 */}
           <View testID="quick-plan-rule" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
-            <Icon name="hexagon" class="size-3.5 tint-primary" />
+            <Icon name="hexagon" class="size-3.5 tint-signal" />
             <Text class="text-[11px] font-semibold text-muted-foreground">长期规矩</Text>
             <Text class="text-[12px] font-medium text-foreground">{`记成 ${ruleName()} 的规矩`}</Text>
             <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{`以后每次开工都带上 · ${ruleText()}`}</Text>
@@ -152,7 +152,7 @@ function TargetPill() {
   };
   return (
     <If when={bot() !== undefined}>
-      <View class="flex-row items-center gap-1.5 self-start rounded-full border border-primary/30 bg-primary/10 py-1 pe-1 ps-2.5">
+      <View class="flex-row items-center gap-1.5 self-start rounded-full border border-signal/40 bg-signal/10 py-1 pe-1 ps-2.5">
         <View class={`size-2 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
         <Text class="text-[11.5px] font-medium text-foreground">{`指定交给 ${bot()?.name ?? ""}`}</Text>
         <BaseButton
@@ -182,7 +182,7 @@ function TemplateChips() {
                 quickDraft.set(tpl().prompt);
                 quickRef()?.focus();
               }}
-              class="h-7 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-2.5 shadow-sm transition-[background-color,transform,border-color] duration-150 ease-out hover:border-primary/40 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
+              class="h-7 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-2.5 shadow-sm transition-[background-color,transform,border-color] duration-150 ease-out hover:border-ring/50 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
             >
               <Text class="text-[11.5px] font-medium text-foreground">{tpl().label}</Text>
               <Text class="text-[10.5px] text-faint">{tpl().prompt.slice(0, 12)}…</Text>
@@ -227,9 +227,9 @@ export function QuickPanel() {
     quickSending() ? "派活中…" : quickPlan()?.intent === "rule" ? "记下" : quickPlan()?.intent === "automate" ? "建自动化" : "派活";
   const pop = createMotion({
     enter: {
-      duration: 280,
+      duration: 340,
       keyframes: [
-        { opacity: 0, translateY: -8, scale: 0.97, easing: SETTLE },
+        { opacity: 0, translateY: -12, scale: 0.955, easing: SNAP },
         { opacity: 1, translateY: 0, scale: 1 },
       ],
     },
@@ -261,10 +261,10 @@ export function QuickPanel() {
       class="relative mx-auto mt-[64px] w-[92%] max-w-[640px] overflow-hidden rounded-[16px] border border-border bg-popover shadow-lg md:mt-[84px]"
     >
       <View class="w-full flex-col" style={pop.style}>
-        <View class="h-[2px] w-full bg-primary/60" />
+        <View class="h-[2px] w-full bg-signal" />
         <View class="flex-row items-center gap-2.5 px-5 pb-1 pt-4">
-          <View class="size-7 items-center justify-center rounded-[8px] bg-primary/10">
-            <Icon name="zap" class="size-4 tint-primary" />
+          <View class="size-7 items-center justify-center rounded-[8px] bg-primary">
+            <Icon name="zap" class="size-4 tint-signal" />
           </View>
           <View class="min-w-0 flex-1 flex-col gap-0.5">
             <Text class="text-[12.5px] font-semibold tracking-[0.02em] text-foreground">快捷派活</Text>
@@ -282,7 +282,7 @@ export function QuickPanel() {
         </View>
 
         <View class="px-5 pb-1 pt-2">
-          <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-primary/50 focus-within:shadow-md">
+          <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:shadow-md">
             <View class="min-h-[54px] flex-row items-center gap-2.5 px-4">
               <Input
                 ref={quickRef}

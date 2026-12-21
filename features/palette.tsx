@@ -2,7 +2,7 @@ import { cleanup, createMotion, effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { Icon, type IconName } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
-import { SETTLE } from "../ui/atmosphere";
+import { SNAP } from "../ui/atmosphere";
 import {
   botFilter,
   bots,
@@ -231,7 +231,7 @@ function PaletteRow(props: { cmd: () => Cmd }) {
     <BaseButton
       testID={`palette-${cmd().id}`}
       onPress={() => cmd().run()}
-      class="h-9 w-full flex-row items-center gap-2.5 rounded-[7px] px-2.5 transition-colors duration-100 hover:bg-foreground/5 active:bg-selected"
+      class="h-9 w-full flex-row items-center gap-2.5 rounded-[7px] px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-selected motion-reduce:active:scale-100"
     >
       <If
         when={cmd().dot !== undefined}
@@ -260,9 +260,9 @@ export function Palette() {
 
   const pop = createMotion({
     enter: {
-      duration: 280,
+      duration: 340,
       keyframes: [
-        { opacity: 0, translateY: -6, scale: 0.985, easing: SETTLE },
+        { opacity: 0, translateY: -12, scale: 0.965, easing: SNAP },
         { opacity: 1, translateY: 0, scale: 1 },
       ],
     },
@@ -277,9 +277,10 @@ export function Palette() {
       }}
       backdropClass="bg-black/25 backdrop-blur-[3px]"
       accessibilityLabel="命令面板"
-      class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-[14px] border border-border bg-popover shadow-lg"
+      class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-[16px] border border-border bg-popover shadow-lg"
     >
       <View class="w-full flex-col" style={pop.style}>
+        <View class="h-[2px] w-full bg-signal" />
         <View class="h-12 flex-row items-center gap-2.5 border-b border-border px-4">
           <Icon name="search" class="size-4 tint-muted-foreground" />
           <Input
@@ -300,8 +301,9 @@ export function Palette() {
             <Each of={filteredGroups()} key={(g) => g.group}>
               {(group) => (
                 <View class="gap-0.5 pb-1.5">
-                  <View class="h-7 flex-row items-center px-2.5">
-                    <Text class="text-[11px] font-semibold text-faint">{group().group}</Text>
+                  <View class="h-7 flex-row items-center gap-1.5 px-2.5">
+                    <View class="size-[5px] shrink-0 rounded-[1px] bg-foreground/25" />
+                    <Text class="text-[10.5px] font-semibold tracking-[0.02em] text-faint">{group().group}</Text>
                   </View>
                   <Each of={group().items} key={(c) => c.id}>
                     {(cmd) => <PaletteRow cmd={cmd} />}

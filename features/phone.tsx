@@ -122,7 +122,7 @@ function PhoneTab(props: { id: FilterId; label: string }) {
         </If>
       </View>
       <View
-        class={`mt-1 h-[2px] w-full origin-left rounded-full bg-primary transition-transform duration-200 ${
+        class={`mt-1 h-[2px] w-full origin-left rounded-full bg-signal transition-transform duration-200 ${
           selected() ? "scale-x-100" : "scale-x-0"
         }`}
         style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
@@ -252,7 +252,7 @@ function PhoneDetail(props: { task: () => Task }) {
             </View>
 
             <Text
-              class="text-[22px] font-semibold leading-[1.32] tracking-[-0.02em] text-foreground"
+              class="text-[23px] font-semibold leading-[1.28] tracking-[-0.03em] text-foreground"
             >
               {task().title}
             </Text>
@@ -346,7 +346,7 @@ function PhoneComposer() {
         <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
       </If>
       <If when={specialText().length > 0}>
-        <Text testID="phone-special" class="px-1 text-[11px] text-primary">{specialText()}</Text>
+        <Text testID="phone-special" class="px-1 text-[11px] font-medium text-signal">{specialText()}</Text>
       </If>
       <If when={plan() !== null} else={
         <If when={route()}>
@@ -406,10 +406,10 @@ function PhoneHeader() {
         testID="phone-quick"
         accessibilityLabel="快捷派活"
         onPress={() => openQuick()}
-        class="h-8 flex-row items-center gap-1.5 rounded-full bg-primary/10 px-3 transition-colors duration-150 active:bg-primary/20"
+        class="h-8 flex-row items-center gap-1.5 rounded-full bg-primary px-3 shadow-sm transition-[background-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100"
       >
-        <Icon name="zap" class="size-3.5 tint-primary" />
-        <Text class="text-[12.5px] font-medium text-primary">快捷派活</Text>
+        <Icon name="zap" class="size-3.5 tint-signal" />
+        <Text class="text-[12.5px] font-medium text-primary-foreground">快捷派活</Text>
       </View>
       <View
         class={`size-1.5 rounded-full ${

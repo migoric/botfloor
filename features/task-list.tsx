@@ -1,6 +1,7 @@
 import { createMotion, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, ContextMenu, MenuItem, MenuSeparator } from "nsh/base";
 import { Icon, type IconName } from "../ui/icon";
+import { Spinner } from "../ui/progress";
 import { enterSpec, riseIn, waveDelay } from "../ui/motion";
 import {
   approve,
@@ -22,9 +23,10 @@ import {
 import { MONO } from "../ui/type";
 
 /**
- * 任务列表：直接坐在近白画布上的一列行，没有边框、没有分隔线。
- * 每条双行：状态图标｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时与编号。
- * 选中是一条浅蓝底的行（primary/10）；分组标题是「小标签 + 压出来的细线 + 计数」。
+ * 任务列表（v19）：坐在骨白坐标格上的一列行，默认透明、没有分隔线。
+ * 每条双行：状态（进行中是转圈，其余是图标）｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时与编号。
+ * 悬停时整行浮成一张白卡（细边 + 轻影）；选中是一条白卡 + 左侧 2px 信号橙竖条（从中间展开）。
+ * 分组标题是「方块刻度 + 小标签 + 细线 + 计数」。
  * 列表像一波水纹进来：每行淡入上浮 6pt，相隔 34ms、最多等 8 行；之后轮询刷新不会重播。
  * 右键任何一行都能批准 / 拒绝 / 查看详情，菜单从左上角长出来（150ms）。
  */
@@ -68,12 +70,14 @@ const MENU_ITEM =
   "h-7 flex-row items-center rounded-[5px] px-2 text-[13px] text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
 
 function StateIcon(props: { state: TaskState }) {
-  return (
-    <Icon
-      name={STATE_ICON[props.state]}
-      class={`mt-[2px] size-4 ${STATE_TINT[props.state]} ${props.state === "running" ? "animate-pulse" : ""}`}
-    />
-  );
+  if (props.state === "running") {
+    return (
+      <View class="mt-[3px] size-4 shrink-0 items-center justify-center">
+        <Spinner size={13} />
+      </View>
+    );
+  }
+  return <Icon name={STATE_ICON[props.state]} class={`mt-[2px] size-4 ${STATE_TINT[props.state]}`} />;
 }
 
 function TaskRow(props: { task: () => Task; index: number }) {
@@ -89,12 +93,19 @@ function TaskRow(props: { task: () => Task; index: number }) {
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
       style={enter.style}
-      class={`w-full flex-row items-start gap-3 rounded-[9px] border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-150 ease-out ${
+      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-[10px] border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-200 ease-out ${
         selected()
-          ? "border-primary/20 bg-primary/10"
-          : "border-transparent hover:bg-foreground/5 active:bg-selected"
+          ? "border-foreground/10 bg-card shadow-md"
+          : "border-transparent hover:border-border hover:bg-card hover:shadow-sm active:bg-card"
       }`}
     >
+      {/* 选中的信号条：从中间向两头展开（scaleY 过渡），只在选中行出现 */}
+      <View
+        class={`absolute left-0 top-2 bottom-2 w-[2.5px] rounded-full bg-signal transition-transform duration-300 ease-out ${
+          selected() ? "scale-y-100" : "scale-y-0"
+        }`}
+        style={{ transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)" }}
+      />
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
         <Text class={`truncate text-[13px] leading-[1.45] text-foreground ${emphasize() ? "font-medium" : ""}`}>
@@ -159,11 +170,12 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
     <If when={rows().length > 0}>
       <View class="gap-0.5 pt-4">
         <View class="h-7 flex-row items-center gap-2 px-3">
-          <Text class={`shrink-0 text-[11px] font-semibold ${amber() ? "text-approval" : "text-muted-foreground"}`}>
+          <View class={`size-[6px] shrink-0 rounded-[1.5px] ${amber() ? "bg-signal" : "bg-foreground/25"}`} />
+          <Text class={`shrink-0 text-[10.5px] font-semibold tracking-[0.02em] ${amber() ? "text-approval" : "text-muted-foreground"}`}>
             {props.title}
           </Text>
-          <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border/70"}`} />
-          <Text class={`shrink-0 text-[11px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
+          <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border"}`} />
+          <Text class={`shrink-0 text-[10.5px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
             {rows().length}
           </Text>
         </View>
@@ -205,8 +217,11 @@ function Empty() {
   return (
     <If when={visibleTasks().length === 0 && connection() !== "connecting"}>
       <View class="items-center gap-1.5 px-6 pt-20" style={enter.style}>
-        <View class="mb-2 size-10 items-center justify-center rounded-full border border-border bg-card shadow-sm">
-          <Icon name="inbox" class="size-4 tint-faint" />
+        <View
+          class="mb-2 size-11 items-center justify-center rounded-[12px] bg-primary"
+          style={{ boxShadow: "0 8px 20px -10px rgba(14,14,16,0.45), inset 0 1px 0 rgba(255,255,255,0.12)" }}
+        >
+          <Icon name="inbox" class="size-[18px] tint-signal" />
         </View>
         <Text class="text-[13.5px] font-medium text-foreground">
           {searching() ? "没有匹配的任务" : "这里还没有任务"}

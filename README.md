@@ -222,9 +222,46 @@ v14–v17 那套「墨侧栏 × 米纸 × 松绿 × 宋体」是纸面隐喻；v
 - **助手市场 / 快捷派活**：市场卡宽 `w-[344px]`（760 弹层里 2×344 + 间距 + 内边距才不折列）；快捷派活空草稿时的分工条 `quick-plan` 只剩一行说明文字（不套边框，免得看起来像第二个输入框），有预判 / 点名 / 规则 / 自动化时才变回卡片。
 - **验证**：`nsh check .` 0 错；`nsh test .` **48/48**；浅色逐屏截图（任务工作区 / 蜂巢 / 自动化 / 市场 / 新建专员 / 派活卡预判 / 命令面板 / 快捷派活 / 会话）与深色两张（`nsh.json` 临时 `"appearance": "dark"`，验完已还原）见下方 `screenshot-v18-*.png`。
 
+## v19：墨与信号（去掉「AI 模板感」）
+
+v18 换成了 macOS 原生语言，但「浅灰侧栏 + 白卡片 + 系统蓝主按钮」恰恰是 AI 生成界面的默认长相。v19 把主色从系统蓝换成**墨**（`#17171a`，深色下翻成骨白 `#f3f1ec`），全局只留一个高饱和强调色——**信号橙** `#ff5a1f`（进度、选中条、活跃点、刻度、焦点）；画布改成暖骨白并压一层 88pt 工程坐标格，按钮 / 选中项 / 标题都收紧一档。store / 轮询 / 交互 / testID / 48 个测试一行未动，改的仍是视觉层与动效。
+
+- **色板**（`theme.json`，界面零裸 hex；旧 primary 的蓝彻底退场）：
+
+| 用途 | 浅色 | 深色 | 说明 |
+| --- | --- | --- | --- |
+| 画布 `background` | `#f2f0eb` | `#0e0e10` | 暖骨白 / 近黑，不是纯白灰 |
+| 正文 `foreground` | `#131316` | `#f3f1ec` | |
+| 卡片 `card` / `popover` / `raised` | `#ffffff` / `#ffffff` / `#ffffff` | `#17171a` / `#1b1b1f` / `#2f2f35` | `raised` 新令牌：滑块、浮起的面 |
+| 主色 `primary` / `primary-foreground` | `#17171a` / `#fbfaf6` | `#f3f1ec` / `#141416` | **墨**：主按钮、激活的图标块、墨药丸；深色下自动翻成骨白，所以任何地方都必须「`bg-primary` 配 `text-primary-foreground`」成对用 |
+| 强调 `signal` / `signal-foreground` | `#ff5a1f` / `#ffffff` | `#ff7a45` / `#ffffff` | 新令牌：唯一高饱和色，只给「此刻在动 / 被选中 / 提示符」 |
+| 焦点 `ring` | `#ff5a1f` | `#ff7a45` | 输入聚焦描边改走信号橙 |
+| 次级面 `secondary` / `muted` / `accent` / `selected` | `#e8e5de` / `#ebe9e3` / `#e9e7e0` / `#e3e0d8` | `#222226` / `#1f1f23` / `#25252a` / `#2a2a30` | 分段控件底、搜索框、hover、按下 |
+| 弱文字 `muted-foreground` / `faint` | `#6c6961` / `#98948a` | `#a39f96` / `#706c64` | 暖灰，不是冷灰 |
+| 描边 `border` / `input` | `#e3e0d8` / `#c8c4b9` | `#29292e` / `#3b3b42` | |
+| 侧栏 `sidebar` / `sidebar-border` | `#e8e6df` / `#d9d6cd` | `#121214` / `#242428` | 比画布略深的暖灰 |
+| 侧栏选中 `sidebar-active` / `sidebar-active-foreground` | `#17171a` / `#fbfaf6` | `#f3f1ec` / `#141416` | **墨药丸**（深色下是骨白药丸），侧栏里选中的是一块实心墨 |
+| 侧栏弱文字 `sidebar-muted-foreground` | `#77736a` | `#8b877f` | |
+| 状态 `running` / `approval` / `done` / `failed` / `idle` | `#ff5a1f` / `#a8650a` / `#1e8a5a` / `#d92d20` / `#98948a` | `#ff7a45` / `#f0a83a` / `#3dcf8e` / `#ff5c54` / `#706c64` | 进行中 = 信号橙，审批 = 暖琥珀，完成 = 墨绿，失败 = 砖红 |
+| 侧栏状态 `sidebar-warn` / `sidebar-danger` / `sidebar-running` | `#c2410c` / `#d92d20` / `#e8501c` | `#ff8a4c` / `#ff5c54` / `#ff7a45` | |
+| 身份色 `chart-1…5` | `#ff5a1f` / `#2e63e6` / `#169c73` / `#e0a020` / `#d24a76` | `#ff7a4d` / `#5b86ff` / `#35c491` / `#f2b545` / `#ef6a94` | 头像、未选中蜂窝的身份色淡光 |
+
+- **画布**（`ui/atmosphere.ts`）：`SURFACE_LIGHT` = 左上暖光 `radial-gradient` + 88pt 工程坐标格（`repeating-linear-gradient(90deg, rgba(22,22,24,0.03) 0 1px, transparent 1px 88px)` 再叠一层 0deg 横线）+ 右下极淡暖影；`SURFACE_DARK` = 左上一点信号橙余温 + 2.4% / 1.6% 白网格。新增 `SNAP = [0.16, 1, 0.3, 1]`（比 `SETTLE` 更「快落定」的弹层缓动）与 `SHADOW_RAISED` / `SHADOW_FLOAT` 常量。
+- **排版**：`EYEBROW` 收到 `text-[10.5px] font-semibold text-faint`；列表 / 蜂巢 / 自动化大标题 `22–26pt`、`tracking-[-0.03em]`，详情标题 `26pt`、市场卡标题 `18pt`、表单 `21pt`；所有分区标签前加一枚 **5px 信号方块刻度**（`bg-signal` 或 `bg-foreground/25` 圆角 1px 方块 + 粗体小字 + 细线），替代原来的纯文字小标题；规格值 / 计数 / 时间一律 `tabular-nums`，自动化时间用 `MONO`。
+- **侧栏**（`features/sidebar.tsx`）：选中的视图 / 蜂巢 / 自动化是实心墨药丸（`bg-sidebar-active` + `INK_PILL_SHADOW` 三层落影：`0 2px 5px rgba(14,14,16,.24), 0 1px 1px rgba(14,14,16,.16), inset 0 1px 0 rgba(255,255,255,.10)`），选中图标 `tint-signal`；未选中行 `hover:bg-card/70 hover:shadow-sm`；搜索入口 `rounded-[8px] border bg-card/60 hover:bg-card hover:shadow-sm`；待批徽章未选中 `bg-signal text-signal-foreground`、选中反成 `bg-sidebar-active-foreground/15`；分区标签前加方块刻度。滑动的墨药丸不再 `timing`，改 `tagY.spring(idx * 34, { stiffness: 380, damping: 30, mass: 0.9 })`（有回弹的跟手滑动），`tagOpacity` 180 / 140ms。
+- **按钮与键帽**（`ui/button.tsx` / `ui/kbd.tsx`）：primary = 墨底骨白字 + `shadow-sm`，`hover:-translate-y-px hover:shadow-md active:translate-y-0 active:scale-[0.97]`；secondary 同样上浮；圆角收成 `6 / 7 / 8 / 9px`，全系 `tracking-[-0.01em]`。`Kbd` 新增 `tone="solid"`（`border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground`，无底沿阴影），给墨色按钮里的 `⇧⌘Space` 用；`tone="ink"` 改成 `border-sidebar-border bg-card/75`。
+- **信号橙只用在「活的东西」上**：进度线填充（`ui/progress.tsx` 的 `ProgressLine` 改 `bg-signal`）；列表选中行左侧 2.5px 信号条（`scale-y-0 → 100`，300ms `SETTLE`）；进行中状态点是新组件 `Spinner`（`createMotion` 无限 `rotate [0,360]` 900ms linear，`border-foreground/15 border-t-signal` 1.5px 圆环）——把原来所有 `animate-pulse` 的假「在动」换成真的转圈；刷新按钮按下转一圈（`keyframes: { rotate: [0, 360] }` 480ms `SETTLE`）；蜂巢选中格描边 `PAINT.signal`、未选中等待仍是琥珀；小助（router）恒为墨 / 骨白实心格 + 信号橙状态点与文字；命令面板 / 快捷派活 / 自动化预览条顶部一条 2px `bg-signal`；派活卡 / 自动化输入的提示符 `›` 用 `MONO` 信号橙代替 `sparkles`。
+- **视图与弹层**：`App.tsx` 新增 `ViewStage`——切视图时内容 `opacity 0→1 + translateY 12→0 + scale .994→1`（首次挂载 240ms 直接落定，之后 360ms `SETTLE`）；弹层（命令面板 / 快捷派活 / 表单 / 审批卡 / 结果卡）统一 `SNAP` 340ms：命令面板 `translateY -12, scale .965 → 1`，快捷派活 `-12, .955`，表格类 `+12, .955`；命令面板与表单 `rounded-[16px]`，表单内联大落影 `0 2px 4px rgba(16,16,18,.06), 0 28px 60px -24px rgba(16,16,18,.4)`；审批卡加 `bell.play("wiggle", { duration: 520 })`（`alert` 图标摇一下）+ 暖落影 `0 14px 30px -18px rgba(168,101,10,.45)`。
+- **文档 / 会话滑块**（`features/session.tsx` 的 `ModeSwitch`）：从两枚静态按钮改成 `bg-secondary` 槽 + 绝对定位 `bg-raised` 滑块（`createAnimatedValue` + `.spring(stiffness: 420, damping: 32, mass: 0.8)` 在 50pt 两格间弹到位），选中文字加粗，按下 `scale-[0.96]`。
+- **列表 / 卡片 / 蜂窝**：任务行 `relative overflow-hidden rounded-[10px]`，选中 `border-foreground/10 bg-card shadow-md` + 信号条，未选 `hover:bg-card hover:shadow-sm`；分组头方块刻度（待批准组用 `bg-signal`）；空态 / 新建专员 / 自动化空态改**墨块图标**（`size-11/12 rounded-[12px–14px] bg-primary` + `tint-signal` 图标 + 落影）。市场卡与自动化卡 `hover:-translate-y-px hover:border-foreground/15 hover:shadow-md`，市场卡按索引 36ms 错峰 `riseIn`。蜂巢 `HexFrame` 入场改 `createMotion({ enter: { delay: waveDelay(index, 42), duration: 420, keyframes: [{ opacity: 0, scale: 0.86, translateY: 10 }, { opacity: 1, scale: 1, translateY: 0 }] } })`（从中心「长出来」），格子按钮 `hover:scale-[1.03] active:scale-[0.97]`，蜂窝底光晕换成 `rgba(255,90,31,0.10)`。表单单选芯片选中 = `border-primary bg-primary text-primary-foreground shadow-sm`。
+- **品牌与头像**：`ui/brand.tsx` 改**墨色渐变方印**（`linear-gradient(180deg, #2c2c31, #121214)`，骨白 B，右上角一枚 4px `bg-signal` 圆点；`tone="adaptive"` 仍是 `bg-foreground text-background` 给手机顶栏）；`ui/avatar.tsx` 的 `surface="ink"` 五官改恒白内联色（不再用会被主题翻转的 `primary-foreground`）。
+- **手机**：标签下划线 `bg-signal`；`phone-quick` 按钮改墨色 `bg-primary` + `tint-signal` 闪电 + `text-primary-foreground`；详情标题 `23pt tracking-[-0.03em]`；特殊行 `text-signal`。
+- **旧 `text-primary` / `bg-primary/10` / `tint-primary` 全部清掉**：墨色主题下 `primary` 在深色会翻白（`bg-primary/10 text-primary` 不再是「浅蓝底蓝字」）。语义强调一律改 `bg-signal/10` 或 `bg-signal/15` + `text-foreground`，图标 `tint-signal`（点名胶囊、组长徽章、可以调用、信任行、规矩图标、去市场挑现成的、市场 hover 描边等），白字只出现在 `bg-primary` 的按钮 / 墨药丸里。
+- **验证**：`nsh check .` 0 错；`nsh test .` **48/48**（1m 8s）；浅色逐屏 + 深色 3 张共 12 张 `screenshot-v19-*.png`（`nsh.json` 临时 `"appearance": "dark"` 验完已还原，`git diff nsh.json` 为空）。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
-> 下面三小节是 v14–v17 的历史设计记录，**当前界面按上一节 v18**；交互表与动效清单仍在用。
+> 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v19（墨与信号）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
 
 **v12 定了两块色面（墨色侧栏 + 米纸工作区）和「界面无衬线、文档用衬线」；v13 对标 Linear / Things 3 / Raycast / Claude Code 的成熟桌面产品，把骨架补成真正有结构的工具（短号、规格带、活动时间线、命令预览、结果纸卡、失败重试、命令面板）；v14 不加控件，把已有的面做成有材质、有光、有手感的界面——纸有窗光和纤维，墨侧栏有漆面高光，选中的是一枚会滑动的象牙签，出现 / 切换 / 按下都有方向、有重量、不弹跳。**
 
@@ -300,18 +337,18 @@ v14–v17 那套「墨侧栏 × 米纸 × 松绿 × 宋体」是纸面隐喻；v
 
 ## 设计系统
 
-`theme.json` 两套值（v18 原生感），界面没有裸 hex：浅色 `background/card #ffffff`、`foreground #1d1d1f`、系统蓝 primary `#0071e3`、**浅灰侧栏 `sidebar #efeff2` + 白色选中签 `sidebar-active #ffffff`**、`border #e3e3e8`；深色 `background #1c1c1e` / `card #2c2c2e` / primary `#0a84ff` / `sidebar #262628` + `sidebar-active #3a3a3c`。状态 `running #0071e3 / approval #b25000 / done #248a3d / failed #d70015`，身份色 `chart-1…5 #e8654f #4f8df5 #35a86e #e6a12a #a273e0`（深色各自提亮）。完整对照表见上面「v18：原生感视觉重做」。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
+`theme.json` 两套值（v19 墨与信号），界面没有裸 hex：浅色 `background #f2f0eb`、`foreground #131316`、`card/popover/raised #ffffff`、**墨主色 `primary #17171a` + `primary-foreground #fbfaf6`**、**信号橙 `signal #ff5a1f`**、`ring #ff5a1f`、`border #e3e0d8`、侧栏 `sidebar #e8e6df` + 墨药丸 `sidebar-active #17171a`；深色 `background #0e0e10` / `card #17171a` / `popover #1b1b1f` / `raised #2f2f35` / `primary #f3f1ec` + `primary-foreground #141416` / `signal #ff7a45` / `sidebar #121214` + `sidebar-active #f3f1ec`。状态 `running #ff5a1f / approval #a8650a / done #1e8a5a / failed #d92d20 / idle #98948a`，身份色 `chart-1…5 #ff5a1f #2e63e6 #169c73 #e0a020 #d24a76`（深色各自提亮）。完整对照表见上面「v19：墨与信号」。令牌：`background / foreground / card / popover / primary / primary-foreground / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / raised / signal / signal-foreground / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
 
-- `ui/type.ts` — `MONO` 字族与 `EYEBROW` 小标题类（v18 删去 `SERIF`，标题一律系统无衬线半粗）。
+- `ui/type.ts` — `MONO` 字族与 `EYEBROW` 小标题类（v19 收到 `text-[10.5px] font-semibold text-faint`；标题一律系统无衬线半粗 + 负字距）。
 - `ui/icon.tsx` — 24 个单色 SVG（v16 新增 `hexagon` / `zap`，v17 新增 `store`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
-- `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[5px]`，`border-border bg-card`；`tone="ink"` 给浅灰侧栏上的 `⌘F` / `⌘K`，改 `border-sidebar-border bg-sidebar-active`）。
-- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走主色 `bg-primary` + `shadow-sm`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`；v14 起带按下缩放（0.97 / 0.94）与描边/阴影过渡。
+- `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[5px]`，`border-border bg-card` + `0 1px 0` 底沿；`tone="ink"` 给浅灰侧栏上的 `⌘F` / `⌘K`（`border-sidebar-border bg-card/75`），`tone="solid"` 给墨色按钮里的快捷键（v19））。
+- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，圆角 `6/7/8/9px`；primary = 墨底 `bg-primary text-primary-foreground` + `shadow-sm`，hover 上浮 1px 抬影、按下落回缩 0.97；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`，图标 `group-hover:scale-110`。
 - `ui/badge.tsx` — `StatusBadge` = 6px 色点 + 11.5 文字。
-- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`（ink = 整块身份色 + 白五官 + 顶光，给侧栏名册）；`ui/brand.tsx` — 蓝色渐变圆角方印 `B`（`tone="adaptive"` 时改 `bg-foreground` 给手机顶栏随主题翻转）。
-- `ui/atmosphere.ts` — 内容面 `SURFACE_LIGHT / SURFACE_DARK`（`surfaceAtmosphere()` 按 `colorScheme()` 取）、侧栏顶光 `sidebarSheen()`、统一缓动 `SETTLE`。
+- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`（ink = 整块身份色 + 恒白内联五官 + 顶光，给侧栏名册）；`ui/brand.tsx` — 墨色渐变方印 `B` + 右上 4px 信号橙点（`tone="adaptive"` 时改 `bg-foreground text-background` 给手机顶栏随主题翻转）。
+- `ui/atmosphere.ts` — 内容面 `SURFACE_LIGHT / SURFACE_DARK`（暖骨白 + 88pt 坐标格 / 近黑 + 白网格，`surfaceAtmosphere()` 按 `colorScheme()` 取）、侧栏顶光 `sidebarSheen()`、统一缓动 `SETTLE` 与更利落的弹层缓动 `SNAP`、`SHADOW_RAISED` / `SHADOW_FLOAT`。
 - `ui/motion.ts` — `enterSpec / riseIn / dropIn / detailSpec / waveDelay`（入场 motion 与错峰 token）。
-- `ui/progress.tsx` — `ProgressLine`（2pt 轨道 + `scale` 填充 + `live` 时循环柔光）。
-- `features/toolbar.tsx` — 列表列头（20pt 半粗标题 + 计数 + `bg-secondary` 搜索 + 刷新），标题换任务时重播。
+- `ui/progress.tsx` — `ProgressLine`（2pt 轨道 + `scale` 填充 `bg-signal` + `live` 时循环柔光）+ `Spinner`（信号橙弧线的 900ms 无限转圈，进行中状态用）。
+- `features/toolbar.tsx` — 列表列头（22pt 半粗 `tracking-[-0.03em]` 标题 + 等宽计数 + 圆角搜索框 + 按下会转一圈的刷新按钮），标题换任务时重播。
 - `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；新增快捷派活、蜂巢视图、点名派活；模糊遮罩 + 内容 280ms 弹入）。
 - `features/composer.tsx` — 派活卡（聚焦主色描边 + 轻投影，预判行嵌在卡内；多步 / 并行时滑出「预计分工」；行尾「点名」展开专员名单，选中生成点名胶囊；发送键弹入、预判行随 bot 切换重播）。
 - `features/hive.tsx` — 蜂巢视图：三角 + 矩形拼的六边形蜂窝（`HexOuter` / `HexInner` / `HexFrame`，描边状态色 + 身份色淡光）、`combRows` 咬合排布、`HiveHeader` 汇总（含「助手市场」）、`HiveAside`「此刻的蜂巢」/ 专员档案（skills / tools / trust / 助手设置 / 长期规矩 / stats / 派活 / 编辑设置）。
@@ -319,17 +356,17 @@ v14–v17 那套「墨侧栏 × 米纸 × 松绿 × 宋体」是纸面隐喻；v
 - `features/automations.tsx` — 自动化视图：一句话建自动化输入 + 建前预览（`automation-preview`）+ 列表卡片（`AutoCard`：排期 / 交给谁 / 下次 / 上次、立即跑一次 / 暂停启用 / 删除）+ 空态。
 - `features/market.tsx` — 助手市场浮层（`MarketPanel`）：分段标签（助手团 / 单个助手）+ 搜索 + 双列卡片（助手团成员逐行、单个助手）+ 自己建一个入口。
 - `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生、`translator` 归属）+ signals（`query` / `paletteOpen` / `detailMode` / `view: tasks | hive | automations` / `hiveData` / `hiveFocus` / `routePlan` / `targetBotId` / `quick*` / `templates` / `recentAsks` / `botEditingId` / `botDraftAgent·Effort·Workspace` / `market*` / `automation*` 等）+ 轮询（并行拉 board/bots/coders/hive/suggestions/automations）+ `hiveBotList` / `hiveSummary` 本地兜底 + `previewRouteSoon` / `previewQuickSoon` / `submitQuick` / `openHive` / `openTaskFromHive` / `openBotForm` / `submitBot`（新建或 PATCH）/ `openMarket` / `installMarketItem` / `removeBotRule` / `createAutomation` / `runAutomationNow` / `toggleAutomation` / `removeAutomation` / `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
-- `features/session.tsx` — 会话模式（`ModeSwitch`、「文档 / 会话」切换；参与者行、派活气泡、专员 / 小码 / 小操会话卡、`ApprovalInline` 就地审批、小助 `ReplyCard`、`PendingBlock`、`FailureBlock`、`copied` / `copyText`）。
+- `features/session.tsx` — 会话模式（`ModeSwitch` 弹簧滑块、「文档 / 会话」切换；参与者行、派活气泡、专员 / 小码 / 小操会话卡、`ApprovalInline` 就地审批、小助 `ReplyCard`、`PendingBlock`、`FailureBlock`、`copied` / `copyText`）。
 - `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；22pt 半粗详情标题、内容面环境光、`ProgressLine`、弹入标签下划线；详情里的「文档 / 会话」切换）。
 
 ## 目录
 
 ```
-App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（内容面环境光 + 浅灰侧栏 232 + 近白工作区：任务（列表列 388｜详情）或蜂巢或自动化；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette / MarketPanel
+App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（坐标格画布 + 浅灰侧栏 232 + 视图切换 ViewStage 入场：任务（列表列 388｜详情）或蜂巢或自动化；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette / MarketPanel
 App.test.tsx       48 个测试（桌面 41 + 手机 7，全部走 network 桩；v16 加：蜂巢入口/专员档案/档案点名派活、⇧⌘Space 快捷派活 + 起手式 + /route 分工 + ⏎ 派活、派活卡多步分工 + 点名 + botId、新建专员 skills + 蜂巢档案、蜂巢点任务回任务工作区、手机快捷派活；v17 加：档案助手设置 + 长期规矩删改 + PATCH 编辑、助手市场装内容团 + 组长可以调用、市场分段/搜索/自己建一个、自动化建前预览 + 建/暂停/立即跑/删 + 听不出时间报错、快捷派活规矩/自动化提示与派活、派活卡特殊行 + 查重、新建专员 agent/effort/quota/workspace、@小翻 点名、命令面板自动化/助手市场、手机特殊提示）
-theme.json         设计令牌（v18 原生感：近白 + 浅灰侧栏 + 系统蓝，浅 / 深；含 sidebar-warn / danger / running）
+theme.json         设计令牌（v19 墨与信号：骨白 + 墨 primary + 信号橙 signal + 墨药丸侧栏，浅 / 深；含 raised / signal / signal-foreground / sidebar-warn / danger / running）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
-ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（内容面环境光与侧栏顶光）/ motion（入场 token）/ progress（进度线 + 柔光）
+ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（88pt 坐标格画布、侧栏顶光、SETTLE/SNAP）/ motion（入场 token）/ progress（进度线 + 柔光 + Spinner）
 features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session / phone / bot-form / hive（v16 蜂巢）/ quick（v16 快捷派活）/ automations（v17 定时任务）/ market（v17 助手市场）
 screenshot-v14-light.png         桌面浅色整窗（窗光纸纹 + 象牙签 + 待批准琥珀色 + 审批卡）
 screenshot-v14-dark.png          桌面深色整窗
@@ -369,6 +406,18 @@ screenshot-v18-composer.png       派活卡预判状态（v18）：主色描边 
 screenshot-v18-palette.png        命令面板（v18）
 screenshot-v18-quick.png          快捷派活（v18）：空草稿分工条改为纯说明文字
 screenshot-v18-session.png        会话模式（v18）：灰气泡 + 白卡 + 卡内琥珀审批框
+screenshot-v19-light.png          桌面浅色（v19 墨与信号）：骨白坐标格 + 墨药丸侧栏 + 墨按钮 + 信号橙选中条 / 进度线
+screenshot-v19-dark.png           桌面深色（v19）：#0e0e10 底 + 墨色翻成骨白（白药丸 / 白按钮）+ 信号橙进度
+screenshot-v19-hive.png           蜂巢（v19）：小助墨色实心格、选中格信号橙描边、墨块「新建专员」
+screenshot-v19-dark-hive.png      蜂巢（深色，v19）：小助翻成骨白实心格 + 信号橙状态
+screenshot-v19-automations.png    自动化视图（v19）：信号橙刻度 eyebrow + 墨块图标 + 墨按钮「立即跑一次」
+screenshot-v19-market.png         助手市场（v19）：墨色分段选中 + 白卡 + 信号橙「组长」徽章
+screenshot-v19-bot-new.png        新建 bot 表单（v19）：墨色单选芯片 + 大圆角弹层
+screenshot-v19-composer.png       派活卡预判（v19）：墨「建自动化」+ 信号橙时钟图标 + 点名胶囊
+screenshot-v19-palette.png        命令面板（v19）：顶部 2px 信号橙条 + 方块刻度分组头
+screenshot-v19-quick.png          快捷派活（v19）：信号橙顶条 + 墨色「记下」+ 单层聚焦描边
+screenshot-v19-dark-quick.png     快捷派活（深色，v19）
+screenshot-v19-session.png        会话模式（v19）：文档 / 会话弹簧滑块 + 会话卡
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -418,3 +467,9 @@ screenshot-v18-session.png        会话模式（v18）：灰气泡 + 白卡 + �
 42. **热更新偶尔漏掉一批改动**：同一轮快速改写多个文件后，`nsh run` 后台输出可能只出现一次 `Rebuilt App.tsx`，宿主界面仍是旧版（截图/测试都会看到旧布局）。先看后台任务输出里有没有新的 rebuild；没有就 `lsof -ti :8790 | xargs kill` 重启宿主再验证（窗口 ID 会变，重新 `swift /tmp/getwindows.swift` 取）。
 43. **想让宿主切深色**：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"` 是唯一靠谱的路（`nsh run` 启动时读，改了要重启宿主）。受限环境里 `osascript … appearance preferences` 会 -10004 权限违例；`defaults write -g AppleInterfaceStyle Dark` 对已经起来的宿主不生效。临时改了 `nsh.json` 截完图要还原（`git diff` 不该带它）。
 44. **弹层里的固定宽卡片要算总宽**：助手市场弹层 `w-[760px]`，内边距 20×2 + 双列 gap 12，v17 的卡片 `w-[354px]` 总宽超了，`flex-wrap` 会静默把第二列折到下一行变成单列；v18 收到 `w-[344px]`（2×344+12+40=740）。改列宽 / gap / padding 时把三样加起来对一遍。
+45. **墨色主色在深色会翻白**：v19 起 `primary` 浅 `#17171a` / 深 `#f3f1ec`，所以 `bg-primary/10 text-primary` 这种「浅底深字」写法在深色下会变成「半透明白底白字」或反相；强调色一律用 `signal` / `tint-signal`（或 `bg-signal/10` + `text-foreground`），白字只跟 `bg-primary` 成对出现（`text-primary-foreground`）。头像 `surface="ink"` 的白五官用内联 `#ffffff`，别用会翻的 `bg-primary-foreground`。
+46. **深色下「恒白」不等于「恒深」**：小助蜂窝用 `bg-primary` + `text-primary-foreground`，浅色是墨底骨白字、深色是骨白底墨字，两边都可读——这是刻意设计，不要当 bug 改回写死颜色。
+47. **聚焦描边只留一层**：`Input` 自带聚焦描边（`ring` = 信号橙），外层卡片再写 `focus-within:border-ring/60` 会变成双层橙框；外层只留 `focus-within:shadow-md`（或什么都不留）。
+48. **`border-*-foreground/…` 与 `Kbd` 的反白键帽**：在墨色按钮里放键帽不要靠透传 `class`（内层文字色写死在 `tone` 上），用 `tone="solid"`；`focus-within:` 改 `shadow-*` 前记得 NSH 不认 `ring-1`。
+49. **`createAnimatedValue` 的弹簧**：`.spring(to, { stiffness, damping, mass })` 有回弹，给「跟手滑动」的指示器（侧栏墨药丸、文档 / 会话滑块）；`motion.play("wiggle", …)` 这类内置 motions 要放在 `effect` 里播，并且只播一次（别放进每次渲染都重跑的分支）。
+

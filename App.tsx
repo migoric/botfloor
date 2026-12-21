@@ -1,4 +1,4 @@
-import { cleanup, effect, mount, platform, Text, View } from "nsh";
+import { cleanup, createMotion, effect, mount, platform, Text, View } from "nsh";
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
 import hexagonIcon from "./assets/icons/hexagon.svg";
 import { API_BASE } from "./features/api";
@@ -17,7 +17,7 @@ import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
-import { surfaceAtmosphere } from "./ui/atmosphere";
+import { SETTLE, surfaceAtmosphere } from "./ui/atmosphere";
 import { dropIn } from "./ui/motion";
 import {
   botFormOpen,
@@ -78,6 +78,47 @@ function TasksWorkspace() {
         <TaskList />
       </View>
       <Inspector />
+    </View>
+  );
+}
+
+/**
+ * 视图舞台：三个工作区（任务 / 蜂巢 / 自动化）切换时，整块内容轻推入场——
+ * 新的视图从 12pt 下方淡入、由 0.994 放到 1（360ms，SETTLE），像换了一张台纸。
+ * 轮询刷新不会重播（只在 view() 真的变了才 play）。
+ */
+function ViewStage() {
+  const enter = createMotion({ initial: { opacity: 0, translateY: 12, scale: 0.994 } });
+  let last = "";
+  effect(() => {
+    const cur = view();
+    if (cur === last) return;
+    const mounted = last !== "";
+    last = cur;
+    if (!mounted) {
+      void enter.play({ duration: 240, easing: SETTLE, keyframes: [{ opacity: 1, translateY: 0, scale: 1 }] });
+      return;
+    }
+    void enter.play({
+      duration: 360,
+      easing: SETTLE,
+      keyframes: [
+        { opacity: 0, translateY: 12, scale: 0.994 },
+        { opacity: 1, translateY: 0, scale: 1 },
+      ],
+    });
+  });
+  return (
+    <View class="min-h-0 flex-1 flex-col" style={enter.style}>
+      <If when={view() === "hive"}>
+        <HiveView />
+      </If>
+      <If when={view() === "automations"}>
+        <AutomationsView />
+      </If>
+      <If when={view() === "tasks"}>
+        <TasksWorkspace />
+      </If>
     </View>
   );
 }
@@ -153,15 +194,7 @@ function DesktopApp() {
           <OfflineBanner />
         </If>
 
-        <If when={view() === "hive"}>
-          <HiveView />
-        </If>
-        <If when={view() === "automations"}>
-          <AutomationsView />
-        </If>
-        <If when={view() === "tasks"}>
-          <TasksWorkspace />
-        </If>
+        <ViewStage />
       </View>
 
       <If when={quickOpen()}>

@@ -1,4 +1,4 @@
-import { Scroll, Text, View } from "nsh";
+import { createMotion, Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import type { HiveBotDto } from "./api";
 import { BotAvatar } from "../ui/avatar";
@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
 import { riseIn, waveDelay } from "../ui/motion";
+import { SETTLE } from "../ui/atmosphere";
 import {
   botById,
   elapsed,
@@ -60,6 +61,7 @@ const PAINT: Record<string, HexPaint> = {
   card: { top: "border-b-card", mid: "bg-card", bottom: "border-t-card" },
   border: { top: "border-b-border", mid: "bg-border", bottom: "border-t-border" },
   primary: { top: "border-b-primary", mid: "bg-primary", bottom: "border-t-primary" },
+  signal: { top: "border-b-signal", mid: "bg-signal", bottom: "border-t-signal" },
   primarySoft: { top: "border-b-primary/5", mid: "bg-primary/5", bottom: "border-t-primary/5" },
   approval: { top: "border-b-approval", mid: "bg-approval", bottom: "border-t-approval" },
   approvalSoft: { top: "border-b-approval/10", mid: "bg-approval/10", bottom: "border-t-approval/10" },
@@ -171,7 +173,17 @@ function HexInner(props: { paint: () => HexPaint }) {
 }
 
 function HexFrame(props: { index: number; ring: () => HexPaint; children: any }) {
-  const enter = riseIn({ delay: waveDelay(props.index, 42), distance: 8, duration: 380 });
+  // 每一格像从蜂窝里「长出来」：缩放 0.86 → 1 叠着 10pt 上浮，按格序错峰 42ms
+  const enter = createMotion({
+    enter: {
+      delay: waveDelay(props.index, 42),
+      duration: 420,
+      keyframes: [
+        { opacity: 0, scale: 0.86, translateY: 10, easing: SETTLE },
+        { opacity: 1, scale: 1, translateY: 0 },
+      ],
+    },
+  });
   return (
     <View class="relative" style={{ width: CELL_W, height: CELL_H }}>
       <View style={enter.style} class="absolute left-0 top-0">
@@ -194,8 +206,11 @@ function HexNewCell(props: { index: number }) {
         class="relative items-center justify-center bg-transparent transition-[transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100"
         style={{ width: CELL_W, height: CELL_H }}
       >
-        <View class="size-8 items-center justify-center rounded-full border border-border bg-card">
-          <Icon name="plus" class="size-4 tint-muted-foreground" />
+        <View
+          class="size-8 items-center justify-center rounded-[9px] bg-primary"
+          style={{ boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12), 0 6px 14px -8px rgba(14,14,16,0.5)" }}
+        >
+          <Icon name="plus" class="size-4 tint-signal" />
         </View>
         <Text class="pt-1 text-[12.5px] font-medium text-foreground">新建专员</Text>
         <Text class="text-[10px] text-faint">一句话职责 + 技能</Text>
@@ -208,7 +223,7 @@ function HexBotCell(props: { bot: () => HiveBotDto; router: boolean; index: numb
   const bot = () => props.bot();
   const selected = () => hiveFocus() === bot().id;
   const ring = (): HexPaint => {
-    if (selected()) return HUE_RING[bot().hue] ?? PAINT.chart1;
+    if (selected()) return PAINT.signal;
     if (bot().status === "waiting") return PAINT.approval;
     if (bot().status === "working") return HUE_RING[bot().hue] ?? PAINT.chart1;
     if (props.router) return PAINT.primary;
@@ -243,7 +258,7 @@ function HexBotCell(props: { bot: () => HiveBotDto; router: boolean; index: numb
         testID={`hive-cell-${bot().id}`}
         accessibilityLabel={`${bot().name} ${bot().role}`}
         onPress={() => focusHiveBot(selected() ? null : bot().id)}
-        class="relative items-center justify-center bg-transparent transition-[transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100"
+        class="relative items-center justify-center bg-transparent transition-transform duration-200 ease-out hover:scale-[1.03] active:scale-[0.97] motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
         style={{ width: CELL_W, height: CELL_H }}
       >
         <BotAvatar hue={bot().hue} mood={moodOf(bot())} size={props.router ? "lg" : "md"} />
@@ -319,11 +334,11 @@ function HiveHeader() {
       <View class="flex-row items-center gap-3">
         <View class="min-w-0 flex-1 gap-1">
           <View class="flex-row items-center gap-1.5">
-            <Icon name="hexagon" class="size-3.5 tint-primary" />
-            <Text class="text-[11px] font-semibold text-faint">HIVE · 蜂巢调度台</Text>
+            <View class="size-[6px] shrink-0 rounded-[1.5px] bg-signal" />
+            <Text class="text-[10.5px] font-semibold tracking-[0.02em] text-faint">HIVE · 蜂巢调度台</Text>
           </View>
           <View class="flex-row items-baseline gap-2.5">
-            <Text class="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-foreground">
+            <Text class="text-[26px] font-semibold leading-8 tracking-[-0.03em] text-foreground">
               蜂巢
             </Text>
             <Text class="min-w-0 flex-1 truncate text-[12px] text-muted-foreground" style={{ numberOfLines: 1 }}>
@@ -342,11 +357,11 @@ function HiveHeader() {
         <BaseButton
           testID="quick-open-hive"
           onPress={() => openQuick()}
-          class="h-9 shrink-0 flex-row items-center gap-2 rounded-[10px] border border-border bg-card px-3 shadow-sm transition-[background-color,border-color,transform] duration-150 ease-out hover:border-primary/45 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
+          class="h-9 shrink-0 flex-row items-center gap-2 rounded-[10px] bg-primary px-3 shadow-sm transition-[background-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-px hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-[0.97] motion-reduce:active:scale-100"
         >
-          <Icon name="zap" class="size-4 tint-primary" />
-          <Text class="text-[12.5px] font-medium text-foreground">快捷派活</Text>
-          <Kbd label="⇧⌘Space" />
+          <Icon name="zap" class="size-4 tint-signal" />
+          <Text class="text-[12.5px] font-medium text-primary-foreground">快捷派活</Text>
+          <Kbd label="⇧⌘Space" tone="solid" />
         </BaseButton>
       </View>
       <View class="flex-row flex-wrap items-center gap-x-3 gap-y-1">
@@ -444,8 +459,8 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
           <View class="flex-row items-center gap-1.5">
             <Text class="text-[11.5px] text-muted-foreground">{bot().role}</Text>
             <Text class="text-[10px] text-faint">·</Text>
-            <View class={`size-1.5 rounded-full ${bot().kind === "router" ? "bg-primary" : STATUS_DOT[bot().status]}`} />
-            <Text class={`text-[11px] ${bot().kind === "router" && bot().status === "idle" ? "text-primary/80" : STATUS_TEXT[bot().status]}`}>
+            <View class={`size-1.5 rounded-full ${bot().kind === "router" ? "bg-signal" : STATUS_DOT[bot().status]}`} />
+            <Text class={`text-[11px] ${bot().kind === "router" && bot().status === "idle" ? "text-signal" : STATUS_TEXT[bot().status]}`}>
               {bot().kind === "router" && bot().status === "idle" ? "待命" : STATUS_LABEL[bot().status]}
             </Text>
           </View>
@@ -486,7 +501,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       <View class="flex-row items-center gap-2 rounded-[8px] border border-border/70 bg-background/60 px-3 py-2">
         <Icon
           name={bot().trust === "approval" ? "alert" : "check-circle"}
-          class={`size-3.5 shrink-0 ${bot().trust === "approval" ? "tint-approval" : bot().trust === "router" ? "tint-primary" : "tint-done"}`}
+          class={`size-3.5 shrink-0 ${bot().trust === "approval" ? "tint-approval" : bot().trust === "router" ? "tint-signal" : "tint-done"}`}
         />
         <Text class="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">{trustText()}</Text>
       </View>
@@ -522,9 +537,9 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
                     <BaseButton
                       testID={`can-call-${id()}`}
                       onPress={() => focusHiveBot(id())}
-                      class="h-5 flex-row items-center rounded-full bg-primary/10 px-1.5 transition-colors duration-150 hover:bg-primary/15"
+                      class="h-5 flex-row items-center rounded-full bg-signal/10 px-1.5 transition-colors duration-150 hover:bg-signal/20"
                     >
-                      <Text class="text-[10.5px] font-medium text-primary">{botById(id())?.name ?? id()}</Text>
+                      <Text class="text-[10.5px] font-medium text-foreground">{botById(id())?.name ?? id()}</Text>
                     </BaseButton>
                   )}
                 </Each>
@@ -555,7 +570,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
                   testID={`rule-${rule().id}`}
                   class="flex-row items-start gap-1.5 rounded-[8px] border border-border/70 bg-card px-2.5 py-1.5 shadow-sm"
                 >
-                  <Icon name="hexagon" class="mt-0.5 size-3 shrink-0 tint-primary/70" />
+                  <Icon name="hexagon" class="mt-0.5 size-3 shrink-0 tint-signal/80" />
                   <Text class="min-w-0 flex-1 text-[11.5px] leading-relaxed text-foreground">{rule().text}</Text>
                   <BaseButton
                     testID={`rule-del-${rule().id}`}
@@ -683,7 +698,7 @@ function HiveAside() {
                         <View class={`size-2 rounded-full ${HUE_DOT[b().hue] ?? HUE_DOT[1]}`} />
                         <Text class="w-[38px] shrink-0 text-[12px] font-medium text-foreground">{b().name}</Text>
                         <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{b().role}</Text>
-                        <Text class={`text-[10.5px] ${b().kind === "router" ? "text-primary/80" : STATUS_TEXT[b().status]}`}>
+                        <Text class={`text-[10.5px] ${b().kind === "router" ? "text-signal" : STATUS_TEXT[b().status]}`}>
                           {b().kind === "router" ? (b().status === "idle" ? "待命" : "调度中") : STATUS_LABEL[b().status]}
                         </Text>
                       </BaseButton>
@@ -737,7 +752,7 @@ export function HiveView() {
           top: 0,
           bottom: 0,
           pointerEvents: "none",
-          backgroundImage: "radial-gradient(circle at 46% 46%, rgba(214,158,46,0.13) 0%, rgba(214,158,46,0) 58%)",
+          backgroundImage: "radial-gradient(circle at 46% 46%, rgba(255,90,31,0.10) 0%, rgba(255,90,31,0) 58%)",
         }}
       />
 

@@ -26,11 +26,11 @@ import {
 } from "./store";
 
 /**
- * 详情：一页阅读版式的文档，不是仪表盘（也可以切到「会话」读多 agent 的对话流）。
- * 顶部文档条（BF-1CC4 短号 + 创建时间 + 文档/会话切换）对齐列表列头 → 谁在干 → 衬线大标题
- * → 四格规格带（格间压细线）+ 压底的 2px 进度线（进行中时线里有一道柔光来回扫）
- * → 带时间与等宽小注的活动时间线（执行中的点有呼吸圈）→ 带命令行预览的审批卡
- * → 结果白纸卡（可复制 + 落款）或失败原因（/login 指引 + 再派一次）。
+ * 详情（v19）：一页阅读版式的文档，不是仪表盘（也可以切到「会话」读多 agent 的对话流）。
+ * 顶部文档条（BF-1CC4 短号 + 创建时间 + 文档/会话滑块）对齐列表列头 → 谁在干 → 26pt 紧排大标题
+ * → 白卡的规格带（四格数字，格间压细线；底边一条信号橙进度线，进行中时线里有一道柔光来回扫）
+ * → 带时间与等宽小注的活动时间线（执行中的点有呼吸圈）→ 带命令行预览的审批卡（金色左轨呼吸）
+ * → 结果白卡（可复制 + 落款）或失败原因（/login 指引 + 再派一次）。
  * 换任务时整页上浮换字、滚动回顶部；审批卡 / 结果卡 / 失败区各自挂载时入场。所有内容来自真实 record。
  */
 
@@ -125,9 +125,11 @@ function TimelineRow(props: { step: () => RailStep; index: number }) {
 
 function Spec(props: { label: string; value: string; first?: boolean }) {
   return (
-    <View class={`min-w-0 flex-1 gap-1 ${props.first ? "pe-3" : "border-s border-border ps-4 pe-3"}`}>
-      <Text class="text-[11px] font-medium text-muted-foreground">{props.label}</Text>
-      <Text class="truncate text-[14px] font-semibold leading-5 tabular-nums text-foreground">{props.value}</Text>
+    <View class={`min-w-0 flex-1 gap-1.5 ${props.first ? "pe-3" : "border-s border-border ps-4 pe-3"}`}>
+      <Text class="text-[10.5px] font-medium tracking-[0.02em] text-muted-foreground">{props.label}</Text>
+      <Text class="truncate text-[15.5px] font-semibold leading-5 tracking-[-0.01em] tabular-nums text-foreground">
+        {props.value}
+      </Text>
     </View>
   );
 }
@@ -135,18 +137,25 @@ function Spec(props: { label: string; value: string; first?: boolean }) {
 function ApprovalCard(props: { task: () => Task }) {
   const task = () => props.task();
   const enter = riseIn({ distance: 10, duration: 380 });
+  // 挂载时铃铛轻摇一下（一次，不循环），把注意力落到这张卡上
+  const bell = createMotion({});
+  effect(() => {
+    void bell.play("wiggle", { duration: 520 });
+  });
   return (
     <View
-      class="overflow-hidden rounded-[12px] border border-approval/30 bg-card shadow-sm"
-      style={enter.style}
+      class="overflow-hidden rounded-[12px] border border-approval/35 bg-card shadow-sm"
+      style={{ ...enter.style, boxShadow: "0 1px 1px rgba(16,16,18,0.04), 0 14px 30px -18px rgba(168,101,10,0.45)" }}
     >
       <View class="flex-row">
         <View class="w-[3px] shrink-0 animate-pulse bg-approval" />
         <View class="min-w-0 flex-1 gap-3.5 p-4">
           <View class="gap-2.5">
             <View class="flex-row items-center gap-1.5">
-              <Icon name="alert" class="size-3.5 tint-approval" />
-              <Text class="text-[11.5px] font-semibold text-approval">需要你批准</Text>
+              <View style={bell.style}>
+                <Icon name="alert" class="size-3.5 tint-approval" />
+              </View>
+              <Text class="text-[11.5px] font-semibold tracking-[0.01em] text-approval">需要你批准</Text>
             </View>
             <Each of={task().pending} key={(a) => a.id}>
               {(approval) => (
@@ -223,7 +232,8 @@ function ResultCard(props: { task: () => Task; copied: () => boolean; onCopy: ()
   return (
     <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm" style={enter.style}>
       <View class="flex-row items-center gap-2 px-5 pb-1 pt-3">
-        <Text class="min-w-0 flex-1 text-[11px] font-semibold text-muted-foreground">结果</Text>
+        <View class="size-[6px] shrink-0 rounded-[1.5px] bg-foreground/25" />
+        <Text class="min-w-0 flex-1 text-[10.5px] font-semibold tracking-[0.02em] text-muted-foreground">结果</Text>
         <View style={copyPop.style}>
           <Button
             testID="copy-result"
@@ -307,14 +317,14 @@ export function TaskDetail(props: { task: () => Task }) {
                 </View>
 
                 <Text
-                  class="text-[24px] font-semibold leading-[1.32] tracking-[-0.02em] text-foreground"
+                  class="text-[26px] font-semibold leading-[1.28] tracking-[-0.03em] text-foreground"
                   style={{ numberOfLines: 3 }}
                 >
                   {task().title}
                 </Text>
 
-                {/* 规格卡：四格数字（格间压细线）+ 压底 2px 进度线 */}
-                <View class="overflow-hidden rounded-[10px] border border-border bg-card">
+                {/* 规格卡：四格数字（格间压细线）+ 压底 2px 信号进度线 */}
+                <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm">
                   <View class="flex-row items-start px-4 py-3">
                     <Spec label="用时" value={elapsed(task())} first />
                     <Spec label="进度" value={task().steps.length > 0 ? `${percent()}%` : "—"} />
@@ -330,7 +340,10 @@ export function TaskDetail(props: { task: () => Task }) {
 
               <If when={task().steps.length > 0}>
                 <View class="gap-3">
-                  <Text class="text-[11px] font-semibold text-muted-foreground">步骤</Text>
+                  <View class="flex-row items-center gap-1.5">
+                    <View class="size-[6px] shrink-0 rounded-[1.5px] bg-foreground/25" />
+                    <Text class="text-[10.5px] font-semibold tracking-[0.02em] text-muted-foreground">步骤</Text>
+                  </View>
                   <View>
                     <Each of={steps()} key={(s) => s.id}>
                       {(step, index) => <TimelineRow step={step} index={index()} />}
@@ -375,11 +388,14 @@ function EmptyInspector() {
   const enter = riseIn({ distance: 6, duration: 360 });
   return (
     <View class="flex-1 items-center justify-center gap-4 px-8" style={enter.style}>
-      <View class="size-11 items-center justify-center rounded-[13px] border border-border bg-card shadow-sm">
-        <Icon name="sparkles" class="size-[18px] tint-primary" />
+      <View
+        class="size-12 items-center justify-center rounded-[14px] bg-primary"
+        style={{ boxShadow: "0 14px 30px -14px rgba(14,14,16,0.5), inset 0 1px 0 rgba(255,255,255,0.12)" }}
+      >
+        <Icon name="command" class="size-[19px] tint-signal" />
       </View>
       <View class="items-center gap-1.5">
-        <Text class="text-[17px] font-semibold text-foreground">
+        <Text class="text-[18px] font-semibold tracking-[-0.02em] text-foreground">
           还没有选中任务
         </Text>
         <Text class="text-center text-[12.5px] leading-relaxed text-muted-foreground">

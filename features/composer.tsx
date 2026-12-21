@@ -3,6 +3,7 @@ import { Button as BaseButton, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
+import { MONO } from "../ui/type";
 import { SETTLE } from "../ui/atmosphere";
 import { riseIn } from "../ui/motion";
 import {
@@ -23,8 +24,8 @@ import {
 import type { RouteStepDto } from "./api";
 
 /**
- * 派活卡：列表列里唯一长期抬起的白卡（负责「统一入口」）。
- * 平时只有一行：主色 sparkles + 输入 + ⏎ 键帽；聚焦时描边转主色、投影加深一档；
+ * 派活卡（v19）：列表列里唯一长期抬起的白卡，像一张压在骨白画布上的指令纸。
+ * 平时只有一行：信号橙的等宽 `›` 提示符 + 输入 + ⏎ 键帽；聚焦时描边转信号橙、投影加深一档；
  * 有草稿时键帽换成主色「派活」，卡片底部滑出一条细分隔线：
  * - 一句话被预判交给一位专员：「大概交给 X · 需批准 · 角色」；
  * - 一句话会拆给多位（顺次 / 并行）：摊开 /route 的分工「预计分工 小研 → 小墨 · 顺次 · 需 0 次批准」；
@@ -52,7 +53,7 @@ function SpecialLine() {
   const isRule = () => plan()?.intent === "rule";
   return (
     <View testID="composer-special" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
-      <Icon name={isRule() ? "hexagon" : "clock"} class="size-3.5 tint-primary" />
+      <Icon name={isRule() ? "hexagon" : "clock"} class="size-3.5 tint-signal" />
       <Text class="text-[11.5px] font-medium text-foreground">
         {isRule() ? `记成 ${plan()?.rule?.name ?? ""} 的长期规矩` : `定时自动化 · ${plan()?.automation?.human ?? ""}`}
       </Text>
@@ -107,17 +108,17 @@ function RouteBar() {
         <If when={target() !== undefined}>
           <View
             testID="composer-target-chip"
-            class="h-5 shrink-0 flex-row items-center gap-1 rounded-full bg-primary/10 ps-1.5 pe-1"
+            class="h-5 shrink-0 flex-row items-center gap-1 rounded-full bg-signal/10 ps-1.5 pe-1"
           >
             <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[target()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-            <Text class="text-[11px] font-medium text-primary">{`点名交给 ${target()?.name ?? ""}`}</Text>
+            <Text class="text-[11px] font-medium text-foreground">{`点名交给 ${target()?.name ?? ""}`}</Text>
             <BaseButton
               testID="composer-target-clear"
               accessibilityLabel="取消点名"
               onPress={() => setTargetBot(null)}
-              class="size-3.5 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-primary/15 active:bg-primary/20"
+              class="size-3.5 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-signal/20 active:bg-signal/25"
             >
-              <Icon name="x" class="size-2.5 tint-primary" />
+              <Icon name="x" class="size-2.5 tint-signal" />
             </BaseButton>
           </View>
         </If>
@@ -179,7 +180,7 @@ function RouteBar() {
                 }}
                 class={`h-6 flex-row items-center gap-1.5 rounded-full border px-2 transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
                   targetBotId() === b().id
-                    ? "border-primary/50 bg-primary/10"
+                    ? "border-signal/60 bg-signal/10"
                     : "border-border bg-card hover:bg-accent active:bg-selected"
                 }`}
               >
@@ -273,9 +274,14 @@ export function Composer() {
   });
   return (
     <View class="shrink-0 px-5 pb-3 pt-1">
-      <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 ease-out focus-within:border-primary/50 focus-within:shadow-md">
-        <View class="h-11 flex-row items-center gap-2.5 ps-3 pe-2">
-          <Icon name="sparkles" class="size-4 tint-primary" />
+      <View class="overflow-hidden rounded-[14px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 ease-out hover:border-foreground/15 focus-within:shadow-md">
+        <View class="h-11 flex-row items-center gap-2.5 ps-3.5 pe-2">
+          <Text
+            class="shrink-0 text-[17px] font-semibold leading-none text-signal"
+            style={{ fontFamily: MONO }}
+          >
+            ›
+          </Text>
 
           <Input
             ref={composerRef}

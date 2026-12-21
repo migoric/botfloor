@@ -4,6 +4,7 @@ import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { SETTLE } from "../ui/atmosphere";
+import { riseIn } from "../ui/motion";
 import {
   closeMarket,
   installMarketItem,
@@ -34,12 +35,16 @@ function Tab(props: { id: "team" | "single"; label: string; count: number }) {
     <BaseButton
       testID={`market-tab-${props.id}`}
       onPress={() => marketTab.set(props.id)}
-      class={`h-7 flex-row items-center gap-1.5 rounded-[7px] px-3 transition-colors duration-150 ease-out ${
-        on() ? "bg-card shadow-sm" : "hover:bg-foreground/5"
+      class={`h-7 flex-row items-center gap-1.5 rounded-[7px] px-3 transition-[background-color,color,transform] duration-200 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
+        on() ? "bg-primary shadow-sm" : "hover:bg-foreground/5"
       }`}
     >
-      <Text class={`text-[12px] ${on() ? "font-medium text-foreground" : "text-muted-foreground"}`}>{props.label}</Text>
-      <Text class={`text-[10.5px] tabular-nums ${on() ? "text-muted-foreground" : "text-faint"}`}>{String(props.count)}</Text>
+      <Text class={`text-[12px] ${on() ? "font-medium text-primary-foreground" : "text-muted-foreground"}`}>
+        {props.label}
+      </Text>
+      <Text class={`text-[10.5px] tabular-nums ${on() ? "text-primary-foreground/60" : "text-faint"}`}>
+        {String(props.count)}
+      </Text>
     </BaseButton>
   );
 }
@@ -57,13 +62,15 @@ function matchSingle(s: MarketSingleDto, q: string): boolean {
   return [s.name, s.role, s.tagline, s.brief ?? ""].join(" ").toLowerCase().includes(q);
 }
 
-function TeamCard(props: { team: () => MarketTeamDto }) {
+function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
   const t = () => props.team();
   const busy = () => marketBusy();
+  const enter = riseIn({ delay: Math.min(props.index ?? 0, 6) * 36, distance: 8, duration: 360 });
   return (
     <View
       testID={`market-team-${t().id}`}
-      class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm`}
+      class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-px hover:border-foreground/15 hover:shadow-md`}
+      style={enter.style}
     >
       <View class="flex-row items-center gap-2">
         <Text class="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground">
@@ -83,7 +90,7 @@ function TeamCard(props: { team: () => MarketTeamDto }) {
               <View class="w-[64px] shrink-0 flex-row items-center gap-1">
                 <Text class="min-w-0 truncate text-[12px] font-medium text-foreground">{b().name}</Text>
                 <If when={i() === 0}>
-                  <Text class="shrink-0 rounded-full bg-primary/10 px-1 text-[9px] font-medium text-primary">组长</Text>
+                  <Text class="shrink-0 rounded-full bg-signal/10 px-1 text-[9px] font-medium text-foreground">组长</Text>
                 </If>
               </View>
               <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{b().brief || b().role}</Text>
@@ -111,13 +118,15 @@ function TeamCard(props: { team: () => MarketTeamDto }) {
   );
 }
 
-function SingleCard(props: { single: () => MarketSingleDto }) {
+function SingleCard(props: { single: () => MarketSingleDto; index?: number }) {
   const s = () => props.single();
   const busy = () => marketBusy();
+  const enter = riseIn({ delay: Math.min(props.index ?? 0, 6) * 36, distance: 8, duration: 360 });
   return (
     <View
       testID={`market-single-${s().id}`}
-      class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm`}
+      class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-px hover:border-foreground/15 hover:shadow-md`}
+      style={enter.style}
     >
       <View class="flex-row items-center gap-2.5">
         <BotAvatar hue={s().hue ?? 4} mood="idle" size="md" />
@@ -139,7 +148,7 @@ function SingleCard(props: { single: () => MarketSingleDto }) {
             testID={`market-install-${s().id}`}
             disabled={busy() !== null}
             onPress={() => void installMarketItem("single", s().id)}
-            class="h-7 shrink-0 flex-row items-center rounded-[7px] border border-border bg-card px-2.5 transition-[background-color,transform] duration-150 ease-out hover:border-primary/40 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
+            class="h-7 shrink-0 flex-row items-center rounded-[7px] border border-border bg-card px-2.5 transition-[background-color,transform] duration-150 ease-out hover:border-signal/60 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
           >
             <Text class="text-[11.5px] font-medium text-foreground">
               {busy() === `single:${s().id}` ? "添加中…" : "添加"}
@@ -178,7 +187,7 @@ export function MarketPanel() {
       accessibilityLabel="助手市场"
       class="relative m-auto w-[760px] max-w-[94%]"
     >
-      <View class="w-full gap-4 rounded-[14px] border border-border bg-popover p-5 shadow-lg" style={pop.style}>
+      <View class="w-full gap-4 rounded-[16px] border border-border bg-popover p-5 shadow-lg" style={pop.style}>
         <View class="flex-row items-start gap-3">
           <View class="min-w-0 flex-1 gap-1">
             <Text class="text-[11px] font-semibold text-faint">MARKET · 助手市场</Text>
@@ -198,7 +207,7 @@ export function MarketPanel() {
             <Tab id="single" label="单个助手" count={(data()?.singles ?? []).length} />
           </View>
           <View class="flex-1" />
-          <View class="h-8 w-[200px] flex-row items-center gap-1.5 rounded-[8px] border border-transparent bg-secondary px-2.5 transition-[border-color,background-color,box-shadow] duration-150 focus-within:border-primary/50 focus-within:bg-card focus-within:shadow-sm">
+          <View class="h-8 w-[200px] flex-row items-center gap-1.5 rounded-[8px] border border-transparent bg-secondary px-2.5 transition-[border-color,background-color,box-shadow] duration-150 focus-within:bg-card focus-within:shadow-sm">
             <Icon name="search" class="size-3.5 shrink-0 tint-faint" />
             <Input
               testID="market-search"
@@ -215,7 +224,7 @@ export function MarketPanel() {
             <View class="flex-row flex-wrap gap-3">
               <If when={marketTab() === "team"}>
                 <Each of={teams()} key={(t) => t.id}>
-                  {(team) => <TeamCard team={team} />}
+                  {(team, i) => <TeamCard team={team} index={i()} />}
                 </Each>
                 <If when={teams().length === 0 && q().length > 0}>
                   <Text class="w-full py-8 text-center text-xs text-faint">
@@ -225,7 +234,7 @@ export function MarketPanel() {
               </If>
               <If when={marketTab() === "single"}>
                 <Each of={singles()} key={(s) => s.id}>
-                  {(single) => <SingleCard single={single} />}
+                  {(single, i) => <SingleCard single={single} index={i()} />}
                 </Each>
                 <If when={singles().length === 0 && q().length > 0}>
                   <Text class="w-full py-8 text-center text-xs text-faint">
@@ -254,7 +263,7 @@ export function MarketPanel() {
             }}
             class="h-7 shrink-0 flex-row items-center rounded-[7px] px-2 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
           >
-            <Text class="text-[11.5px] font-medium text-primary">没找到想要的？自己建一个</Text>
+            <Text class="text-[11.5px] font-medium text-foreground">没找到想要的？自己建一个</Text>
           </BaseButton>
         </View>
       </View>

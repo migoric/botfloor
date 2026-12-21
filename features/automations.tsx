@@ -2,6 +2,7 @@ import { effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
+import { MONO } from "../ui/type";
 import { riseIn } from "../ui/motion";
 import {
   automationDraft,
@@ -44,17 +45,25 @@ function AutoCard(props: { item: () => AutomationDto; index: number }) {
   return (
     <View
       testID={`automation-${a().id}`}
-      class="gap-2 rounded-[11px] border border-border bg-card p-3 shadow-sm"
+      class="gap-2 rounded-[12px] border border-border bg-card p-3 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-px hover:border-foreground/15 hover:shadow-md"
       style={enter.style}
     >
       <View class="flex-row items-start gap-2.5">
-        <View class={`size-8 shrink-0 items-center justify-center rounded-[8px] ${a().enabled ? "bg-primary/10" : "bg-foreground/5"}`}>
-          <Icon name="clock" class={`size-4 ${a().enabled ? "tint-primary" : "tint-faint"}`} />
+        <View
+          class={`size-8 shrink-0 items-center justify-center rounded-[8px] ${a().enabled ? "bg-primary" : "bg-foreground/5"}`}
+          style={a().enabled ? { boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" } : undefined}
+        >
+          <Icon name="clock" class={`size-4 ${a().enabled ? "tint-signal" : "tint-faint"}`} />
         </View>
         <View class="min-w-0 flex-1 gap-0.5">
           <Text class="text-[13px] font-medium leading-snug text-foreground">{a().title}</Text>
           <View class="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Text class={`text-[11px] font-medium tabular-nums ${a().enabled ? "text-primary" : "text-faint"}`}>{a().human}</Text>
+            <Text
+              class={`text-[11px] font-semibold tabular-nums ${a().enabled ? "text-foreground" : "text-faint"}`}
+              style={{ fontFamily: MONO }}
+            >
+              {a().human}
+            </Text>
             <Text class="text-[10px] text-faint">·</Text>
             <Text class="text-[11px] text-muted-foreground">{targetLabel(a())}</Text>
             <Text class="text-[10px] text-faint">·</Text>
@@ -72,10 +81,10 @@ function AutoCard(props: { item: () => AutomationDto; index: number }) {
         <BaseButton
           testID={`automation-run-${a().id}`}
           onPress={() => void runAutomationNow(a().id)}
-          class="h-7 flex-row items-center gap-1.5 rounded-[7px] bg-primary/10 px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-primary/15 active:scale-[0.97] motion-reduce:active:scale-100"
+          class="h-7 flex-row items-center gap-1.5 rounded-[7px] bg-primary px-2.5 transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-px hover:shadow-sm active:translate-y-0 active:scale-[0.97] motion-reduce:active:scale-100"
         >
-          <Icon name="zap" class="size-3 tint-primary" />
-          <Text class="text-[11.5px] font-medium text-primary">立即跑一次</Text>
+          <Icon name="zap" class="size-3 tint-signal" />
+          <Text class="text-[11.5px] font-medium text-primary-foreground">立即跑一次</Text>
         </BaseButton>
         <View class="flex-1" />
         <BaseButton
@@ -106,12 +115,12 @@ export function AutomationsView() {
   return (
     <View class="min-h-0 flex-1 flex-col">
       <View class="shrink-0 gap-4 px-8 pb-4 pt-7">
-        <View class="gap-1">
+        <View class="gap-1.5">
           <View class="flex-row items-center gap-1.5">
-            <Icon name="clock" class="size-3.5 tint-primary" />
-            <Text class="text-[11px] font-semibold text-faint">AUTOMATIONS · 定时任务</Text>
+            <View class="size-[6px] shrink-0 rounded-[1.5px] bg-signal" />
+            <Text class="text-[10.5px] font-semibold tracking-[0.02em] text-faint">AUTOMATIONS · 定时任务</Text>
           </View>
-          <Text class="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-foreground">
+          <Text class="text-[26px] font-semibold leading-8 tracking-[-0.03em] text-foreground">
             自动化
           </Text>
           <Text class="max-w-[560px] text-[12.5px] leading-relaxed text-muted-foreground">
@@ -120,8 +129,10 @@ export function AutomationsView() {
         </View>
 
         <View class="max-w-[640px] gap-1.5">
-          <View class="flex-row items-center gap-2 overflow-hidden rounded-[12px] border border-border bg-card ps-3.5 pe-2 shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:border-primary/50 focus-within:shadow-md">
-            <Icon name="sparkles" class="size-4 shrink-0 tint-primary" />
+          <View class="flex-row items-center gap-2 overflow-hidden rounded-[14px] border border-border bg-card ps-3.5 pe-2 shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-foreground/15 focus-within:shadow-md">
+            <Text class="shrink-0 text-[17px] font-semibold leading-none text-signal" style={{ fontFamily: MONO }}>
+              ›
+            </Text>
             <Input
               testID="automation-input"
               value={automationDraft()}
@@ -159,7 +170,7 @@ export function AutomationsView() {
               </View>
               <View class="flex-row items-center gap-1.5">
                 <Text class="text-[10.5px] text-faint">运行时间</Text>
-                <Text class="text-[11.5px] font-medium tabular-nums text-primary">{automationPreview()?.human ?? ""}</Text>
+                <Text class="text-[11.5px] font-semibold tabular-nums text-foreground">{automationPreview()?.human ?? ""}</Text>
               </View>
               <View class="flex-row items-center gap-1.5">
                 <Text class="text-[10.5px] text-faint">交给谁</Text>
@@ -175,9 +186,12 @@ export function AutomationsView() {
           <If
             when={list().length > 0}
             else={
-              <View testID="automation-empty" class="items-center gap-2 rounded-[12px] border border-dashed border-border bg-card/60 px-6 py-10">
-                <View class="size-10 items-center justify-center rounded-full bg-foreground/5">
-                  <Icon name="clock" class="size-5 tint-faint" />
+              <View testID="automation-empty" class="items-center gap-2 rounded-[14px] border border-dashed border-border bg-card/60 px-6 py-10">
+                <View
+                  class="mb-1 size-11 items-center justify-center rounded-[12px] bg-primary"
+                  style={{ boxShadow: "0 10px 24px -12px rgba(14,14,16,0.45), inset 0 1px 0 rgba(255,255,255,0.12)" }}
+                >
+                  <Icon name="clock" class="size-[18px] tint-signal" />
                 </View>
                 <Text class="text-[13px] font-medium text-foreground">还没有自动化</Text>
                 <Text class="max-w-[360px] text-center text-[11.5px] leading-relaxed text-muted-foreground">

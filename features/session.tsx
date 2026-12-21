@@ -1,9 +1,10 @@
-import { Clipboard, createMotion, effect, platform, signal, Text, View } from "nsh";
+import { Clipboard, createAnimatedValue, createMotion, effect, platform, signal, Text, View } from "nsh";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { StatusBadge } from "../ui/badge";
 import { MONO } from "../ui/type";
+import { SETTLE } from "../ui/atmosphere";
 import { enterSpec, riseIn, waveDelay } from "../ui/motion";
 import {
   approve,
@@ -35,30 +36,41 @@ import {
 const ON_PHONE = platform.os === "ios" || platform.os === "android";
 const TAP_SIZE = ON_PHONE ? "md" : "sm";
 
-/** 详情顶部的「文档 / 会话」切换：同一份记录两种读法 */
+/** 详情顶部的「文档 / 会话」切换：同一份记录两种读法；选中块是一枚会滑的白色滑块（弹簧 420/32） */
+const SEG_W = 50;
+
 export function ModeSwitch() {
+  const x = createAnimatedValue(detailMode() === "doc" ? 0 : SEG_W);
+  effect(() => {
+    void x.spring(detailMode() === "doc" ? 0 : SEG_W, { stiffness: 420, damping: 32, mass: 0.8 });
+  });
   return (
-    <View class="flex-row items-center rounded-[8px] bg-secondary p-0.5">
+    <View class="relative h-7 flex-row items-center rounded-[9px] bg-secondary p-0.5">
+      {/* 滑块：白底 + 细影，压在两个选项下面，切换时滑到另一边 */}
+      <View
+        class="absolute left-0.5 top-0.5 h-6 w-[50px] rounded-[7px] bg-raised"
+        style={{
+          translate: [x, 0],
+          pointerEvents: "none",
+          boxShadow: "0 1px 2px rgba(16,16,18,0.14), 0 0 0 0.5px rgba(16,16,18,0.05)",
+        }}
+      />
       <View
         testID="detail-mode-doc"
         onPress={() => setDetailMode("doc")}
-        class={`h-6 flex-row items-center rounded-[6px] px-2.5 transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
-          detailMode() === "doc" ? "bg-card shadow-sm" : ""
-        }`}
+        class="relative h-6 w-[50px] flex-row items-center justify-center active:scale-[0.96] transition-transform duration-150 ease-out motion-reduce:active:scale-100"
       >
-        <Text class={`text-[11.5px] leading-4 ${detailMode() === "doc" ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+        <Text class={`text-[11.5px] leading-4 ${detailMode() === "doc" ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
           文档
         </Text>
       </View>
       <View
         testID="detail-mode-session"
         onPress={() => setDetailMode("session")}
-        class={`h-6 flex-row items-center rounded-[6px] px-2.5 transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
-          detailMode() === "session" ? "bg-card shadow-sm" : ""
-        }`}
+        class="relative h-6 w-[50px] flex-row items-center justify-center active:scale-[0.96] transition-transform duration-150 ease-out motion-reduce:active:scale-100"
       >
         <Text
-          class={`text-[11.5px] leading-4 ${detailMode() === "session" ? "font-medium text-foreground" : "text-muted-foreground"}`}
+          class={`text-[11.5px] leading-4 ${detailMode() === "session" ? "font-semibold text-foreground" : "text-muted-foreground"}`}
         >
           会话
         </Text>
