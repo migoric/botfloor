@@ -1,0 +1,5 @@
+# SwiftPM 编译产物
+BotFloorSwift/.build/
+.build/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
