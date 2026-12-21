@@ -260,6 +260,7 @@ export interface BotInput {
   skills?: string[];
   agent?: string;
   effort?: string;
+  quota?: string;
   workspace?: string;
 }
 

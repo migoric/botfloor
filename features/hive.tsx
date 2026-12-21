@@ -497,6 +497,10 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       <View class="gap-1.5">
         <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">助手设置</Text>
         <View class="gap-1 rounded-[9px] border border-border/70 bg-background/60 px-3 py-2">
+          <View class="flex-row items-start gap-2">
+            <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">职责</Text>
+            <Text class="min-w-0 flex-1 text-[11.5px] leading-relaxed text-foreground">{bot().brief || bot().role}</Text>
+          </View>
           <View class="flex-row items-center gap-2">
             <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">智能体</Text>
             <Text class="min-w-0 flex-1 truncate text-[11.5px] text-foreground">{`${AGENT_LABEL[bot().agent] ?? bot().agent} · 推理${EFFORT_LABEL[bot().effort] ?? bot().effort}`}</Text>

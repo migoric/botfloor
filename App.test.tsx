@@ -133,6 +133,7 @@ interface FakeBot {
   skills?: string[];
   agent?: string;
   effort?: string;
+  quota?: string;
   workspace?: string;
   canCall?: string[];
   rules?: Array<{ id: string; text: string; createdAt?: number }>;
@@ -417,7 +418,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
           ...b,
           agent: b.agent ?? "agentia",
           effort: b.effort ?? "medium",
-          quota: "space",
+          quota: b.quota ?? "auto",
           workspace: b.workspace ?? "",
           canCall: b.canCall ?? [],
           rules: b.rules ?? [],
@@ -434,6 +435,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         skills?: string[];
         agent?: string;
         effort?: string;
+        quota?: string;
         workspace?: string;
       };
       const dup = botList.find((b) => b.name === body.name);
@@ -449,6 +451,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         ...(body.skills && body.skills.length > 0 ? { skills: body.skills } : {}),
         ...(body.agent ? { agent: body.agent } : {}),
         ...(body.effort ? { effort: body.effort } : {}),
+        ...(body.quota ? { quota: body.quota } : {}),
         ...(body.workspace ? { workspace: body.workspace } : {}),
         rules: [],
       };
@@ -627,7 +630,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         trust: b.kind === "ops" || b.kind === "code" ? "approval" : "auto",
         agent: b.agent ?? "agentia",
         effort: b.effort ?? "medium",
-        quota: "space",
+        quota: b.quota ?? "auto",
         workspace: b.workspace ?? "",
         canCall: b.canCall ?? [],
         rules: b.rules ?? [],
@@ -1314,7 +1317,7 @@ test("桌面：蜂巢档案显示助手设置与长期规矩，删规矩走 DELE
   await app.waitFor("id:hive-detail");
   await app.waitFor("text:助手设置");
   expect(app.texts()).toContain("Agentia · 推理中");
-  expect(app.texts()).toContain("空间额度");
+  expect(app.texts()).toContain("自动");
   expect(app.texts()).toContain("跟随任务");
   expect(app.texts()).toContain("长期规矩");
   expect(app.texts()).toContain("1 条");
@@ -1347,7 +1350,14 @@ test("桌面：助手市场浮层添加内容团 → POST /market/install，蜂�
   await app.waitFor("id:market-team-content");
   expect(app.texts()).toContain("内容团");
   expect(app.texts()).toContain("组长");
-  expect(app.shows("id:market-single-meeting")).toBe(true);
+  expect(app.texts()).toContain("小助带队分活");
+  // 分段标签：默认在「助手团」，单个助手要切到「单个助手」才显示
+  expect(app.shows("id:market-single-meeting")).toBe(false);
+  await app.press("id:market-tab-single");
+  await app.waitFor("id:market-single-meeting");
+  expect(app.shows("id:market-team-content")).toBe(false);
+  await app.press("id:market-tab-team");
+  await app.waitFor("id:market-team-content");
   await app.press("id:market-install-content");
   const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/market/install"));
   expect(req?.body).toBe(JSON.stringify({ kind: "team", id: "content" }));
@@ -1378,8 +1388,15 @@ test("桌面：自动化视图一句话建定时任务，可暂停、立即跑�
   await app.waitFor("text:AUTOMATIONS · 定时任务");
   await app.waitFor("id:automation-empty");
   await app.type("id:automation-input", "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我");
+  // 建前预览：一句话被 /route 听成「做什么 / 运行时间 / 交给谁」，核对再建
+  await app.waitFor("id:automation-preview");
+  expect(app.texts()).toContain("做什么");
+  expect(app.texts()).toContain("运行时间");
+  expect(app.texts()).toContain("交给谁");
+  expect(app.texts()).toContain("每天 09:00");
   await app.press("id:automation-create");
   await app.waitFor("id:automation-auto_0");
+  await app.waitFor("id:automation-preview", { state: "gone" });
   const created = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/automations"));
   expect(created?.body).toBe(JSON.stringify({ text: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我" }));
   expect(app.texts()).toContain("把昨天的工作区改动汇总成几句话发给我");
@@ -1505,20 +1522,51 @@ test("桌面：新建专员可选智能体/推理强度、填工作区，随 POS
   await app.type("id:bot-brief", "把中英文材料互译");
   await app.press("id:bot-agent-claude-code");
   await app.press("id:bot-effort-high");
+  await app.press("id:bot-quota-space");
   await app.type("id:bot-workspace", "/Users/me/work/blog");
   await app.press("role:button[创建]");
   await app.waitFor("text:它帮你做什么", { state: "gone" });
   const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/bots"));
   expect(req?.body).toContain('"agent":"claude-code"');
   expect(req?.body).toContain('"effort":"high"');
+  expect(req?.body).toContain('"quota":"space"');
   expect(req?.body).toContain('"workspace":"/Users/me/work/blog"');
   await app.press("id:nav-hive");
   await app.waitFor("text:HIVE · 蜂巢调度台");
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
   expect(app.texts()).toContain("Claude Code · 推理高");
+  expect(app.texts()).toContain("空间额度");
   expect(app.texts()).toContain("/Users/me/work/blog");
+  expect(app.texts()).toContain("把中英文材料互译");
   expect(app.shows("id:bot-edit")).toBe(true);
+});
+
+test("桌面：助手市场有助手团/单个助手分段、搜索，以及「自己建一个」入口", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:market-open");
+  await app.waitFor("id:market-team-content");
+  expect(app.texts()).toContain("3 个助手");
+  // 搜「会议」：助手团里没有，给一句空态；切到单个助手能看到会议纪要
+  await app.type("id:market-search", "会议");
+  await app.waitFor("text:助手团里没找到「会议」——换个词，或者自己建一个。");
+  await app.press("id:market-tab-single");
+  await app.waitFor("id:market-single-meeting");
+  expect(app.shows("id:market-team-content")).toBe(false);
+  // 「没找到想要的？自己建一个」→ 关掉市场、打开新建表单
+  await app.press("id:market-create-own");
+  await app.waitFor("id:bot-name");
+  await app.waitFor("id:market-single-meeting", { state: "gone" });
+  await app.press("role:button[取消]");
+  await app.waitFor("text:它帮你做什么", { state: "gone" });
+  // 新建表单里「去助手市场挑现成的」反过来打开市场，且市场重置回助手团分段
+  await app.press("id:bot-new");
+  await app.waitFor("id:bot-name");
+  await app.press("id:bot-open-market");
+  await app.waitFor("id:market-team-content");
+  expect(app.shows("id:market-single-meeting")).toBe(false);
 });
 
 test("桌面：文本里 @小翻 直接按点名预判，派活时把原句交给 superdesk 识别 @", async () => {

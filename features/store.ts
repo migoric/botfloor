@@ -1098,6 +1098,8 @@ export const botDraftSkills = signal("");
 export const botDraftHue = signal(4);
 export const botDraftAgent = signal("agentia");
 export const botDraftEffort = signal("medium");
+/** 额度来源：auto（自动）/ space（空间额度），对照 Mira 的「额度来源」 */
+export const botDraftQuota = signal("auto");
 export const botDraftWorkspace = signal("");
 export const botSaving = signal(false);
 export const botFormError = signal<string | null>(null);
@@ -1120,6 +1122,7 @@ export function openBotForm(bot?: Bot) {
     botDraftHue.set(bot.hue);
     botDraftAgent.set(bot.agent ?? "agentia");
     botDraftEffort.set(bot.effort ?? "medium");
+    botDraftQuota.set(bot.quota ?? "auto");
     botDraftWorkspace.set(bot.workspace ?? "");
   } else {
     botEditingId.set(null);
@@ -1130,6 +1133,7 @@ export function openBotForm(bot?: Bot) {
     botDraftHue.set(nextHue());
     botDraftAgent.set("agentia");
     botDraftEffort.set("medium");
+    botDraftQuota.set("auto");
     botDraftWorkspace.set("");
   }
   botFormOpen.set(true);
@@ -1174,6 +1178,7 @@ export async function submitBot(): Promise<void> {
       ...(skills.length > 0 ? { skills } : {}),
       agent: botDraftAgent(),
       effort: botDraftEffort(),
+      quota: botDraftQuota(),
       ...(botDraftWorkspace().trim() ? { workspace: botDraftWorkspace().trim() } : {}),
     };
     const editing = botEditingId();
@@ -1508,6 +1513,10 @@ export const marketData = signal<MarketDto | null>(null);
 export const marketError = signal<string | null>(null);
 /** 正在添加的项：`team:content` / `single:meeting`；null = 没在添加 */
 export const marketBusy = signal<string | null>(null);
+/** 市场分段：助手团 / 单个助手（对照 Mira 的「助手团 / 单个助手」标签） */
+export const marketTab = signal<"team" | "single">("team");
+/** 市场搜索框（搜名字、一句话职责、成员） */
+export const marketQuery = signal("");
 
 async function loadMarket(): Promise<void> {
   try {
@@ -1520,6 +1529,8 @@ async function loadMarket(): Promise<void> {
 
 export function openMarket() {
   marketError.set(null);
+  marketTab.set("team");
+  marketQuery.set("");
   marketOpen.set(true);
   void loadMarket();
 }
@@ -1561,6 +1572,33 @@ export const automations = signal<AutomationDto[]>([]);
 export const automationDraft = signal("");
 export const automationError = signal<string | null>(null);
 export const automationSaving = signal(false);
+/** 建前预览：一句话被 /route 听出来的自动化（human / task），对照 Mira「一句话说清楚 → 自动填好再核对」 */
+export const automationPreview = signal<{ human: string; task: string } | null>(null);
+let autoPreviewSeq = 0;
+let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 输入变了就向 /route 要一次自动化预判（200ms 防抖 + 防旧结果回写） */
+export function previewAutomationSoon(text: string): void {
+  if (autoPreviewTimer) clearTimeout(autoPreviewTimer);
+  const q = text.trim();
+  if (!q) {
+    autoPreviewSeq++;
+    automationPreview.set(null);
+    return;
+  }
+  autoPreviewTimer = setTimeout(() => {
+    const seq = ++autoPreviewSeq;
+    void postRoute(q)
+      .then((plan) => {
+        if (seq !== autoPreviewSeq) return;
+        if (automationDraft().trim() !== q) return;
+        automationPreview.set(plan.automation ? { human: plan.automation.human, task: plan.automation.task } : null);
+      })
+      .catch(() => {
+        if (seq === autoPreviewSeq) automationPreview.set(null);
+      });
+  }, 200);
+}
 
 /** 用一句话建自动化：POST /automations { text }（「每天早上 9 点，……」）；听不出时间就把服务端的说明显示出来 */
 export async function createAutomation(): Promise<void> {
@@ -1571,6 +1609,7 @@ export async function createAutomation(): Promise<void> {
   try {
     await postAutomation(text);
     automationDraft.set("");
+    automationPreview.set(null);
     await refresh();
   } catch (e) {
     automationError.set(messageOf(e));

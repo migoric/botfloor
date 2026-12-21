@@ -1,4 +1,4 @@
-import { Scroll, Text, View } from "nsh";
+import { effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -7,10 +7,12 @@ import { riseIn } from "../ui/motion";
 import {
   automationDraft,
   automationError,
+  automationPreview,
   automationSaving,
   automations,
   botById,
   createAutomation,
+  previewAutomationSoon,
   removeAutomation,
   runAutomationNow,
   toggleAutomation,
@@ -98,6 +100,10 @@ function AutoCard(props: { item: () => AutomationDto; index: number }) {
 
 export function AutomationsView() {
   const list = () => automations();
+  // 草稿变了就向 /route 要一次自动化预判（store 里 200ms 防抖 + 防旧结果回写），听出时间就在输入框下面自动填好
+  effect(() => {
+    previewAutomationSoon(automationDraft());
+  });
   return (
     <View class="min-h-0 flex-1 flex-col">
       <View class="shrink-0 gap-4 px-8 pb-4 pt-7">
@@ -139,6 +145,28 @@ export function AutomationsView() {
           </View>
           <If when={automationError() !== null}>
             <Text testID="automation-error" class="px-1 text-[11.5px] text-destructive">{automationError() ?? ""}</Text>
+          </If>
+          {/* 建前预览（对照 Mira：一句话说清楚 → 名称 / 运行时间 / 交给谁 自动填好，核对再建） */}
+          <If when={automationPreview() !== null}>
+            <View
+              testID="automation-preview"
+              class="flex-row flex-wrap items-center gap-x-4 gap-y-1 rounded-[10px] border border-border/70 bg-card/70 px-3 py-2"
+            >
+              <View class="min-w-0 flex-row items-center gap-1.5">
+                <Text class="shrink-0 text-[10.5px] text-faint">做什么</Text>
+                <Text class="max-w-[260px] truncate text-[11.5px] font-medium text-foreground">
+                  {automationPreview()?.task ?? ""}
+                </Text>
+              </View>
+              <View class="flex-row items-center gap-1.5">
+                <Text class="text-[10.5px] text-faint">运行时间</Text>
+                <Text class="text-[11.5px] font-medium tabular-nums text-primary">{automationPreview()?.human ?? ""}</Text>
+              </View>
+              <View class="flex-row items-center gap-1.5">
+                <Text class="text-[10.5px] text-faint">交给谁</Text>
+                <Text class="text-[11.5px] text-muted-foreground">小助自动分工</Text>
+              </View>
+            </View>
           </If>
         </View>
       </View>
