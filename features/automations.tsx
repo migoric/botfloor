@@ -45,7 +45,7 @@ function AutoCard(props: { item: () => AutomationDto; index: number }) {
   return (
     <View
       testID={`automation-${a().id}`}
-      class="gap-2 rounded-[12px] border border-border bg-card p-3 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-px hover:border-foreground/15 hover:shadow-md"
+      class="gap-2 rounded-[8px] border border-border bg-card p-3 transition-colors duration-200 ease-out hover:border-foreground/25"
       style={enter.style}
     >
       <View class="flex-row items-start gap-2.5">
@@ -81,7 +81,7 @@ function AutoCard(props: { item: () => AutomationDto; index: number }) {
         <BaseButton
           testID={`automation-run-${a().id}`}
           onPress={() => void runAutomationNow(a().id)}
-          class="h-7 flex-row items-center gap-1.5 rounded-[8px] bg-primary px-2.5 transition-[background-color,transform,box-shadow] duration-150 ease-out hover:-translate-y-px hover:shadow-sm active:translate-y-0 active:scale-[0.97] motion-reduce:active:scale-100"
+          class="h-7 flex-row items-center gap-1.5 rounded-[7px] bg-primary px-2.5 transition-colors duration-150 ease-out hover:bg-primary/90"
         >
           <Icon name="zap" class="size-3 tint-signal" />
           <Text class="text-[12px] font-medium text-primary-foreground">立即跑一次</Text>
@@ -129,7 +129,7 @@ export function AutomationsView() {
         </View>
 
         <View class="max-w-[640px] gap-1.5">
-          <View class="flex-row items-center gap-2 overflow-hidden rounded-[12px] border border-border bg-card ps-3.5 pe-2 shadow-sm transition-[border-color,box-shadow] duration-200 hover:border-foreground/15 focus-within:shadow-md">
+          <View class="flex-row items-center gap-2 overflow-hidden rounded-[8px] border border-border bg-card ps-3.5 pe-2 transition-colors duration-200 hover:border-foreground/25 focus-within:border-ring">
             <Text class="shrink-0 text-[18px] font-semibold leading-none text-signal-ink" style={{ fontFamily: MONO }}>
               ›
             </Text>

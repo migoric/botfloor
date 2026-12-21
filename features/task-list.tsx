@@ -23,10 +23,10 @@ import {
 import { MONO } from "../ui/type";
 
 /**
- * 任务列表（v19）：坐在骨白坐标格上的一列行，默认透明、没有分隔线。
+ * 任务列表（v22）：一列干净的行，坐在中性纸面上，没有卡片、没有描边、没有阴影。
  * 每条双行：状态（进行中是转圈，其余是图标）｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时与编号。
- * 悬停时整行浮成一张白卡（细边 + 轻影）；选中是一条白卡 + 左侧 2px 信号橙竖条（从中间展开）。
- * 分组标题是「方块刻度 + 小标签 + 细线 + 计数」。
+ * 行与行之间只有一条极淡的分隔线；悬停是整行一层几乎看不出的灰；选中是左侧 2px 墨轨 + 淡灰底。
+ * 分组标题是「小标签 + 细线 + 计数」。
  * 列表像一波水纹进来：每行淡入上浮 6pt，相隔 34ms、最多等 8 行；之后轮询刷新不会重播。
  * 右键任何一行都能批准 / 拒绝 / 查看详情，菜单从左上角长出来（150ms）。
  */
@@ -93,30 +93,28 @@ function TaskRow(props: { task: () => Task; index: number }) {
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
       style={enter.style}
-      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-[12px] border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-200 ease-out ${
-        selected()
-          ? "border-foreground/10 bg-raised shadow-md"
-          : "border-transparent hover:border-border hover:bg-card hover:shadow-sm active:bg-card"
+      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-[8px] px-3 py-2.5 transition-colors duration-200 ease-out ${
+        selected() ? "bg-foreground/[0.055]" : "hover:bg-foreground/[0.035] active:bg-foreground/[0.06]"
       }`}
     >
-      {/* 选中的信号条：从中间向两头展开（scaleY 过渡），只在选中行出现 */}
+      {/* 选中的墨轨：安静的 2px 竖线，不是橙色高亮 */}
       <View
-        class={`absolute left-0 top-2 bottom-2 w-[2.5px] rounded-full bg-signal transition-transform duration-300 ease-out ${
+        class={`absolute start-0 top-2 bottom-2 w-[2px] rounded-full bg-foreground transition-transform duration-300 ease-out ${
           selected() ? "scale-y-100" : "scale-y-0"
         }`}
         style={{ transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)" }}
       />
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
-        <Text class={`truncate text-[12px] leading-[1.45] text-foreground ${emphasize() ? "font-medium" : ""}`}>
+        <Text class={`truncate text-[13.5px] leading-[1.4] text-foreground ${emphasize() ? "font-semibold" : ""}`}>
           {task().title}
         </Text>
         <View class="flex-row items-center gap-1.5">
           <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-          <Text class="shrink-0 text-[12px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
-          <Text class="shrink-0 text-[12px] leading-4 text-faint">·</Text>
+          <Text class="shrink-0 text-[12.5px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
+          <Text class="shrink-0 text-[12.5px] leading-4 text-faint">·</Text>
           <Text
-            class={`min-w-0 flex-1 truncate text-[12px] leading-4 ${
+            class={`min-w-0 flex-1 truncate text-[12.5px] leading-4 ${
               task().state === "failed" ? "text-destructive" : "text-muted-foreground"
             }`}
           >
@@ -125,8 +123,8 @@ function TaskRow(props: { task: () => Task; index: number }) {
         </View>
       </View>
       <View class="shrink-0 items-end gap-1 pt-px">
-        <Text class="text-[12px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
-        <Text class="text-[10.5px] leading-none text-faint" style={{ fontFamily: MONO }}>
+        <Text class="text-[11.5px] leading-[1.4] tabular-nums text-faint">{elapsed(task())}</Text>
+        <Text class="text-[11px] leading-none text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>
       </View>
@@ -170,12 +168,12 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
     <If when={rows().length > 0}>
       <View class="gap-0.5 pt-4">
         <View class="h-7 flex-row items-center gap-2 px-3">
-          <View class={`size-[6px] shrink-0 rounded-[1.5px] ${amber() ? "bg-signal" : "bg-foreground/25"}`} />
-          <Text class={`shrink-0 text-[10.5px] font-semibold tracking-[0.02em] ${amber() ? "text-approval" : "text-muted-foreground"}`}>
+          <View class={`size-[5px] shrink-0 rounded-[1px] ${amber() ? "bg-signal" : "bg-foreground/30"}`} />
+          <Text class={`shrink-0 text-[11.5px] font-semibold tracking-[0.01em] ${amber() ? "text-approval" : "text-muted-foreground"}`}>
             {props.title}
           </Text>
           <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border"}`} />
-          <Text class={`shrink-0 text-[10.5px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
+          <Text class={`shrink-0 text-[11.5px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
             {rows().length}
           </Text>
         </View>
@@ -219,14 +217,13 @@ function Empty() {
       <View class="items-center gap-1.5 px-6 pt-20" style={enter.style}>
         <View
           class="mb-2 size-11 items-center justify-center rounded-[12px] bg-primary"
-          style={{ boxShadow: "0 8px 20px -10px rgba(14,14,16,0.45), inset 0 1px 0 rgba(255,255,255,0.12)" }}
         >
           <Icon name="inbox" class="size-[18px] tint-signal" />
         </View>
-        <Text class="text-[12px] font-medium text-foreground">
+        <Text class="text-[14px] font-medium text-foreground">
           {searching() ? "没有匹配的任务" : "这里还没有任务"}
         </Text>
-        <Text class="text-center text-[12px] leading-relaxed text-muted-foreground">
+        <Text class="text-center text-[13px] leading-relaxed text-muted-foreground">
           {searching() ? "换个关键词，或者清空搜索" : "在上面的输入框派一个活，它会出现在这里"}
         </Text>
       </View>

@@ -182,7 +182,7 @@ function TemplateChips() {
                 quickDraft.set(tpl().prompt);
                 quickRef()?.focus();
               }}
-              class="h-7 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-2.5 shadow-sm transition-[background-color,transform,border-color] duration-150 ease-out hover:border-ring/50 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
+              class="h-7 flex-row items-center gap-1.5 rounded-full border border-border bg-card px-2.5 transition-colors duration-150 ease-out hover:border-ring/50 hover:bg-accent"
             >
               <Text class="text-[12px] font-medium text-foreground">{tpl().label}</Text>
               <Text class="text-[10.5px] text-faint">{tpl().prompt.slice(0, 12)}…</Text>
@@ -282,7 +282,7 @@ export function QuickPanel() {
         </View>
 
         <View class="px-5 pb-1 pt-2">
-          <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 focus-within:shadow-md">
+          <View class="overflow-hidden rounded-[8px] border border-border bg-card transition-colors duration-200 focus-within:border-ring">
             <View class="min-h-[54px] flex-row items-center gap-2.5 px-4">
               <Input
                 ref={quickRef}

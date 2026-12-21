@@ -204,7 +204,7 @@ export function BotForm() {
         {/* 身份卡：大头像 + 名字 / 角色 + 身份色；下半是「它帮你做什么」（对照 Mira 的第一张卡） */}
         <View class="gap-3 rounded-[12px] border border-border bg-card p-3.5">
           <View class="flex-row items-center gap-3">
-            <BotAvatar hue={botDraftHue()} mood="idle" size="lg" />
+            <BotAvatar hue={botDraftHue()} mood="idle" name={botDraftName()} size="lg" />
             <View class="min-w-0 flex-1 gap-0.5">
               <Input
                 testID="bot-name"

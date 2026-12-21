@@ -74,10 +74,10 @@ export function Toolbar() {
     <View class="shrink-0 gap-2 px-5 pb-2 pt-4">
       <View class="h-8 flex-row items-center gap-2">
         <View class="min-w-0 shrink-0 flex-row items-baseline gap-2" style={titleM.style}>
-          <Text class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.03em] text-foreground">
+          <Text class="shrink-0 text-[24px] font-semibold leading-none tracking-[-0.035em] text-foreground">
             {title()}
           </Text>
-          <Text class="shrink-0 text-[12px] font-medium tabular-nums text-faint">{count()}</Text>
+          <Text class="shrink-0 text-[12.5px] font-medium tabular-nums text-faint">{count()}</Text>
         </View>
 
         <If when={botFilter() !== null}>
@@ -85,7 +85,7 @@ export function Toolbar() {
             testID="clear-bot-filter"
             accessibilityLabel="清除助手筛选"
             onPress={() => botFilter.set(null)}
-            class="ms-1 h-6 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card ps-2 pe-1.5 shadow-sm transition-[background-color,transform] duration-150 ease-out hover:bg-accent active:scale-[0.96] active:bg-selected motion-reduce:active:scale-100"
+            class="ms-1 h-6 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card ps-2 pe-1.5 transition-colors duration-150 ease-out hover:bg-accent active:bg-selected"
           >
             <View class={`size-1.5 rounded-full ${HUE_DOT[botById(botFilter() ?? "")?.hue ?? 1] ?? HUE_DOT[1]}`} />
             <Text class="text-[12px] text-foreground">{botById(botFilter() ?? "")?.name ?? ""}</Text>
@@ -95,7 +95,7 @@ export function Toolbar() {
 
         <View class="flex-1" />
 
-        <View class="h-7 w-[168px] shrink-0 flex-row items-center gap-1.5 rounded-[8px] border border-transparent bg-secondary px-2 transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:bg-foreground/[0.07] focus-within:bg-card focus-within:shadow-sm">
+        <View class="h-7 w-[168px] shrink-0 flex-row items-center gap-1.5 rounded-[7px] border border-border/70 bg-transparent px-2 transition-[border-color,background-color] duration-200 ease-out hover:bg-foreground/[0.04] focus-within:border-ring focus-within:bg-card">
           <Icon name="search" class="size-3.5 tint-faint" />
           <Input
             ref={searchRef}
@@ -103,7 +103,7 @@ export function Toolbar() {
             value={query()}
             onChange={({ value }) => query.set(value)}
             placeholder="搜索任务"
-            class="h-7 min-w-0 flex-1 bg-transparent px-0 text-[12px] text-foreground placeholder:text-faint"
+            class="h-7 min-w-0 flex-1 bg-transparent px-0 text-[12.5px] text-foreground placeholder:text-faint"
           />
           <If when={query().length > 0} else={<Kbd label="⌘F" />}>
             <BaseButton

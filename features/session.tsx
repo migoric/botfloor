@@ -161,7 +161,7 @@ function ApprovalInline(props: { entry: () => SessionEntry; task: () => Task }) 
   return (
     <If when={ap() !== undefined}>
       <If when={pending()}>
-        <View class="gap-2 rounded-[12px] border border-approval/30 bg-approval/5 px-3 py-2.5">
+        <View class="gap-2 rounded-[8px] border border-approval/30 bg-approval/5 px-3 py-2.5">
           <View class="flex-row items-center gap-1.5">
             <Icon name="alert" class="size-3.5 tint-approval" />
             <Text class="text-[12px] font-medium leading-4 text-approval">需要你批准</Text>
@@ -291,7 +291,7 @@ function SessionHeader(props: { session: () => AgentSession }) {
   const bot = () => botById(s().botId);
   return (
     <View class="flex-row items-center gap-2.5">
-      <BotAvatar hue={bot()?.hue ?? 1} mood={moodOf(s().state)} size="sm" />
+      <BotAvatar hue={bot()?.hue ?? 1} mood={moodOf(s().state)} name={bot()?.name} size="sm" />
       <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
         <Text class="shrink-0 text-[12px] font-semibold leading-5 text-foreground">{bot()?.name ?? s().botId}</Text>
         <Text class="min-w-0 truncate text-[12px] leading-5 text-muted-foreground">{bot()?.role ?? ""}</Text>
@@ -318,7 +318,7 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
   const failed = () => session().state === "failed";
   const enter = riseIn({ delay: waveDelay(props.index, 40), distance: 10, duration: 380 });
   return (
-    <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm" style={enter.style}>
+    <View class="overflow-hidden rounded-[8px] border border-border bg-card" style={enter.style}>
       <View class="flex-row">
         <View class={`w-[3px] shrink-0 ${HUE_STRIPE[bot()?.hue ?? 1] ?? HUE_STRIPE[1]}`} />
         <View class="min-w-0 flex-1 gap-3.5 p-4">
@@ -386,7 +386,7 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
 function PendingBlock(props: { task: () => Task }) {
   const task = () => props.task();
   return (
-    <View class="flex-row gap-3 rounded-[12px] border border-approval/30 bg-card px-4 py-3.5 shadow-sm">
+    <View class="flex-row gap-3 rounded-[8px] border border-approval/30 bg-card px-4 py-3.5">
       <View class="w-[3px] shrink-0 rounded-full animate-pulse bg-approval" />
       <View class="min-w-0 flex-1 gap-2.5">
         <View class="flex-row items-center gap-1.5">
@@ -426,9 +426,9 @@ function ReplyCard(props: { task: () => Task }) {
     wasCopied = c;
   });
   return (
-    <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm" style={enter.style}>
+    <View class="overflow-hidden rounded-[8px] border border-border bg-card" style={enter.style}>
       <View class="flex-row items-center gap-2.5 px-4 pb-2 pt-3.5">
-        <BotAvatar hue={router()?.hue ?? 5} mood="idle" size="sm" />
+        <BotAvatar hue={router()?.hue ?? 5} mood="idle" name={router()?.name} size="sm" />
         <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
           <Text class="shrink-0 text-[12px] font-semibold text-foreground">{router()?.name ?? "小助"}</Text>
           <Text class="min-w-0 truncate text-[12px] text-muted-foreground">{router()?.role ?? "统一入口"}</Text>
@@ -480,7 +480,7 @@ export function FailureBlock(props: { task: () => Task }) {
       </View>
 
       <If when={needsLogin()}>
-        <View class="ms-[14px] flex-row items-center gap-2 rounded-[8px] border border-border bg-card px-3 py-2.5 shadow-sm">
+        <View class="ms-[14px] flex-row items-center gap-2 rounded-[8px] border border-border bg-card px-3 py-2.5">
           <Icon name="terminal" class="size-3.5 tint-muted-foreground" />
           <Text class="min-w-0 flex-1 text-[12px] leading-relaxed text-muted-foreground">
             在终端运行 claude 并 /login 后，再派一次这个任务
@@ -506,8 +506,8 @@ export function FailureBlock(props: { task: () => Task }) {
 function ParticipantChip(props: { bot: () => Bot | undefined }) {
   const bot = () => props.bot();
   return (
-    <View class="flex-row items-center gap-1.5 rounded-full border border-border bg-card py-1 pe-2.5 ps-1 shadow-sm">
-      <BotAvatar hue={bot()?.hue ?? 1} mood="idle" size="sm" />
+    <View class="flex-row items-center gap-1.5 rounded-full border border-border bg-card py-1 pe-2.5 ps-1">
+      <BotAvatar hue={bot()?.hue ?? 1} mood="idle" name={bot()?.name} size="sm" />
       <Text class="text-[12px] font-medium text-foreground">{bot()?.name ?? "助手"}</Text>
       <Text class="text-[10.5px] text-faint">{bot()?.role ?? ""}</Text>
     </View>
@@ -590,8 +590,8 @@ export function TaskSession(props: { task: () => Task }) {
       {/* 还没有专员接手：小助在想 */
       }
       <If when={thinking()}>
-        <View class="flex-row items-center gap-2.5 rounded-[12px] border border-border bg-card px-4 py-3 shadow-sm">
-          <BotAvatar hue={router()?.hue ?? 5} mood="working" size="sm" />
+        <View class="flex-row items-center gap-2.5 rounded-[8px] border border-border bg-card px-4 py-3">
+          <BotAvatar hue={router()?.hue ?? 5} mood="working" name={router()?.name} size="sm" />
           <Text class="min-w-0 flex-1 text-[12px] text-muted-foreground">
             {task().state === "queued" ? "排队中，小助马上接手…" : "小助正在看这个活…"}
           </Text>

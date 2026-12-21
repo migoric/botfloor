@@ -38,8 +38,8 @@ function SectionHead(props: { label: string; note: string; icon: IconName }) {
   return (
     <View class="mb-3 flex-row items-center gap-2">
       <View class="size-[6px] shrink-0 rounded-[1px] bg-foreground/25" />
-      <Text class="shrink-0 text-[10.5px] font-semibold tracking-[0.02em] text-muted-foreground">{props.label}</Text>
-      <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">{props.note}</Text>
+      <Text class="shrink-0 text-[11.5px] font-semibold tracking-[0.01em] text-muted-foreground">{props.label}</Text>
+      <Text class="min-w-0 flex-1 truncate text-[11px] text-faint">{props.note}</Text>
       <Icon name={props.icon} class="size-3.5 tint-faint" />
     </View>
   );
@@ -48,8 +48,8 @@ function SectionHead(props: { label: string; note: string; icon: IconName }) {
 function ToolChip(props: { name: string; level: string }) {
   return (
     <View class={`flex-row items-center gap-1.5 rounded-[6px] px-2 py-1 ${LEVEL_TINT[props.level] ?? "bg-secondary text-foreground"}`}>
-      <Text class="text-[10.5px] font-semibold" style={{ fontFamily: MONO }}>{props.level}</Text>
-      <Text class="text-[12px]">{props.name}</Text>
+      <Text class="text-[11px] font-semibold" style={{ fontFamily: MONO }}>{props.level}</Text>
+      <Text class="text-[12.5px]">{props.name}</Text>
     </View>
   );
 }
@@ -57,8 +57,8 @@ function ToolChip(props: { name: string; level: string }) {
 function LevelLine(props: { level: string; why: string }) {
   return (
     <View class="flex-row gap-2">
-      <Text class="w-5 shrink-0 text-[10.5px] font-semibold text-foreground" style={{ fontFamily: MONO }}>{props.level}</Text>
-      <Text class="min-w-0 flex-1 text-[12px] leading-snug text-muted-foreground">{props.why}</Text>
+      <Text class="w-5 shrink-0 text-[11px] font-semibold text-foreground" style={{ fontFamily: MONO }}>{props.level}</Text>
+      <Text class="min-w-0 flex-1 text-[12.5px] leading-snug text-muted-foreground">{props.why}</Text>
     </View>
   );
 }
@@ -68,7 +68,7 @@ function GatewayCard(props: { policy: () => GatewayPolicyDto | null }) {
   return (
     <View
       testID="gov-gateway"
-      class="rounded-[12px] border border-border bg-card p-4 shadow-sm"
+      class="rounded-[8px] border border-border bg-card p-5"
       style={riseIn({ delay: 30, distance: 6, duration: 320 }).style}
     >
       <SectionHead label="工具网关" note="L0–L3 分级 · 模型无权自评" icon="check-circle" />
@@ -98,13 +98,13 @@ function MemoryRow(props: { item: () => MemoryDto["entries"][number] }) {
   return (
     <View class="flex-row items-start gap-2 border-b border-border/60 py-2 last:border-b-0">
       <View class="mt-0.5 w-9 shrink-0 rounded-[6px] bg-secondary px-1.5 py-0.5">
-        <Text class="text-center text-[10.5px] font-medium text-foreground">{TIER_LABEL[e().tier] ?? e().tier}</Text>
+        <Text class="text-center text-[11px] font-medium text-foreground">{TIER_LABEL[e().tier] ?? e().tier}</Text>
       </View>
       <View class="min-w-0 flex-1 gap-0.5">
-        <Text class="text-[12px] font-medium leading-snug text-foreground">{e().value}</Text>
-        <Text class="truncate text-[10.5px] text-faint" style={{ fontFamily: MONO }}>{e().key} · {e().source}</Text>
+        <Text class="text-[12.5px] font-medium leading-snug text-foreground">{e().value}</Text>
+        <Text class="truncate text-[11px] text-faint" style={{ fontFamily: MONO }}>{e().key} · {e().source}</Text>
       </View>
-      <Text class="shrink-0 text-[10.5px] text-faint">{e().origin}</Text>
+      <Text class="shrink-0 text-[11px] text-faint">{e().origin}</Text>
     </View>
   );
 }
@@ -114,7 +114,7 @@ function MemoryCard(props: { data: () => MemoryDto | null }) {
   return (
     <View
       testID="gov-memory"
-      class="rounded-[12px] border border-border bg-card p-4 shadow-sm"
+      class="rounded-[8px] border border-border bg-card p-5"
       style={riseIn({ delay: 70, distance: 6, duration: 320 }).style}
     >
       <SectionHead label="记忆系统" note="分层 · 来源可溯 · 可撤销" icon="sparkles" />
@@ -134,17 +134,17 @@ function AuditRow(props: { item: () => AuditDto["events"][number] }) {
   const e = () => props.item();
   return (
     <View class="flex-row items-start gap-2 border-b border-border/60 py-1.5 last:border-b-0">
-      <Text class="w-6 shrink-0 text-[10.5px] text-faint" style={{ fontFamily: MONO }}>{String(e().seq).padStart(3, "0")}</Text>
-      <Text class={`w-10 shrink-0 text-[10.5px] font-semibold ${e().decision === "deny" ? "text-destructive" : e().decision === "confirm" ? "text-approval" : "text-done"}`}>
+      <Text class="w-6 shrink-0 text-[11px] text-faint" style={{ fontFamily: MONO }}>{String(e().seq).padStart(3, "0")}</Text>
+      <Text class={`w-10 shrink-0 text-[11px] font-semibold ${e().decision === "deny" ? "text-destructive" : e().decision === "confirm" ? "text-approval" : "text-done"}`}>
         {DECISION_LABEL[e().decision] ?? e().decision}
       </Text>
       <View class="min-w-0 flex-1">
-        <Text class="text-[12px] leading-snug text-foreground">{e().action}</Text>
+        <Text class="text-[12.5px] leading-snug text-foreground">{e().action}</Text>
         <If when={typeof e().detail?.reason === "string" && (e().detail?.reason as string).length > 0}>
-          <Text class="truncate text-[10.5px] text-faint">{e().detail?.reason as string}</Text>
+          <Text class="truncate text-[11px] text-faint">{e().detail?.reason as string}</Text>
         </If>
       </View>
-      <Text class="shrink-0 text-[10.5px] text-faint" style={{ fontFamily: MONO }}>{e().traceId.slice(0, 8)}</Text>
+      <Text class="shrink-0 text-[11px] text-faint" style={{ fontFamily: MONO }}>{e().traceId.slice(0, 8)}</Text>
     </View>
   );
 }
@@ -154,7 +154,7 @@ function AuditCard(props: { data: () => AuditDto | null }) {
   return (
     <View
       testID="gov-audit"
-      class="rounded-[12px] border border-border bg-card p-4 shadow-sm"
+      class="rounded-[8px] border border-border bg-card p-5"
       style={riseIn({ delay: 110, distance: 6, duration: 320 }).style}
     >
       <SectionHead label="行为记录" note="append-only · 每一步都有 trace_id" icon="activity" />
@@ -177,10 +177,10 @@ export function GovernancePanel() {
         <View class="gap-1">
           <View class="flex-row items-center gap-2">
             <View class="size-[6px] rounded-[1px] bg-signal" />
-            <Text class="text-[10.5px] font-semibold tracking-[0.02em] text-muted-foreground">常驻型个人 Agent · 策略层</Text>
+            <Text class="text-[11.5px] font-semibold tracking-[0.01em] text-muted-foreground">常驻型个人 Agent · 策略层</Text>
           </View>
-          <Text class="text-[22px] font-semibold leading-[1.28] tracking-[-0.03em] text-foreground">治理与可观测</Text>
-          <Text class="text-[12px] leading-relaxed text-muted-foreground">
+          <Text class="text-[26px] font-semibold leading-[1.24] tracking-[-0.035em] text-foreground">治理与可观测</Text>
+          <Text class="text-[13px] leading-relaxed text-muted-foreground">
             工具分级、记忆分层、行为记录——都是 superdesk 上的真实策略层，模型只做模型擅长的事。
           </Text>
         </View>

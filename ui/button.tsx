@@ -14,9 +14,9 @@ export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-primary-foreground shadow-sm hover:-translate-y-px hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:bg-primary/80 active:shadow-sm disabled:opacity-40 disabled:shadow-none",
+    "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80 disabled:opacity-40",
   secondary:
-    "border border-border bg-card text-foreground shadow-sm hover:-translate-y-px hover:border-foreground/15 hover:bg-accent hover:shadow-md active:translate-y-0 active:bg-selected active:shadow-sm",
+    "border border-border bg-card text-foreground hover:border-foreground/25 hover:bg-accent active:bg-selected",
   ghost: "text-muted-foreground hover:bg-foreground/5 hover:text-foreground active:bg-selected",
   danger: "text-destructive hover:bg-destructive/10 active:bg-destructive/15",
 };
@@ -29,7 +29,7 @@ const SIZE: Record<ButtonSize, string> = {
 };
 
 const MOTION =
-  "transition-[transform,background-color,border-color,color,box-shadow,opacity] duration-200 ease-out active:scale-[0.97] motion-reduce:active:scale-100 motion-reduce:hover:translate-y-0";
+  "transition-[background-color,border-color,color] duration-150 ease-out";
 
 export function Button(props: {
   label: string;

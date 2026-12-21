@@ -1,35 +1,23 @@
-import { colorScheme, createMotion, effect, View } from "nsh";
+import { createMotion, effect, Text, View } from "nsh";
 import type { BotMood } from "../features/store";
 
 /**
- * bot 头像：一块圆脸 + 两只眼睛 + 一张嘴，没有渐变背景、没有光晕、没有角标。
- * 身份色只出现在这一处和详情里；状态是旁边文字和圆点的事，不往脸上叠东西。
- * - paper（默认，白面/面板上）：25% 淡彩脸 + 身份色五官；
- * - ink（侧栏上）：整块身份色的圆章 + 白色五官 + 顶部一道柔光，像一枚系统彩色头像。
- * 在忙：慢慢呼吸。失败：摇一下头。其余时候不动。
+ * bot 头像（v22）：一枚单色线性字标方章，取代 v15 以来的彩色圆脸。
+ *
+ * 圆脸 + 五官是整套界面里最「消费级 / AI 玩具」的一处，和克制专业的目标冲突。
+ * v22 改成：中性底的小方块 + 名字末字（研 / 墨 / 操…）+ 右下角一枚 3px 身份色点。
+ * 身份色只在那一个点上，不再铺满整张脸；状态靠极轻的呼吸 / 摇头表达，不叠色。
  */
 
 export type AvatarSize = "sm" | "md" | "lg";
 export type AvatarSurface = "paper" | "ink";
 
-const BOX: Record<AvatarSize, string> = { sm: "size-6", md: "size-7", lg: "size-9" };
-const EYE: Record<AvatarSize, string> = { sm: "size-[2.5px]", md: "size-[3px]", lg: "size-1" };
-const GAP: Record<AvatarSize, string> = { sm: "gap-[3.5px]", md: "gap-1", lg: "gap-1.5" };
-const MOUTH: Record<AvatarSize, string> = {
-  sm: "h-px w-1.5 mt-[2px]",
-  md: "h-[1.5px] w-[7px] mt-[2px]",
-  lg: "h-[1.5px] w-2 mt-1",
-};
+const BOX: Record<AvatarSize, string> = { sm: "size-[22px]", md: "size-[26px]", lg: "size-[32px]" };
+const GLYPH: Record<AvatarSize, string> = { sm: "text-[11px]", md: "text-[12px]", lg: "text-[14px]" };
+const DOT: Record<AvatarSize, string> = { sm: "size-[3px]", md: "size-[3.5px]", lg: "size-[4px]" };
 
-const FACE_PAPER: Record<number, string> = {
-  1: "bg-chart-1/25",
-  2: "bg-chart-2/25",
-  3: "bg-chart-3/25",
-  4: "bg-chart-4/25",
-  5: "bg-chart-5/25",
-};
-
-const FACE_INK: Record<number, string> = {
+/** 身份色点：只有这一枚点带色，用来在名册里一眼分人 */
+const HUE_DOT: Record<number, string> = {
   1: "bg-chart-1",
   2: "bg-chart-2",
   3: "bg-chart-3",
@@ -37,25 +25,24 @@ const FACE_INK: Record<number, string> = {
   5: "bg-chart-5",
 };
 
-const INK_PAPER: Record<number, string> = {
-  1: "bg-chart-1",
-  2: "bg-chart-2",
-  3: "bg-chart-3",
-  4: "bg-chart-4",
-  5: "bg-chart-5",
-};
+/** 取名字的末字作字标：「小研」→「研」，「Bot」→「t」→ 大写 T */
+function glyph(name: string | undefined): string {
+  if (!name) return "∙";
+  const chars = Array.from(name.trim());
+  if (chars.length === 0) return "∙";
+  const last = chars[chars.length - 1] ?? "∙";
+  return /[a-z]/.test(last) ? last.toUpperCase() : last;
+}
 
-/** 侧栏头像（整块身份色圆章）的五官恒为白色：两套主题下都靠白五官撑住对比，不跟 primary-foreground 翻色 */
-const INK_INK_STYLE = { backgroundColor: "#ffffff" };
-
-const PAPER_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.14) 46%, rgba(0,0,0,0.05) 100%)";
-const INK_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.05) 46%, rgba(0,0,0,0.12) 100%)";
-
-export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize; surface?: AvatarSurface }) {
+export function BotAvatar(props: {
+  hue: number;
+  mood: BotMood;
+  name?: string;
+  size?: AvatarSize;
+  surface?: AvatarSurface;
+}) {
   const size = () => props.size ?? "md";
   const onInk = () => props.surface === "ink";
-  const face = () => (onInk() ? FACE_INK[props.hue] : FACE_PAPER[props.hue]) ?? (onInk() ? FACE_INK[1] : FACE_PAPER[1]);
-  const ink = () => (INK_PAPER[props.hue] ?? INK_PAPER[1]);
   const motion = createMotion({});
 
   effect(() => {
@@ -66,20 +53,22 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
   });
 
   return (
-    <View class="relative" style={motion.style}>
+    <View class="relative shrink-0" style={motion.style}>
       <View
-        class={`items-center justify-center rounded-full ${BOX[size()]} ${onInk() ? `${face()} shadow-sm` : `${face()} border border-foreground/5`}`}
-        style={{
-          backgroundImage: onInk() ? INK_GLAZE : colorScheme() === "dark" ? "linear-gradient(154deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 46%, rgba(0,0,0,0.10) 100%)" : PAPER_GLAZE,
-          boxShadow: onInk() ? "0 1px 2px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.3)" : undefined,
-        }}
+        class={`items-center justify-center rounded-[6px] border ${BOX[size()]} ${
+          onInk() ? "border-foreground/10 bg-background" : "border-border bg-secondary"
+        }`}
       >
-        <View class={`flex-row items-center ${GAP[size()]}`}>
-          <View class={`rounded-full ${EYE[size()]} ${onInk() ? "" : ink()}`} style={onInk() ? INK_INK_STYLE : undefined} />
-          <View class={`rounded-full ${EYE[size()]} ${onInk() ? "" : ink()}`} style={onInk() ? INK_INK_STYLE : undefined} />
-        </View>
-        <View class={`rounded-full opacity-60 ${MOUTH[size()]} ${onInk() ? "" : ink()}`} style={onInk() ? INK_INK_STYLE : undefined} />
+        <Text class={`${GLYPH[size()]} font-semibold leading-none tracking-[-0.02em] text-muted-foreground`}>
+          {glyph(props.name)}
+        </Text>
       </View>
+      {/* 身份色点：压在右下角，跨出字标方块半步 */}
+      <View
+        class={`absolute -bottom-px -end-px rounded-full ring-1 ring-background ${DOT[size()]} ${
+          HUE_DOT[props.hue] ?? HUE_DOT[1]
+        }`}
+      />
     </View>
   );
 }

@@ -295,9 +295,21 @@ v19/v20 把视觉做成了「墨与信号」；这一轮把 superdesk 新落地�
 - **视图装配**：`ViewId` 加 `"governance"`，`openGovernance()`；`App.tsx` 的 `ViewStage` 加一个 `GovernancePanel` 分支，复用 v19 的 360ms `SETTLE` 入场。
 - **验证**：`nsh check` 0 错；`nsh test` **48/48**（零回归）；治理面板逐屏截图见 `screenshot-v21-governance.png`（真实数据：2 条规矩 → 2 条 profile 记忆 + 2 条审计）。
 
+## v22：骨架重构 —— 从「上色 Web 后台」到克制桌面工具
+
+v19/v20/v21 三轮都在配色和微动效上打补丁，骨架没动：满屏描边卡片 + 彩色圆脸头像 + 三栏各自填满 + 10.5px 碎字，越看越像 Web 后台。这一轮动结构——**双栏主舞台 + 大留白 + 拉开字阶 + 去卡片描边改细分隔线 + 单色线性字标**，功能与路由零改动。
+
+- **色板去米黄**：`theme.json` 换冷中性灰白——浅色 `background #f7f7f8` / `card #ffffff` / `foreground #18181b` / `faint #696972`；深色 `background #0c0c0e` / `card #161619`。状态色全部过 4.5:1（审批 `#a34a08`、完成 `#146c43`、信号墨 `#b93d0a`）。橙色从「徽章/进度/标签/头像到处都有」收敛成只剩审批、待批、进度、焦点四类语义。
+- **头像去低幼感**：`ui/avatar.tsx` 的彩色圆脸 + 五官改成单色线性字标方块（首字缩写）+ 一枚极小身份色点；`BotAvatar` 新增 `name` 参数，sidebar / inspector / session / phone / hive / market / bot-form 全部调用点传入。
+- **侧栏去墨药丸**：删掉滑动墨签（`tagY` / `tagOpacity` 弹簧）、`INK_PILL_SHADOW`、墨块图标底；选中改为细线 + 浅底 + 墨字，图标单色。分区标题 10.5→11px、入口主标题 12→13px、副标题 10.5→11px。
+- **主舞台去卡片堆叠**：任务行从「悬浮白卡 + 选中橙竖条」改为透明行 + 细线分组；详情面板规格卡 / 审批卡 / 结果卡全部去 `shadow`，圆角 12→8px，内容区 padding 加大（px-7→px-9）；标题 26→30px、正文 12→13px、分组标题 10.5→11.5px。
+- **全局去阴影**：按钮去 hover 上浮与底影、键帽去底影、品牌章去渐变改极简墨方块、派活卡 / 搜索框 / 自动化 / 蜂巢 / 市场 / 会话卡的 `shadow-sm` 与 `-translate-y-px` 全部清掉；只保留浮层（命令面板 / popover）的 `shadow-lg` 和输入框聚焦的 `border-ring` 反馈。
+- **动效收敛**：`ui/atmosphere.ts` 去掉 88pt 坐标格与暖光，改极简中性留白底；`ROW` 过渡从 `transform,box-shadow` 收窄为 `background-color,border-color,color` 150ms。
+- **验证**：`nsh check .` 0 错；`nsh test .` **48/48**（1m 7s，零回归）；6 张 `screenshot-v22-*.png`（浅色主界面 / 治理 / 蜂巢 / 会话 + 深色主界面 / 治理，`nsh.json` 临时 `"appearance": "dark"` 验完已还原，`git diff nsh.json` 为空）。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
-> 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v19（墨与信号）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
+> 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v22（骨架重构：冷灰白 + 无阴影 + 字标头像）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
 
 **v12 定了两块色面（墨色侧栏 + 米纸工作区）和「界面无衬线、文档用衬线」；v13 对标 Linear / Things 3 / Raycast / Claude Code 的成熟桌面产品，把骨架补成真正有结构的工具（短号、规格带、活动时间线、命令预览、结果纸卡、失败重试、命令面板）；v14 不加控件，把已有的面做成有材质、有光、有手感的界面——纸有窗光和纤维，墨侧栏有漆面高光，选中的是一枚会滑动的象牙签，出现 / 切换 / 按下都有方向、有重量、不弹跳。**
 
@@ -465,6 +477,12 @@ screenshot-v20-bot-new.png        新建 bot 表单（v20）
 screenshot-v20-session.png        会话模式（v20）
 screenshot-v21-governance.png    治理面板（v21）：工具网关 L0-L3 + 记忆分层 + append-only 行为记录（真实数据）
 screenshot-v21-main.png           桌面浅色（v21）：侧栏新增「治理」入口
+screenshot-v22-main.png           桌面浅色（v22）：冷灰白纸面 + 单色字标头像 + 无阴影细线 + 拉开字阶
+screenshot-v22-governance.png     治理面板（v22）：去卡片堆叠、细线分区
+screenshot-v22-hive.png           蜂巢（v22）：字标头像取代圆脸，六边形去阴影
+screenshot-v22-session.png        会话模式（v22）：时间线去卡片、正文放大
+screenshot-v22-dark-main.png      桌面深色（v22）：#0c0c0e 底 + #161619 卡 + 细线
+screenshot-v22-dark-governance.png 治理面板（深色，v22）
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。

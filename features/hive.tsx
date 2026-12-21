@@ -261,7 +261,7 @@ function HexBotCell(props: { bot: () => HiveBotDto; router: boolean; index: numb
         class="relative items-center justify-center bg-transparent transition-transform duration-200 ease-out hover:scale-[1.03] active:scale-[0.97] motion-reduce:hover:scale-100 motion-reduce:active:scale-100"
         style={{ width: CELL_W, height: CELL_H }}
       >
-        <BotAvatar hue={bot().hue} mood={moodOf(bot())} size={props.router ? "lg" : "md"} />
+        <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size={props.router ? "lg" : "md"} />
         <Text
           class={`truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] ${
             props.router ? "text-primary-foreground" : "text-foreground"
@@ -357,7 +357,7 @@ function HiveHeader() {
         <BaseButton
           testID="quick-open-hive"
           onPress={() => openQuick()}
-          class="h-9 shrink-0 flex-row items-center gap-2 rounded-[12px] bg-primary px-3 shadow-sm transition-[background-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-px hover:bg-primary/90 hover:shadow-md active:translate-y-0 active:scale-[0.97] motion-reduce:active:scale-100"
+          class="h-9 shrink-0 flex-row items-center gap-2 rounded-[8px] bg-primary px-3 transition-colors duration-200 ease-out hover:bg-primary/90"
         >
           <Icon name="zap" class="size-4 tint-signal" />
           <Text class="text-[12px] font-medium text-primary-foreground">快捷派活</Text>
@@ -395,7 +395,7 @@ function TaskLine(props: { task: () => Task; showBot?: boolean }) {
     >
       <If when={props.showBot !== false} else={<View class="mt-[4px] size-2.5 shrink-0" />}>
         <View class="mt-[3px]">
-          <BotAvatar hue={bot()?.hue ?? 1} mood={waiting() ? "waiting" : "idle"} size="sm" />
+          <BotAvatar hue={bot()?.hue ?? 1} mood={waiting() ? "waiting" : "idle"} name={bot()?.name} size="sm" />
         </View>
       </If>
       <View class="min-w-0 flex-1 gap-1">
@@ -451,7 +451,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       </View>
 
       <View class="flex-row items-center gap-3">
-        <BotAvatar hue={bot().hue} mood={moodOf(bot())} size="lg" />
+        <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size="lg" />
         <View class="min-w-0 flex-1 gap-0.5">
           <Text class="truncate text-[22px] font-semibold leading-7 tracking-[-0.02em] text-foreground">
             {bot().name}
@@ -474,7 +474,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         <View class="flex-row flex-wrap gap-1.5">
           <Each of={bot().skills.length > 0 ? bot().skills : ["通用文本"]} key={(s) => s}>
             {(skill) => (
-              <Text class="rounded-full border border-border bg-card px-2 py-0.5 text-[12px] text-foreground shadow-sm">
+              <Text class="rounded-full border border-border bg-card px-2 py-0.5 text-[12px] text-foreground">
                 {skill()}
               </Text>
             )}
@@ -568,7 +568,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
               {(rule) => (
                 <View
                   testID={`rule-${rule().id}`}
-                  class="flex-row items-start gap-1.5 rounded-[8px] border border-border/70 bg-card px-2.5 py-1.5 shadow-sm"
+                  class="flex-row items-start gap-1.5 rounded-[8px] border border-border/70 bg-card px-2.5 py-1.5"
                 >
                   <Icon name="hexagon" class="mt-0.5 size-3 shrink-0 tint-signal-ink/80" />
                   <Text class="min-w-0 flex-1 text-[12px] leading-relaxed text-foreground">{rule().text}</Text>
@@ -588,15 +588,15 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       </View>
 
       <View class="flex-row gap-2">
-        <View class="min-w-0 flex-1 gap-0.5 rounded-[8px] border border-border/70 bg-card px-3 py-2 shadow-sm">
+        <View class="min-w-0 flex-1 gap-0.5 rounded-[8px] border border-border/70 bg-card px-3 py-2">
           <Text class="text-[10.5px] text-faint">经手任务</Text>
           <Text class="text-[18px] font-semibold tabular-nums text-foreground">{bot().stats.total}</Text>
         </View>
-        <View class="min-w-0 flex-1 gap-0.5 rounded-[8px] border border-border/70 bg-card px-3 py-2 shadow-sm">
+        <View class="min-w-0 flex-1 gap-0.5 rounded-[8px] border border-border/70 bg-card px-3 py-2">
           <Text class="text-[10.5px] text-faint">完成</Text>
           <Text class="text-[18px] font-semibold tabular-nums text-foreground">{bot().stats.done}</Text>
         </View>
-        <View class="min-w-0 flex-1 gap-0.5 rounded-[8px] border border-border/70 bg-card px-3 py-2 shadow-sm">
+        <View class="min-w-0 flex-1 gap-0.5 rounded-[8px] border border-border/70 bg-card px-3 py-2">
           <Text class="text-[10.5px] text-faint">tokens</Text>
           <Text class="text-[18px] font-semibold tabular-nums text-foreground">{formatTokens(bot().stats.tokens)}</Text>
         </View>
@@ -666,7 +666,7 @@ function HiveAside() {
                 <If
                   when={active().length > 0}
                   else={
-                    <View class="gap-3 rounded-[12px] border border-border bg-card px-4 py-4 shadow-sm">
+                    <View class="gap-3 rounded-[8px] border border-border bg-card px-4 py-4">
                       <View class="gap-1">
                         <Text class="text-[14px] font-medium text-foreground">蜂巢很安静</Text>
                         <Text class="text-[12px] leading-relaxed text-muted-foreground">

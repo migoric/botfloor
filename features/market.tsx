@@ -36,7 +36,7 @@ function Tab(props: { id: "team" | "single"; label: string; count: number }) {
       testID={`market-tab-${props.id}`}
       onPress={() => marketTab.set(props.id)}
       class={`h-7 flex-row items-center gap-1.5 rounded-[8px] px-3 transition-[background-color,color,transform] duration-200 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
-        on() ? "bg-primary shadow-sm" : "hover:bg-foreground/5"
+        on() ? "bg-primary" : "hover:bg-foreground/5"
       }`}
     >
       <Text class={`text-[12px] ${on() ? "font-medium text-primary-foreground" : "text-muted-foreground"}`}>
@@ -69,7 +69,7 @@ function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
   return (
     <View
       testID={`market-team-${t().id}`}
-      class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-px hover:border-foreground/15 hover:shadow-md`}
+      class={`${CARD_W} gap-2.5 rounded-[8px] border border-border bg-card p-3.5 transition-colors duration-200 ease-out hover:border-foreground/25`}
       style={enter.style}
     >
       <View class="flex-row items-center gap-2">
@@ -86,7 +86,7 @@ function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
         <Each of={t().bots} key={(b) => b.name}>
           {(b, i) => (
             <View class="flex-row items-center gap-2">
-              <BotAvatar hue={b().hue ?? 4} mood="idle" size="sm" />
+              <BotAvatar hue={b().hue ?? 4} mood="idle" name={b().name} size="sm" />
               <View class="w-[64px] shrink-0 flex-row items-center gap-1">
                 <Text class="min-w-0 truncate text-[12px] font-medium text-foreground">{b().name}</Text>
                 <If when={i() === 0}>
@@ -125,11 +125,11 @@ function SingleCard(props: { single: () => MarketSingleDto; index?: number }) {
   return (
     <View
       testID={`market-single-${s().id}`}
-      class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 ease-out hover:-translate-y-px hover:border-foreground/15 hover:shadow-md`}
+      class={`${CARD_W} gap-2.5 rounded-[8px] border border-border bg-card p-3.5 transition-colors duration-200 ease-out hover:border-foreground/25`}
       style={enter.style}
     >
       <View class="flex-row items-center gap-2.5">
-        <BotAvatar hue={s().hue ?? 4} mood="idle" size="md" />
+        <BotAvatar hue={s().hue ?? 4} mood="idle" name={s().name} size="md" />
         <View class="min-w-0 flex-1 gap-0.5">
           <View class="flex-row items-center gap-1.5">
             <Text class="truncate text-[12px] font-semibold text-foreground">{s().name}</Text>

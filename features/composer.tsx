@@ -274,7 +274,7 @@ export function Composer() {
   });
   return (
     <View class="shrink-0 px-5 pb-3 pt-1">
-      <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm transition-[border-color,box-shadow] duration-200 ease-out hover:border-foreground/15 focus-within:shadow-md">
+      <View class="overflow-hidden rounded-[8px] border border-border bg-card transition-colors duration-200 ease-out hover:border-foreground/20 focus-within:border-ring">
         <View class="h-11 flex-row items-center gap-2.5 ps-3.5 pe-2">
           <Text
             class="shrink-0 text-[18px] font-semibold leading-none text-signal-ink"
@@ -294,7 +294,7 @@ export function Composer() {
             submitBehavior="submit"
             returnKeyType="send"
             placeholder="派一个活…"
-            class="h-10 min-w-0 flex-1 bg-transparent px-0 text-[12px] text-foreground placeholder:text-faint"
+            class="h-10 min-w-0 flex-1 bg-transparent px-0 text-[13px] text-foreground placeholder:text-faint"
           />
 
           <If when={hasDraft()} else={<Kbd label="⏎" class="me-1" />}>

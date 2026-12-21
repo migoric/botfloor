@@ -1,4 +1,4 @@
-import { createAnimatedValue, effect, Scroll, Text, View } from "nsh";
+import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { IconButton } from "../ui/button";
@@ -31,11 +31,10 @@ import {
 } from "./store";
 
 /**
- * 侧栏（v19「墨与信号」）：骨白偏灰的列表列，选中项是一枚墨色药丸——
- * 任务四视图共用一枚绝对定位的墨签，切换时用弹簧（stiffness 380 / damping 30）滑到新行；
- * 选了某个 bot 时墨签淡出，那张墨药丸换到助手行上；蜂巢 / 自动化选中时同样是墨块，图标亮成信号橙。
- * 未选中的行只有骨白面上的微弱白晕 hover，没有任何蓝色。
- * 小码没登录时，第二行直接换成橙色的「Claude Code 未登录」，不另起一行。
+ * 侧栏（v22「白纸与秩序」）：中性浅灰的导航列，选中项是一枚白底卡片 + 左侧墨色细轨——
+ * 不再有骨白暖光、墨药丸堆叠阴影和滑动弹簧签。选中靠：白底、1px 细边、左侧 2px 墨轨、
+ * 文字转墨。全部视图共用一套朴素的行样式，切换零位移，只有颜色过渡。
+ * 身份色收敛到头像右下角一点和极少数状态点，不再铺满整行。
  */
 
 const NAV: { id: FilterId; label: string; icon: IconName }[] = [
@@ -45,21 +44,12 @@ const NAV: { id: FilterId; label: string; icon: IconName }[] = [
   { id: "done", label: "已结束", icon: "check-circle" },
 ];
 
-/** 导航行高 32 + 间距 2：墨签每次滑 34pt */
-const NAV_PITCH = 34;
+const ROW = "w-full flex-row items-center transition-[background-color,color] duration-200 ease-out";
 
-const ROW = "w-full flex-row items-center transition-[background-color,color,transform,box-shadow] duration-200 ease-out";
+const SECTION_LABEL = "text-[11px] font-semibold tracking-[0.02em] text-sidebar-muted-foreground";
 
-const SECTION_LABEL = "text-[10.5px] font-semibold tracking-[0.02em] text-sidebar-muted-foreground";
-
-/** 墨药丸的落影：贴地一层 + 顶部一线内高光（浅色侧栏上的「压下去」的重量） */
-const INK_PILL_SHADOW = "0 2px 5px rgba(14,14,16,0.24), 0 1px 1px rgba(14,14,16,0.16), inset 0 1px 0 rgba(255,255,255,0.10)";
-
-function navIndex(): number {
-  if (view() !== "tasks" || botFilter() !== null) return -1;
-  const i = NAV.findIndex((n) => n.id === filter());
-  return i < 0 ? 0 : i;
-}
+/** 选中行的左侧墨轨：2px 竖线，从上下各内缩 8pt，安静地标出「你在这里」 */
+const SELECT_RAIL = "absolute start-0 top-2 bottom-2 w-[2px] rounded-full bg-foreground";
 
 /** 侧栏顶部的「蜂巢」入口：不只是一个视图切换，它带着此刻蜂巢里的动静（在飞 / 待批） */
 function HiveEntry() {
@@ -70,33 +60,33 @@ function HiveEntry() {
     <BaseButton
       testID="nav-hive"
       onPress={openHive}
-      class={`h-[46px] flex-row items-center gap-2.5 rounded-[12px] px-2.5 active:scale-[0.985] motion-reduce:active:scale-100 ${ROW} ${
-        selected()
-          ? "bg-sidebar-active shadow-md"
-          : "hover:bg-card/70 hover:shadow-sm active:bg-card"
+      class={`relative h-[46px] flex-row items-center gap-2.5 rounded-[8px] px-2.5 ${ROW} ${
+        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
-      style={selected() ? { boxShadow: INK_PILL_SHADOW } : undefined}
     >
+      <If when={selected()}>
+        <View class={SELECT_RAIL} />
+      </If>
       <View
-        class={`size-8 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 ${
-          selected() ? "bg-sidebar-active-foreground/10" : "bg-foreground/[0.055]"
+        class={`size-8 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 ${
+          selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
         }`}
       >
         <Icon
           name="hexagon"
-          class={`size-[18px] ${selected() ? "tint-signal" : "tint-sidebar-muted-foreground"}`}
+          class={`size-[18px] ${selected() ? "tint-foreground" : "tint-sidebar-muted-foreground"}`}
         />
       </View>
       <View class="min-w-0 flex-1 flex-col gap-0.5">
         <Text
-          class={`text-[12px] leading-none tracking-[-0.01em] ${
+          class={`text-[13px] leading-none tracking-[-0.01em] ${
             selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
           }`}
         >
           蜂巢
         </Text>
         <Text
-          class={`truncate text-[10.5px] leading-none ${
+          class={`truncate text-[11px] leading-none ${
             selected() ? "text-sidebar-active-foreground/60" : "text-sidebar-muted-foreground"
           }`}
         >
@@ -112,7 +102,7 @@ function HiveEntry() {
           }`}
         >
           <Text
-            class={`text-[10.5px] font-semibold tabular-nums ${
+            class={`text-[11px] font-semibold tabular-nums ${
               selected() ? "text-sidebar-active-foreground" : "text-signal-foreground"
             }`}
           >
@@ -131,28 +121,30 @@ function GovernanceEntry() {
     <BaseButton
       testID="nav-governance"
       onPress={openGovernance}
-      class={`h-[40px] flex-row items-center gap-2.5 rounded-[12px] px-2.5 active:scale-[0.985] motion-reduce:active:scale-100 ${ROW} ${
-        selected() ? "bg-sidebar-active shadow-md" : "hover:bg-card/70 hover:shadow-sm active:bg-card"
+      class={`relative h-[40px] flex-row items-center gap-2.5 rounded-[8px] px-2.5 ${ROW} ${
+        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
-      style={selected() ? { boxShadow: INK_PILL_SHADOW } : undefined}
     >
+      <If when={selected()}>
+        <View class={SELECT_RAIL} />
+      </If>
       <View
-        class={`size-7 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 ${
-          selected() ? "bg-sidebar-active-foreground/10" : "bg-foreground/[0.055]"
+        class={`size-7 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 ${
+          selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
         }`}
       >
-        <Icon name="activity" class={`size-4 ${selected() ? "tint-signal" : "tint-sidebar-muted-foreground"}`} />
+        <Icon name="activity" class={`size-4 ${selected() ? "tint-foreground" : "tint-sidebar-muted-foreground"}`} />
       </View>
       <View class="min-w-0 flex-1 flex-col gap-0.5">
         <Text
-          class={`text-[12px] leading-none tracking-[-0.01em] ${
+          class={`text-[13px] leading-none tracking-[-0.01em] ${
             selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
           }`}
         >
           治理
         </Text>
         <Text
-          class={`truncate text-[10.5px] leading-none ${
+          class={`truncate text-[11px] leading-none ${
             selected() ? "text-sidebar-active-foreground/60" : "text-sidebar-muted-foreground"
           }`}
         >
@@ -171,28 +163,30 @@ function AutomationEntry() {
     <BaseButton
       testID="nav-automations"
       onPress={openAutomations}
-      class={`h-[40px] flex-row items-center gap-2.5 rounded-[12px] px-2.5 active:scale-[0.985] motion-reduce:active:scale-100 ${ROW} ${
-        selected() ? "bg-sidebar-active shadow-md" : "hover:bg-card/70 hover:shadow-sm active:bg-card"
+      class={`relative h-[40px] flex-row items-center gap-2.5 rounded-[8px] px-2.5 ${ROW} ${
+        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
-      style={selected() ? { boxShadow: INK_PILL_SHADOW } : undefined}
     >
+      <If when={selected()}>
+        <View class={SELECT_RAIL} />
+      </If>
       <View
-        class={`size-7 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 ${
-          selected() ? "bg-sidebar-active-foreground/10" : "bg-foreground/[0.055]"
+        class={`size-7 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 ${
+          selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
         }`}
       >
-        <Icon name="clock" class={`size-4 ${selected() ? "tint-signal" : "tint-sidebar-muted-foreground"}`} />
+        <Icon name="clock" class={`size-4 ${selected() ? "tint-foreground" : "tint-sidebar-muted-foreground"}`} />
       </View>
       <View class="min-w-0 flex-1 flex-col gap-0.5">
         <Text
-          class={`text-[12px] leading-none tracking-[-0.01em] ${
+          class={`text-[13px] leading-none tracking-[-0.01em] ${
             selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
           }`}
         >
           自动化
         </Text>
         <Text
-          class={`truncate text-[10.5px] leading-none ${
+          class={`truncate text-[11px] leading-none ${
             selected() ? "text-sidebar-active-foreground/60" : "text-sidebar-muted-foreground"
           }`}
         >
@@ -220,23 +214,26 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       testID={`nav-${props.id}`}
       selected={selected()}
       onPress={() => setFilter(props.id)}
-      class={`h-8 gap-2.5 rounded-[8px] px-2.5 active:scale-[0.98] motion-reduce:active:scale-100 ${ROW} ${
-        selected() ? "" : "hover:bg-card/60 active:bg-card"
+      class={`relative h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${
+        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
+      <If when={selected()}>
+        <View class={SELECT_RAIL} />
+      </If>
       <Icon
         name={props.icon}
         class={`size-4 transition-colors duration-200 ${
           selected()
-            ? "tint-signal"
+            ? "tint-foreground"
             : attention()
               ? "tint-sidebar-warn"
               : "tint-sidebar-muted-foreground"
         }`}
       />
       <Text
-        class={`flex-1 text-[12px] transition-colors duration-200 ${
-          selected() ? "font-medium text-sidebar-active-foreground" : "text-sidebar-foreground/85"
+        class={`flex-1 text-[13px] transition-colors duration-200 ${
+          selected() ? "font-semibold text-sidebar-active-foreground" : "text-sidebar-foreground/90"
         }`}
       >
         {props.label}
@@ -244,7 +241,7 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       <Text
         class={`min-w-5 text-end text-[12px] tabular-nums transition-colors duration-200 ${
           selected()
-            ? "text-sidebar-active-foreground/55"
+            ? "text-sidebar-active-foreground/60"
             : attention()
               ? "font-semibold text-sidebar-warn"
               : "text-sidebar-muted-foreground"
@@ -285,17 +282,17 @@ function BotRow(props: { bot: () => Bot }) {
         view.set("tasks");
         botFilter.set(selected() ? null : bot().id);
       }}
-      class={`h-11 gap-2.5 rounded-[8px] px-2 active:scale-[0.98] motion-reduce:active:scale-100 ${ROW} ${
-        selected()
-          ? "bg-sidebar-active text-sidebar-active-foreground shadow-md"
-          : "hover:bg-card/70 active:bg-card"
+      class={`relative h-11 gap-2.5 rounded-[8px] px-2 ${ROW} ${
+        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
-      style={selected() ? { boxShadow: INK_PILL_SHADOW } : undefined}
     >
-      <BotAvatar hue={bot().hue} mood={mood()} size="md" surface="ink" />
+      <If when={selected()}>
+        <View class={SELECT_RAIL} />
+      </If>
+      <BotAvatar hue={bot().hue} mood={mood()} name={bot().name} size="md" surface="ink" />
       <View class="min-w-0 flex-1 flex-col gap-1">
         <Text
-          class={`truncate text-[12px] leading-none transition-colors duration-200 ${
+          class={`truncate text-[13px] leading-none transition-colors duration-200 ${
             selected() ? "font-medium text-sidebar-active-foreground" : "text-sidebar-foreground"
           }`}
         >
@@ -305,7 +302,7 @@ function BotRow(props: { bot: () => Bot }) {
           when={hint() !== null}
           else={
             <Text
-              class={`truncate text-[12px] leading-none transition-colors duration-200 ${
+              class={`truncate text-[13px] leading-none transition-colors duration-200 ${
                 selected() ? "text-sidebar-active-foreground/55" : "text-sidebar-muted-foreground"
               }`}
             >
@@ -338,20 +335,6 @@ export function Sidebar() {
     conn() === "offline" ? "未连接 superdesk" : conn() === "connecting" ? "正在连接 superdesk…" : "已连接 superdesk";
   const host = API_BASE.replace(/^https?:\/\//, "");
 
-  // 墨色选中签：一枚绝对定位的底片，切换视图时用弹簧滑到新的行位；选了 bot 就淡出
-  const first = navIndex();
-  const tagY = createAnimatedValue((first >= 0 ? first : 0) * NAV_PITCH);
-  const tagOpacity = createAnimatedValue(0);
-  effect(() => {
-    const idx = navIndex();
-    if (idx >= 0) {
-      void tagY.spring(idx * NAV_PITCH, { stiffness: 380, damping: 30, mass: 0.9 });
-      void tagOpacity.timing(1, { duration: 180 });
-    } else {
-      void tagOpacity.timing(0, { duration: 140 });
-    }
-  });
-
   return (
     <View class="relative flex-1 border-r border-sidebar-border" style={{ backgroundImage: sidebarSheen() }}>
       <TitleBar class="h-[52px] shrink-0">
@@ -367,10 +350,10 @@ export function Sidebar() {
           testID="sidebar-search"
           accessibilityLabel="搜索任务"
           onPress={focusSearch}
-          class={`h-8 gap-2.5 rounded-[8px] border border-sidebar-border/80 bg-card/60 px-2.5 hover:bg-card hover:shadow-sm active:scale-[0.99] active:bg-card motion-reduce:active:scale-100 ${ROW}`}
+          class={`h-8 gap-2.5 rounded-[8px] border border-sidebar-border/80 bg-card/60 px-2.5 hover:bg-card active:bg-card ${ROW}`}
         >
           <Icon name="search" class="size-4 tint-sidebar-muted-foreground" />
-          <Text class="flex-1 text-[12px] text-sidebar-muted-foreground">搜索任务</Text>
+          <Text class="flex-1 text-[13px] text-sidebar-muted-foreground">搜索任务</Text>
           <Kbd label="⌘F" tone="ink" />
         </BaseButton>
       </View>
@@ -387,22 +370,10 @@ export function Sidebar() {
             <View class="size-[5px] shrink-0 rounded-[1px] bg-sidebar-foreground/30" />
             <Text class={SECTION_LABEL}>任务</Text>
           </View>
-          <View class="relative">
-            {/* 滑动的墨签：压在四项下面，不接指针 */}
-            <View
-              class="absolute left-0 right-0 top-0 h-8 rounded-[8px] bg-sidebar-active"
-              style={{
-                pointerEvents: "none",
-                translate: [0, tagY],
-                opacity: tagOpacity,
-                boxShadow: INK_PILL_SHADOW,
-              }}
-            />
-            <View class="gap-0.5">
-              <Each of={NAV} key={(n) => n.id}>
-                {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
-              </Each>
-            </View>
+          <View class="gap-0.5">
+            <Each of={NAV} key={(n) => n.id}>
+              {(nav) => <NavItem id={nav().id} label={nav().label} icon={nav().icon} />}
+            </Each>
           </View>
         </View>
 
@@ -456,7 +427,7 @@ export function Sidebar() {
             {label()}
           </Text>
           <Text
-            class="truncate text-[10.5px] leading-none tabular-nums text-sidebar-muted-foreground"
+            class="truncate text-[11px] leading-none tabular-nums text-sidebar-muted-foreground"
             style={{ fontFamily: MONO }}
           >
             {host}
