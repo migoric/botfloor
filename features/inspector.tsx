@@ -14,6 +14,7 @@ import {
   botById,
   botMood,
   detailMode,
+  detailOpen,
   elapsed,
   formatClock,
   formatTokens,
@@ -296,6 +297,14 @@ export function TaskDetail(props: { task: () => Task }) {
     <View class="min-h-0 flex-1">
       {/* 文档条：和列表列头同一 60pt 高，左边是任务短号 + 创建时间，右边切「文档 / 会话」 */}
       <View class="h-[60px] shrink-0 flex-row items-center gap-2 px-9 pb-1 pt-4">
+        <View
+          testID="back-to-now"
+          onPress={() => detailOpen.set(false)}
+          class="-ms-2 flex-row items-center gap-1 rounded-md px-2 py-1 active:bg-foreground/[0.04]"
+        >
+          <Icon name="chevron-left" class="size-3.5 tint-faint" />
+          <Text class="text-[12px] text-muted-foreground">此刻</Text>
+        </View>
         <Text class="shrink-0 text-[12px] font-medium text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>

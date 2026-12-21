@@ -20,6 +20,7 @@ import {
   focusSearch,
   openAutomations,
   openBotForm,
+  openNow,
   openGovernance,
   openHive,
   openMarket,
@@ -50,6 +51,51 @@ const SECTION_LABEL = "text-[11px] font-semibold tracking-[0.02em] text-sidebar-
 
 /** 选中行的左侧墨轨：2px 竖线，从上下各内缩 8pt，安静地标出「你在这里」 */
 const SELECT_RAIL = "absolute start-0 top-2 bottom-2 w-[2px] rounded-full bg-foreground";
+
+/**
+ * 「此刻」入口（v23 产品核心）：排在最前，它是打开应用该先看到的——团队正在发生什么，
+ * 而不是一张任务清单。在飞 / 待批的数量直接写在副标题里，不用点进去才知道忙不忙。
+ */
+function NowEntry() {
+  const selected = () => view() === "now";
+  const busy = () => counts().running;
+  const waiting = () => counts().approval;
+  return (
+    <BaseButton
+      testID="nav-now"
+      onPress={openNow}
+      class={`relative h-[46px] flex-row items-center gap-2.5 rounded-[8px] px-2.5 ${ROW} ${
+        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+      }`}
+    >
+      <If when={selected()}>
+        <View class={SELECT_RAIL} />
+      </If>
+      <View
+        class={`size-8 shrink-0 items-center justify-center rounded-[7px] transition-colors duration-200 ${
+          selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
+        }`}
+      >
+        <Icon
+          name="sparkles"
+          class={`size-[18px] ${selected() ? "tint-foreground" : "tint-sidebar-muted-foreground"}`}
+        />
+      </View>
+      <View class="min-w-0 flex-1 flex-col gap-0.5">
+        <Text
+          class={`text-[13px] leading-none tracking-[-0.01em] ${
+            selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
+          }`}
+        >
+          此刻
+        </Text>
+        <Text class="truncate text-[11px] leading-none text-sidebar-muted-foreground">
+          {waiting() > 0 ? `${waiting()} 件等你拍板` : busy() > 0 ? `${busy()} 件在飞` : "团队在岗"}
+        </Text>
+      </View>
+    </BaseButton>
+  );
+}
 
 /** 侧栏顶部的「蜂巢」入口：不只是一个视图切换，它带着此刻蜂巢里的动静（在飞 / 待批） */
 function HiveEntry() {
@@ -336,7 +382,10 @@ export function Sidebar() {
   const host = API_BASE.replace(/^https?:\/\//, "");
 
   return (
-    <View class="relative flex-1 border-r border-sidebar-border" style={{ backgroundImage: sidebarSheen() }}>
+    <View
+      class="glass backdrop-blur-xl relative flex-1 border-r border-sidebar-border/70"
+      style={{ backgroundImage: sidebarSheen() }}
+    >
       <TitleBar class="h-[52px] shrink-0">
         <View class="flex-1 flex-row items-center gap-2.5 px-5">
           <BrandMark />
@@ -360,6 +409,7 @@ export function Sidebar() {
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
         <View class="gap-1.5 px-3 pt-3">
+          <NowEntry />
           <HiveEntry />
           <AutomationEntry />
           <GovernanceEntry />

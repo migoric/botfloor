@@ -723,12 +723,16 @@ export const paletteRef = signal<InputRef>();
 // ---------------------------------------------------------------- 视图：任务 / 蜂巢
 
 /** 桌面端主区：任务工作区（列表 + 详情）/ 蜂巢（专员的蜂窝地图）/ 自动化（定时任务）/ 治理（六图策略层） */
-export type ViewId = "tasks" | "hive" | "automations" | "governance";
+export type ViewId = "now" | "tasks" | "hive" | "automations" | "governance";
 export const view = signal<ViewId>("tasks");
 export function openHive() {
   view.set("hive");
   botFilter.set(null);
 }
+export function openNow() {
+  view.set("now");
+}
+
 export function openTaskView() {
   view.set("tasks");
 }
@@ -1509,6 +1513,11 @@ export function reject(id: string) {
 export function selectTask(id: string) {
   selectedId.set(id);
   detailOpen.set(true);
+}
+
+/** 从任务详情回到「此刻」主舞台（v23：详情是钻进去的二级视图，不是默认首页） */
+export function closeDetail() {
+  detailOpen.set(false);
 }
 
 export function openTaskInDesktop(id: string) {

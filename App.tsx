@@ -10,6 +10,7 @@ import { GovernancePanel } from "./features/governance";
 import { HiveView } from "./features/hive";
 import { Inspector } from "./features/inspector";
 import { MarketPanel } from "./features/market";
+import { NowView } from "./features/now";
 import { Palette } from "./features/palette";
 import { PhoneApp } from "./features/phone";
 import { QuickPanel } from "./features/quick";
@@ -70,10 +71,16 @@ function showMain() {
   w.focus();
 }
 
+/**
+ * 任务工作区（v23）：产品核心是「与 agent 协作」，不是「管理任务」。
+ * 左栏是任务流（保持全部派活/筛选能力），右侧主舞台默认是「此刻」时间线——
+ * 团队正在发生什么、需要你拍板的事就地浮现、一句话常驻输入。
+ * 点某条任务才钻进详情（Inspector），点「此刻」返回。详情是二级视图，不再是首页。
+ */
 function TasksWorkspace() {
   return (
     <View class="min-h-0 flex-1 flex-row">
-      <View class="w-[388px] shrink-0 flex-col">
+      <View class="w-[368px] shrink-0 flex-col">
         <Toolbar />
         <Composer />
         <TaskList />
@@ -84,12 +91,15 @@ function TasksWorkspace() {
 }
 
 /**
- * 视图舞台：三个工作区（任务 / 蜂巢 / 自动化）切换时，整块内容轻推入场——
- * 新的视图从 12pt 下方淡入、由 0.994 放到 1（360ms，SETTLE），像换了一张台纸。
- * 轮询刷新不会重播（只在 view() 真的变了才 play）。
+ * 视图舞台（v23）：视图切换用 materialize——从 10pt 下方、0.99 缩放处"凝"出来，
+ * 配可中断弹簧（stiffness 480 / damping 32），中途切换保留动量接着走，不重播。
+ * 高频操作（轮询刷新、选行、命令面板高亮）零动画：只在 view() 真的变了才 play。
  */
 function ViewStage() {
-  const enter = createMotion({ initial: { opacity: 0, translateY: 12, scale: 0.994 } });
+  const enter = createMotion({
+    initial: { opacity: 0, translateY: 10, scale: 0.99 },
+    spring: { stiffness: 480, damping: 32 },
+  });
   let last = "";
   effect(() => {
     const cur = view();
@@ -119,6 +129,9 @@ function ViewStage() {
       </If>
       <If when={view() === "governance"}>
         <GovernancePanel />
+      </If>
+      <If when={view() === "now"}>
+        <NowView />
       </If>
       <If when={view() === "tasks"}>
         <TasksWorkspace />
@@ -176,7 +189,7 @@ function DesktopApp() {
 
   return (
     <View class="relative flex-1 flex-row bg-background">
-      <View class="w-[232px] shrink-0 flex-col bg-sidebar">
+      <View class="w-[232px] shrink-0 flex-col">
         <Sidebar />
       </View>
 

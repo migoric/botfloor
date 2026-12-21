@@ -307,9 +307,24 @@ v19/v20/v21 三轮都在配色和微动效上打补丁，骨架没动：满屏�
 - **动效收敛**：`ui/atmosphere.ts` 去掉 88pt 坐标格与暖光，改极简中性留白底；`ROW` 过渡从 `transform,box-shadow` 收窄为 `background-color,border-color,color` 150ms。
 - **验证**：`nsh check .` 0 错；`nsh test .` **48/48**（1m 7s，零回归）；6 张 `screenshot-v22-*.png`（浅色主界面 / 治理 / 蜂巢 / 会话 + 深色主界面 / 治理，`nsh.json` 临时 `"appearance": "dark"` 验完已还原，`git diff nsh.json` 为空）。
 
+## v23：产品形态重构 —— 从「任务后台」到「此刻的工作台」
+
+v19–v22 一直在同一个骨架里打转：配色、字阶、卡片、阴影。v23 承认真正的问题不是视觉而是**产品定义**——常驻型个人 Agent 的客户端不该长得像任务管理后台。这一轮改的是信息架构与动效语法，功能与端点零改动。
+
+- **产品核心换中心**：从「以任务为中心」改成「以协作为中心」。同一份数据，三个转变——任务列表是主角 → 此刻的团队是主角；派活藏在卡片里 → 一句话常驻输入；审批是红色警报 → 需要你时才从流程里内联浮现。
+- **新视图「此刻」**（`features/now.tsx`，侧栏第一个入口 `nav-now`）：
+  - 四条心脏：活跃任务（待批 > 在跑 > 排队）排成时间线，每条带状态点、专员、摘要、进度与用时；`needs_approval` 的审批卡从那一步里 **materialize 浮现**（琥珀卡 + 拒绝/批准，就地决定，不弹窗）；
+  - 没有活跃任务时诚实显示「此刻没有在跑的活」，不拿历史任务凑数；
+  - 已完成的收进底部「刚刚完成」窄条（最多 3 条），不抢主舞台；
+  - 底部常驻输入（玻璃浮层）：说一句话就派活，`⇧⌘Space` 在任意处唤起；输入用 `now-dispatch`（不与任务流的 `dispatch` 撞 testID）。
+- **Apple 原生材质落地**：NSH 0.10.1 支持 `glassEffect: "regular interactive"` / `backdropFilter` / 窗口 `backdrop`。macOS 27.2 实测：侧栏、此刻顶栏、常驻输入用 `glass backdrop-blur-xl` 真 Liquid Glass（毛玻璃层次 + 按下发光），内容层保持安静不透明——符合 HIG「玻璃只在导航层、不叠玻璃」。
+- **动效是语法不是装饰**：Apple 的 materialize（缩放 + 上浮 + 淡入，模拟光线弯折渐强）代替纯淡入；Linear 的可中断弹簧（`stiffness 480 / damping 32`，审批卡 380/30）代替固定贝塞尔——中途切换保留动量接着走；Raycast 的高频零动画——轮询刷新、选行、命令面板高亮都不做动画；Vercel 的空间一致——审批从时间线那一步就地展开。`prefers-reduced-motion` 由 NSH motion 自动落终点。
+- **兼容旧视图**：任务列表 + 详情三栏、蜂巢、自动化、治理、手机端全部保留，测试契约零改动——`view` 默认仍是 `tasks`，「此刻」是新增的平级首入口，不替换任何既有能力。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**（1m 7s，零回归）；4 张 `screenshot-v23-*.png`（此刻空态 / 此刻活跃含内联审批 / 任务工作区 / 深色此刻；`nsh.json` 临时 dark 验完已还原，`git diff nsh.json` 为空）。实机派活验证：POST `/dispatch` 后活跃任务即时出现、审批卡浮现、侧栏计数同步。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
-> 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v22（骨架重构：冷灰白 + 无阴影 + 字标头像）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
+> 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v23（此刻工作台：协作时间线 + Liquid Glass 导航层 + 可中断弹簧）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
 
 **v12 定了两块色面（墨色侧栏 + 米纸工作区）和「界面无衬线、文档用衬线」；v13 对标 Linear / Things 3 / Raycast / Claude Code 的成熟桌面产品，把骨架补成真正有结构的工具（短号、规格带、活动时间线、命令预览、结果纸卡、失败重试、命令面板）；v14 不加控件，把已有的面做成有材质、有光、有手感的界面——纸有窗光和纤维，墨侧栏有漆面高光，选中的是一枚会滑动的象牙签，出现 / 切换 / 按下都有方向、有重量、不弹跳。**
 
@@ -483,6 +498,10 @@ screenshot-v22-hive.png           蜂巢（v22）：字标头像取代圆脸，�
 screenshot-v22-session.png        会话模式（v22）：时间线去卡片、正文放大
 screenshot-v22-dark-main.png      桌面深色（v22）：#0c0c0e 底 + #161619 卡 + 细线
 screenshot-v22-dark-governance.png 治理面板（深色，v22）
+screenshot-v23-now-empty.png     此刻（v23）：无活跃任务时的诚实空态 + 刚刚完成窄条 + 常驻输入
+screenshot-v23-now-live.png      此刻（v23）：活跃任务时间线 + 审批卡内联浮现 + 侧栏计数同步
+screenshot-v23-tasks.png         任务工作区（v23）：侧栏 Liquid Glass + 此刻入口排第一
+screenshot-v23-dark-now.png      此刻（深色，v23）：玻璃侧栏透出桌面
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。
