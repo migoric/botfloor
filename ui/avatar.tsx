@@ -4,8 +4,8 @@ import type { BotMood } from "../features/store";
 /**
  * bot 头像：一块圆脸 + 两只眼睛 + 一张嘴，没有渐变背景、没有光晕、没有角标。
  * 身份色只出现在这一处和详情里；状态是旁边文字和圆点的事，不往脸上叠东西。
- * - paper（默认，纸面/面板上）：25% 淡彩脸 + 身份色五官；叠一层从左上落到右下的釉光；
- * - ink（墨色侧栏上）：整块身份色的漆面圆章 + 墨色五官 + 顶部高光（搪瓷扣子），在深底上仍然亮得起来。
+ * - paper（默认，白面/面板上）：25% 淡彩脸 + 身份色五官；
+ * - ink（侧栏上）：整块身份色的圆章 + 白色五官 + 顶部一道柔光，像一枚系统彩色头像。
  * 在忙：慢慢呼吸。失败：摇一下头。其余时候不动。
  */
 
@@ -45,10 +45,11 @@ const INK_PAPER: Record<number, string> = {
   5: "bg-chart-5",
 };
 
-const INK_INK = "bg-sidebar";
+/** 侧栏头像的五官用白色（两套主题下 primary-foreground 都是白） */
+const INK_INK = "bg-primary-foreground";
 
 const PAPER_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.14) 46%, rgba(0,0,0,0.05) 100%)";
-const INK_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.06) 44%, rgba(0,0,0,0.18) 100%)";
+const INK_GLAZE = "linear-gradient(154deg, rgba(255,255,255,0.26) 0%, rgba(255,255,255,0.05) 46%, rgba(0,0,0,0.12) 100%)";
 
 export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize; surface?: AvatarSurface }) {
   const size = () => props.size ?? "md";
@@ -70,7 +71,7 @@ export function BotAvatar(props: { hue: number; mood: BotMood; size?: AvatarSize
         class={`items-center justify-center rounded-full ${BOX[size()]} ${onInk() ? `${face()} shadow-sm` : `${face()} border border-foreground/5`}`}
         style={{
           backgroundImage: onInk() ? INK_GLAZE : colorScheme() === "dark" ? "linear-gradient(154deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.02) 46%, rgba(0,0,0,0.10) 100%)" : PAPER_GLAZE,
-          boxShadow: onInk() ? "0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.28)" : undefined,
+          boxShadow: onInk() ? "0 1px 2px rgba(0,0,0,0.16), inset 0 1px 0 rgba(255,255,255,0.3)" : undefined,
         }}
       >
         <View class={`flex-row items-center ${GAP[size()]}`}>

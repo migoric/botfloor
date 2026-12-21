@@ -5,7 +5,7 @@ import { Button } from "../ui/button";
 import { StatusBadge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { Icon } from "../ui/icon";
-import { MONO, SERIF } from "../ui/type";
+import { MONO } from "../ui/type";
 import { ProgressLine } from "../ui/progress";
 import { detailSpec, enterSpec, riseIn, waveDelay } from "../ui/motion";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
@@ -51,7 +51,7 @@ const STEP_LABEL: Record<StepState, string> = {
 const STEP_DOT: Record<StepState, string> = {
   pending: "border border-faint bg-transparent",
   running: "bg-running",
-  done: "bg-foreground/25",
+  done: "bg-done",
   blocked: "bg-approval",
   skipped: "bg-faint",
   failed: "bg-failed",
@@ -60,7 +60,7 @@ const STEP_DOT: Record<StepState, string> = {
 const STEP_TEXT: Record<StepState, string> = {
   pending: "text-faint",
   running: "text-running",
-  done: "text-faint",
+  done: "text-muted-foreground",
   blocked: "text-approval font-medium",
   skipped: "text-faint",
   failed: "text-failed",
@@ -125,9 +125,9 @@ function TimelineRow(props: { step: () => RailStep; index: number }) {
 
 function Spec(props: { label: string; value: string; first?: boolean }) {
   return (
-    <View class={`min-w-0 flex-1 gap-1 ${props.first ? "pe-3" : "border-s border-border/80 ps-4 pe-3"}`}>
-      <Text class="text-[10.5px] font-semibold tracking-[0.06em] text-faint">{props.label}</Text>
-      <Text class="truncate text-[14px] font-medium leading-5 tabular-nums text-foreground">{props.value}</Text>
+    <View class={`min-w-0 flex-1 gap-1 ${props.first ? "pe-3" : "border-s border-border ps-4 pe-3"}`}>
+      <Text class="text-[11px] font-medium text-muted-foreground">{props.label}</Text>
+      <Text class="truncate text-[14px] font-semibold leading-5 tabular-nums text-foreground">{props.value}</Text>
     </View>
   );
 }
@@ -146,7 +146,7 @@ function ApprovalCard(props: { task: () => Task }) {
           <View class="gap-2.5">
             <View class="flex-row items-center gap-1.5">
               <Icon name="alert" class="size-3.5 tint-approval" />
-              <Text class="text-[11.5px] font-semibold tracking-[0.04em] text-approval">需要你批准</Text>
+              <Text class="text-[11.5px] font-semibold text-approval">需要你批准</Text>
             </View>
             <Each of={task().pending} key={(a) => a.id}>
               {(approval) => (
@@ -223,7 +223,7 @@ function ResultCard(props: { task: () => Task; copied: () => boolean; onCopy: ()
   return (
     <View class="overflow-hidden rounded-[12px] border border-border bg-card shadow-sm" style={enter.style}>
       <View class="flex-row items-center gap-2 px-5 pb-1 pt-3">
-        <Text class="min-w-0 flex-1 text-[11px] font-semibold tracking-[0.05em] text-faint">结果</Text>
+        <Text class="min-w-0 flex-1 text-[11px] font-semibold text-muted-foreground">结果</Text>
         <View style={copyPop.style}>
           <Button
             testID="copy-result"
@@ -235,7 +235,7 @@ function ResultCard(props: { task: () => Task; copied: () => boolean; onCopy: ()
         </View>
       </View>
       <View class="px-5 pb-4 pt-1">
-        <Text class="text-[15px] leading-[1.9] text-foreground" style={{ fontFamily: SERIF }}>
+        <Text class="text-[14.5px] leading-[1.8] text-foreground">
           {task().resultText ?? ""}
         </Text>
       </View>
@@ -281,8 +281,8 @@ export function TaskDetail(props: { task: () => Task }) {
   return (
     <View class="min-h-0 flex-1">
       {/* 文档条：和列表列头同一 60pt 高，左边是任务短号 + 创建时间，右边切「文档 / 会话」 */}
-      <View class="h-[60px] shrink-0 flex-row items-center gap-2 px-8 pb-2 pt-5">
-        <Text class="shrink-0 text-[11px] font-medium tracking-[0.04em] text-muted-foreground" style={{ fontFamily: MONO }}>
+      <View class="h-[56px] shrink-0 flex-row items-center gap-2 px-7 pb-1 pt-3">
+        <Text class="shrink-0 text-[11px] font-medium text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>
         <View class="size-[3px] shrink-0 rounded-full bg-faint/70" />
@@ -293,7 +293,7 @@ export function TaskDetail(props: { task: () => Task }) {
       </View>
 
       <Scroll testID="detail-scroll" ref={detailScroll} class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="px-8 pb-16 pt-2" style={body.style}>
+        <View class="px-7 pb-16 pt-3" style={body.style}>
           <If when={detailMode() === "doc"}>
             <View class="gap-6">
               <View class="gap-4">
@@ -307,23 +307,22 @@ export function TaskDetail(props: { task: () => Task }) {
                 </View>
 
                 <Text
-                  class="text-[26px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
-                  style={{ fontFamily: SERIF, numberOfLines: 3 }}
+                  class="text-[24px] font-semibold leading-[1.32] tracking-[-0.02em] text-foreground"
+                  style={{ numberOfLines: 3 }}
                 >
                   {task().title}
                 </Text>
 
-                {/* 规格带：上细线 + 四格数字（格间压线）+ 压底进度线（完成时是整条松绿，进行中是半条） */}
-                <View class="gap-0">
-                  <View class="h-px bg-border" />
-                  <View class="flex-row items-start py-3">
+                {/* 规格卡：四格数字（格间压细线）+ 压底 2px 进度线 */}
+                <View class="overflow-hidden rounded-[10px] border border-border bg-card">
+                  <View class="flex-row items-start px-4 py-3">
                     <Spec label="用时" value={elapsed(task())} first />
                     <Spec label="进度" value={task().steps.length > 0 ? `${percent()}%` : "—"} />
-                    <Spec label="TOKENS" value={formatTokens(task().tokens)} />
+                    <Spec label="Tokens" value={formatTokens(task().tokens)} />
                     <Spec label="费用" value={task().cost > 0 ? `$${task().cost.toFixed(5)}` : "—"} />
-                    <View class="w-3" />
+                    <View class="w-1" />
                   </View>
-                  <If when={task().steps.length > 0} else={<View class="h-px bg-border" />}>
+                  <If when={task().steps.length > 0}>
                     <ProgressLine percent={percent} live={() => running() || queued()} />
                   </If>
                 </View>
@@ -331,7 +330,7 @@ export function TaskDetail(props: { task: () => Task }) {
 
               <If when={task().steps.length > 0}>
                 <View class="gap-3">
-                  <Text class="text-[11px] font-semibold tracking-[0.05em] text-faint">步骤</Text>
+                  <Text class="text-[11px] font-semibold text-muted-foreground">步骤</Text>
                   <View>
                     <Each of={steps()} key={(s) => s.id}>
                       {(step, index) => <TimelineRow step={step} index={index()} />}
@@ -380,7 +379,7 @@ function EmptyInspector() {
         <Icon name="sparkles" class="size-[18px] tint-primary" />
       </View>
       <View class="items-center gap-1.5">
-        <Text class="text-[18px] font-semibold text-foreground" style={{ fontFamily: SERIF }}>
+        <Text class="text-[17px] font-semibold text-foreground">
           还没有选中任务
         </Text>
         <Text class="text-center text-[12.5px] leading-relaxed text-muted-foreground">

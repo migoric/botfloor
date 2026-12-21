@@ -4,26 +4,26 @@ import { Icon, type IconName } from "./icon";
 import { SETTLE } from "./atmosphere";
 
 /**
- * 按钮：四种语义、四种尺寸。
- * 质感全在「按下去」这一下：整颗按到 0.97（图标按钮 0.94），松手沿 soft settle 回到原位；
- * 主按钮是松绿，带一层贴纸投影，悬停略亮、按下压深。没有弹跳、没有光晕。
+ * 按钮：四种语义、四种尺寸，按 macOS 原生按钮的手感走。
+ * 主按钮是系统蓝、白字、1px 落影；次按钮是白底细边；幽灵按钮只在悬停时浮一层灰。
+ * 按下去缩到 0.97（图标按钮 0.94），松手沿 soft settle 回位。
  */
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "xs" | "sm" | "md" | "lg";
 
 const VARIANT: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/92 hover:shadow-md active:bg-primary/85 disabled:shadow-none",
-  secondary: "border border-border bg-card text-foreground shadow-sm hover:bg-accent hover:border-input active:bg-selected",
+  primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 active:bg-primary/80 disabled:opacity-40 disabled:shadow-none",
+  secondary: "border border-border bg-card text-foreground shadow-sm hover:bg-accent active:bg-selected",
   ghost: "text-muted-foreground hover:bg-foreground/5 hover:text-foreground active:bg-selected",
   danger: "text-destructive hover:bg-destructive/10 active:bg-destructive/15",
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  xs: "h-6 rounded-[7px] px-2 text-[11.5px]",
-  sm: "h-7 rounded-[8px] px-2.5 text-[12px]",
-  md: "h-8 rounded-[8px] px-3.5 text-[12.5px]",
-  lg: "h-9 rounded-[9px] px-4 text-[13px]",
+  xs: "h-6 rounded-[6px] px-2 text-[11.5px]",
+  sm: "h-7 rounded-[7px] px-2.5 text-[12px]",
+  md: "h-8 rounded-[7px] px-3.5 text-[12.5px]",
+  lg: "h-9 rounded-[8px] px-4 text-[13px]",
 };
 
 const MOTION =
@@ -76,7 +76,7 @@ export function IconButton(props: {
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class={`shrink-0 flex-row items-center justify-center rounded-[8px] transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 active:scale-[0.94] active:bg-selected motion-reduce:active:scale-100 ${box()} ${props.class ?? ""}`}
+      class={`shrink-0 flex-row items-center justify-center rounded-[7px] transition-[transform,background-color,color] duration-150 ease-out hover:bg-foreground/5 active:scale-[0.94] active:bg-selected motion-reduce:active:scale-100 ${box()} ${props.class ?? ""}`}
       style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
     >
       <Icon name={props.icon} class={`size-4 ${props.iconClass ?? "tint-muted-foreground"}`} />

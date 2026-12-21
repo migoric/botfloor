@@ -22,9 +22,9 @@ import {
 import { MONO } from "../ui/type";
 
 /**
- * 任务列表：直接坐在米纸画布上的一列纸面行，没有边框、没有分隔线。
+ * 任务列表：直接坐在近白画布上的一列行，没有边框、没有分隔线。
  * 每条双行：状态图标｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时与编号。
- * 选中是一条抬起的白纸卡（细描边 + 轻投影）；分组标题是「小标签 + 压出来的细线 + 计数」。
+ * 选中是一条浅蓝底的行（primary/10）；分组标题是「小标签 + 压出来的细线 + 计数」。
  * 列表像一波水纹进来：每行淡入上浮 6pt，相隔 34ms、最多等 8 行；之后轮询刷新不会重播。
  * 右键任何一行都能批准 / 拒绝 / 查看详情，菜单从左上角长出来（150ms）。
  */
@@ -61,7 +61,7 @@ const HUE_DOT: Record<number, string> = {
 };
 
 const MENU_POPUP =
-  "min-w-[168px] origin-top-left rounded-[10px] border border-border bg-popover p-1 shadow-lg transition-[opacity,transform] duration-150 ease-out";
+  "min-w-[168px] origin-top-left rounded-[8px] border border-border bg-popover p-1 shadow-lg transition-[opacity,transform] duration-150 ease-out";
 const MENU_START = "opacity-0 -translate-y-1 scale-[0.97]";
 const MENU_END = "opacity-0 scale-[0.97]";
 const MENU_ITEM =
@@ -89,9 +89,9 @@ function TaskRow(props: { task: () => Task; index: number }) {
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
       style={enter.style}
-      class={`w-full flex-row items-start gap-2.5 rounded-[10px] border px-2.5 py-2.5 transition-[background-color,border-color,box-shadow] duration-150 ease-out ${
+      class={`w-full flex-row items-start gap-3 rounded-[9px] border px-3 py-2.5 transition-[background-color,border-color,box-shadow] duration-150 ease-out ${
         selected()
-          ? "border-border bg-card shadow-sm"
+          ? "border-primary/20 bg-primary/10"
           : "border-transparent hover:bg-foreground/5 active:bg-selected"
       }`}
     >
@@ -115,7 +115,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
       </View>
       <View class="shrink-0 items-end gap-1 pt-px">
         <Text class="text-[11px] leading-[1.45] tabular-nums text-faint">{elapsed(task())}</Text>
-        <Text class="text-[10px] leading-none tracking-[0.03em] text-faint" style={{ fontFamily: MONO }}>
+        <Text class="text-[10px] leading-none text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>
       </View>
@@ -158,11 +158,11 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
   return (
     <If when={rows().length > 0}>
       <View class="gap-0.5 pt-4">
-        <View class="h-7 flex-row items-center gap-2 px-2.5">
-          <Text class={`shrink-0 text-[11px] font-semibold tracking-[0.05em] ${amber() ? "text-approval" : "text-faint"}`}>
+        <View class="h-7 flex-row items-center gap-2 px-3">
+          <Text class={`shrink-0 text-[11px] font-semibold ${amber() ? "text-approval" : "text-muted-foreground"}`}>
             {props.title}
           </Text>
-          <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border"}`} />
+          <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border/70"}`} />
           <Text class={`shrink-0 text-[11px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
             {rows().length}
           </Text>
@@ -222,7 +222,7 @@ function Empty() {
 export function TaskList() {
   return (
     <Scroll class="min-h-0 flex-1" fadingEdgeLength={14}>
-      <View class="px-3 pb-10 pt-1">
+      <View class="px-2.5 pb-10 pt-1">
         <Skeleton />
         <Each of={SECTIONS} key={(s) => s.id}>
           {(section) => <Section id={section().id} title={section().title} match={section().match} />}

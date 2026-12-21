@@ -3,7 +3,6 @@ import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SERIF } from "../ui/type";
 import { SETTLE } from "../ui/atmosphere";
 import {
   botDraftAgent,
@@ -192,7 +191,7 @@ export function BotForm() {
         </View>
 
         <View class="gap-1 pe-8">
-          <Text class="text-[19px] font-semibold tracking-[-0.01em] text-popover-foreground" style={{ fontFamily: SERIF }}>
+          <Text class="text-[19px] font-semibold tracking-[-0.01em] text-popover-foreground">
             {editing() ? "编辑专员" : "新建 bot"}
           </Text>
           <Text class="text-xs leading-relaxed text-muted-foreground">

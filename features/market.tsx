@@ -3,7 +3,6 @@ import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SERIF } from "../ui/type";
 import { SETTLE } from "../ui/atmosphere";
 import {
   closeMarket,
@@ -27,7 +26,7 @@ import type { MarketSingleDto, MarketTeamDto } from "./api";
  * 添加后和手动新建的专员一样：可以改设置、记长期规矩、点名派活。
  */
 
-const CARD_W = "w-[354px]";
+const CARD_W = "w-[344px]";
 
 function Tab(props: { id: "team" | "single"; label: string; count: number }) {
   const on = () => marketTab() === props.id;
@@ -35,7 +34,7 @@ function Tab(props: { id: "team" | "single"; label: string; count: number }) {
     <BaseButton
       testID={`market-tab-${props.id}`}
       onPress={() => marketTab.set(props.id)}
-      class={`h-7 flex-row items-center gap-1.5 rounded-full px-3 transition-colors duration-150 ease-out ${
+      class={`h-7 flex-row items-center gap-1.5 rounded-[7px] px-3 transition-colors duration-150 ease-out ${
         on() ? "bg-card shadow-sm" : "hover:bg-foreground/5"
       }`}
     >
@@ -67,7 +66,7 @@ function TeamCard(props: { team: () => MarketTeamDto }) {
       class={`${CARD_W} gap-2.5 rounded-[12px] border border-border bg-card p-3.5 shadow-sm`}
     >
       <View class="flex-row items-center gap-2">
-        <Text class="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground" style={{ fontFamily: SERIF }}>
+        <Text class="min-w-0 flex-1 truncate text-[14px] font-semibold text-foreground">
           {t().name}
         </Text>
         <Text class="shrink-0 rounded-full bg-foreground/5 px-2 py-0.5 text-[10px] text-muted-foreground">
@@ -140,7 +139,7 @@ function SingleCard(props: { single: () => MarketSingleDto }) {
             testID={`market-install-${s().id}`}
             disabled={busy() !== null}
             onPress={() => void installMarketItem("single", s().id)}
-            class="h-7 shrink-0 flex-row items-center rounded-[7px] border border-border bg-background px-2.5 transition-[background-color,transform] duration-150 ease-out hover:border-primary/40 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
+            class="h-7 shrink-0 flex-row items-center rounded-[7px] border border-border bg-card px-2.5 transition-[background-color,transform] duration-150 ease-out hover:border-primary/40 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
           >
             <Text class="text-[11.5px] font-medium text-foreground">
               {busy() === `single:${s().id}` ? "添加中…" : "添加"}
@@ -182,8 +181,8 @@ export function MarketPanel() {
       <View class="w-full gap-4 rounded-[14px] border border-border bg-popover p-5 shadow-lg" style={pop.style}>
         <View class="flex-row items-start gap-3">
           <View class="min-w-0 flex-1 gap-1">
-            <Text class="text-[10.5px] font-semibold tracking-[0.07em] text-faint">MARKET · 助手市场</Text>
-            <Text class="text-[19px] font-semibold tracking-[-0.01em] text-popover-foreground" style={{ fontFamily: SERIF }}>
+            <Text class="text-[11px] font-semibold text-faint">MARKET · 助手市场</Text>
+            <Text class="text-[18px] font-semibold tracking-[-0.02em] text-popover-foreground">
               助手市场
             </Text>
             <Text class="text-xs leading-relaxed text-muted-foreground">
@@ -194,12 +193,12 @@ export function MarketPanel() {
         </View>
 
         <View class="flex-row items-center gap-2">
-          <View class="flex-row items-center gap-0.5 rounded-full border border-border bg-background p-0.5">
+          <View class="flex-row items-center gap-0.5 rounded-[9px] bg-secondary p-0.5">
             <Tab id="team" label="助手团" count={(data()?.teams ?? []).length} />
             <Tab id="single" label="单个助手" count={(data()?.singles ?? []).length} />
           </View>
           <View class="flex-1" />
-          <View class="h-8 w-[200px] flex-row items-center gap-1.5 rounded-[8px] border border-border bg-background px-2.5 transition-colors duration-150 focus-within:border-primary/50">
+          <View class="h-8 w-[200px] flex-row items-center gap-1.5 rounded-[8px] border border-transparent bg-secondary px-2.5 transition-[border-color,background-color,box-shadow] duration-150 focus-within:border-primary/50 focus-within:bg-card focus-within:shadow-sm">
             <Icon name="search" class="size-3.5 shrink-0 tint-faint" />
             <Input
               testID="market-search"

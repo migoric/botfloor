@@ -3,7 +3,7 @@ import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { StatusBadge } from "../ui/badge";
-import { MONO, SERIF } from "../ui/type";
+import { MONO } from "../ui/type";
 import { enterSpec, riseIn, waveDelay } from "../ui/motion";
 import {
   approve,
@@ -38,12 +38,12 @@ const TAP_SIZE = ON_PHONE ? "md" : "sm";
 /** 详情顶部的「文档 / 会话」切换：同一份记录两种读法 */
 export function ModeSwitch() {
   return (
-    <View class="flex-row items-center rounded-[8px] border border-border bg-card p-0.5 shadow-sm">
+    <View class="flex-row items-center rounded-[8px] bg-secondary p-0.5">
       <View
         testID="detail-mode-doc"
         onPress={() => setDetailMode("doc")}
         class={`h-6 flex-row items-center rounded-[6px] px-2.5 transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
-          detailMode() === "doc" ? "bg-selected" : ""
+          detailMode() === "doc" ? "bg-card shadow-sm" : ""
         }`}
       >
         <Text class={`text-[11.5px] leading-4 ${detailMode() === "doc" ? "font-medium text-foreground" : "text-muted-foreground"}`}>
@@ -54,7 +54,7 @@ export function ModeSwitch() {
         testID="detail-mode-session"
         onPress={() => setDetailMode("session")}
         class={`h-6 flex-row items-center rounded-[6px] px-2.5 transition-[background-color,transform] duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
-          detailMode() === "session" ? "bg-selected" : ""
+          detailMode() === "session" ? "bg-card shadow-sm" : ""
         }`}
       >
         <Text
@@ -108,7 +108,7 @@ const STATE_TEXT: Record<StepState, string> = {
 const STATE_DOT: Record<StepState, string> = {
   pending: "border border-faint bg-transparent",
   running: "bg-running",
-  done: "bg-foreground/25",
+  done: "bg-done",
   blocked: "bg-approval",
   skipped: "bg-faint",
   failed: "bg-failed",
@@ -315,14 +315,14 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
           <If when={session().kind === "delegate"}>
             <View class="gap-3">
               <View class="gap-1">
-                <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">交给它的活</Text>
+                <Text class="text-[10.5px] font-semibold text-faint">交给它的活</Text>
                 <Text class="text-[13px] leading-[1.7] text-foreground">
                   {session().ask ?? "（没有记录交办内容）"}
                 </Text>
               </View>
               <View class="h-px bg-border/70" />
               <View class="gap-1">
-                <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">回报</Text>
+                <Text class="text-[10.5px] font-semibold text-faint">回报</Text>
                 <If
                   when={session().report !== null && session().report !== ""}
                   else={
@@ -345,7 +345,7 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
             <View class="gap-3">
               <If when={session().ask !== null}>
                 <View class="gap-1">
-                  <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">交给 Claude Code 的活</Text>
+                  <Text class="text-[10.5px] font-semibold text-faint">交给 Claude Code 的活</Text>
                   <Text class="text-[13px] leading-[1.7] text-foreground">{session().ask ?? ""}</Text>
                 </View>
               </If>
@@ -379,7 +379,7 @@ function PendingBlock(props: { task: () => Task }) {
       <View class="min-w-0 flex-1 gap-2.5">
         <View class="flex-row items-center gap-1.5">
           <Icon name="alert" class="size-3.5 tint-approval" />
-          <Text class="text-[11.5px] font-semibold tracking-[0.04em] text-approval">需要你批准</Text>
+          <Text class="text-[11.5px] font-semibold text-approval">需要你批准</Text>
         </View>
         <Each of={task().pending} key={(a) => a.id}>
           {(approval) => (
@@ -435,7 +435,7 @@ function ReplyCard(props: { task: () => Task }) {
         </View>
       </View>
       <View class="px-4 pb-4 pt-0.5">
-        <Text class="text-[15px] leading-[1.9] text-foreground" style={{ fontFamily: SERIF }}>
+        <Text class="text-[14.5px] leading-[1.8] text-foreground">
           {task().resultText ?? ""}
         </Text>
       </View>
@@ -460,7 +460,7 @@ export function FailureBlock(props: { task: () => Task }) {
   return (
     <View class="gap-3" style={enter.style}>
       <View class="gap-2.5">
-        <Text class="text-[11px] font-semibold tracking-[0.05em] text-destructive">失败原因</Text>
+        <Text class="text-[11px] font-semibold text-destructive">失败原因</Text>
         <View class="flex-row items-stretch gap-3">
           <View class="w-[2px] shrink-0 rounded-full bg-destructive" />
           <Text class="min-w-0 flex-1 text-[13.5px] leading-[1.75] text-foreground">{task().error}</Text>
@@ -533,7 +533,7 @@ export function TaskSession(props: { task: () => Task }) {
       {/* 谁在这段会话里：小助 + 各位专员，右侧是任务当前状态 */}
       <View class="gap-2.5">
         <View class="flex-row items-center gap-2">
-          <Text class="shrink-0 text-[11px] font-semibold tracking-[0.05em] text-faint">会话</Text>
+          <Text class="shrink-0 text-[11px] font-semibold text-faint">会话</Text>
           <Text class="min-w-0 flex-1 truncate text-[11px] text-faint">{summary()}</Text>
           <StatusBadge state={task().state} pulse={task().state === "running"} />
         </View>
@@ -553,7 +553,7 @@ export function TaskSession(props: { task: () => Task }) {
       {/* 你的派活 */}
       <View class="gap-1.5 rounded-[12px] bg-secondary px-4 py-3.5">
         <View class="flex-row items-center gap-2">
-          <Text class="text-[11px] font-semibold tracking-[0.04em] text-muted-foreground">你</Text>
+          <Text class="text-[11px] font-semibold text-muted-foreground">你</Text>
           <View class="size-[3px] rounded-full bg-faint/60" />
           <Text class="text-[10.5px] tabular-nums text-faint" style={{ fontFamily: MONO }}>
             {`${formatAt(task().createdAt)} 派活`}

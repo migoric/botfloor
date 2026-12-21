@@ -1,6 +1,6 @@
 # BotFloor
 
-**用 NSH（Native Shell）做的多 bot 派活台**：一个入口派活，superdesk 在背后分派给一群 bot；需要你拍板的地方停下来等你批准。桌面与手机是同一份 TSX、同一个 store，数据全部来自真实的 superdesk 服务。v16 起它有了「蜂巢（Hive）」——把一次派活里的全部专员摊成一张会呼吸的蜂窝，再用 `⇧⌘Space` 的快捷派活让「说一句话就派活」在任何地方都只是一步；**v17 深度参考 Mira 的 bot 功能**：长期规矩（「以后……」）、定时自动化（「每天早上 9 点……」）、助手市场（助手团 / 单个助手）、可事后修改的助手设置、文本 `@名字` 点名、开工查重；界面版式也对照 Mira 官方界面图对齐了一遍（市场分段 + 搜索 + 双列卡、新建助手分区卡、自动化建前预览）。
+**用 NSH（Native Shell）做的多 bot 派活台**：一个入口派活，superdesk 在背后分派给一群 bot；需要你拍板的地方停下来等你批准。桌面与手机是同一份 TSX、同一个 store，数据全部来自真实的 superdesk 服务。v16 起它有了「蜂巢（Hive）」——把一次派活里的全部专员摊成一张会呼吸的蜂窝，再用 `⇧⌘Space` 的快捷派活让「说一句话就派活」在任何地方都只是一步；**v17 深度参考 Mira 的 bot 功能**：长期规矩（「以后……」）、定时自动化（「每天早上 9 点……」）、助手市场（助手团 / 单个助手）、可事后修改的助手设置、文本 `@名字` 点名、开工查重；界面版式也对照 Mira 官方界面图对齐了一遍（市场分段 + 搜索 + 双列卡、新建助手分区卡、自动化建前预览）；**v18 把整套视觉重做成 macOS 原生感**——通透浅灰侧栏 + 近白内容面 + 系统蓝单一强调色，标题改系统无衬线半粗（去衬线、去装饰大字距），规格带收成一张卡片，同一份 TSX 双端不变。
 
 真正用 `nsh init --template ts` 创建的 NSH 项目——不是 React、不是 Electron、不是 Web 面板。`nsh run . --target macos` 出原生 macOS 窗口，`nsh run . --target ios` 在 iPhone 模拟器上跑同一个 App。
 
@@ -92,18 +92,18 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 
 ### 蜂巢（`features/hive.tsx`）
 
-- **入口**：侧栏顶部一枚「蜂巢」入口（六边形图标 + 此刻在飞 / 待批摘要 / 待批数字徽章），点开切到蜂巢视图；侧栏任务四视图的象牙签同时淡出，再点任意任务视图 / 助手回到任务工作区。`view: "tasks" | "hive"`。
-- **蜂窝**：六边形不是 CSS clip-path（NSH 只支持 `inset()`），而是**上下两个三角（border 技巧）+ 中间矩形**拼的：外 164×190（47 + 96 + 47），内层缩进 2px（160×186：46 + 94 + 46），露出的 2px 就是状态描边；内层先铺不透明底（纸面 / 小助实心松绿）再叠一层身份色淡光，避免半透明直接叠在描边上变深。
-- **谁在蜂巢里**：`combRows` 按咬合行排——行 1 小研 / 小墨，行 2 小操 / **小助（正中，实心松绿 + 象牙字，待命 · 等你派活）** / 小码，行 3 小翻 / 新建专员，自建专员每 3 个追加一行；每行按格数做半格 / 一格偏移，行间 `marginTop: -48` 咬合。
-- **每格**：头像（随状态呼吸）、衬线名字、角色、状态点 + 文字（在忙 / 等你批准 / 空闲，小助是 正在调度 / 待命）、在忙时的当前任务标题、`N 次 · tokens tok`；描边颜色 = 选中（身份色）> 等批准（琥珀）> 在忙（身份色）> 小助（松绿）> 空闲（border）；选中时内层不变、描边整圈换成身份色。
-- **点一格**：右侧 292pt 面板从「LIVE · 此刻的蜂巢」换成**专员档案**（`hive-detail`）：大头像 + 衬线名字 + 状态、brief、「会的本事」skills 胶囊、「带的工具」等宽胶囊（researcher / writer / translator / delegate / screen_* / claude_code）、trust 提示条（approval 动手前要你批准 / router 只调度不亲自动手 / auto 独立上下文直接产出成品）、三格统计（经手任务 / 完成 / tokens）、松绿「派活给 X」按钮（小助是「快捷派活，让小助分」）和最近经手。
+- **入口**：侧栏顶部一枚「蜂巢」入口（六边形图标 + 此刻在飞 / 待批摘要 / 待批数字徽章），点开切到蜂巢视图；侧栏任务四视图的白色选中签同时淡出，再点任意任务视图 / 助手回到任务工作区。`view: "tasks" | "hive"`。
+- **蜂窝**：六边形不是 CSS clip-path（NSH 只支持 `inset()`），而是**上下两个三角（border 技巧）+ 中间矩形**拼的：外 164×190（47 + 96 + 47），内层缩进 2px（160×186：46 + 94 + 46），露出的 2px 就是状态描边；内层先铺不透明底（普通格 `bg-card` / 小助实心 `bg-primary`）再叠一层身份色淡光，避免半透明直接叠在描边上变深。
+- **谁在蜂巢里**：`combRows` 按咬合行排——行 1 小研 / 小墨，行 2 小操 / **小助（正中，实心系统蓝 + 白字，待命 · 等你派活）** / 小码，行 3 小翻 / 新建专员，自建专员每 3 个追加一行；每行按格数做半格 / 一格偏移，行间 `marginTop: -48` 咬合。
+- **每格**：头像（随状态呼吸）、半粗名字、角色、状态点 + 文字（在忙 / 等你批准 / 空闲，小助是 正在调度 / 待命）、在忙时的当前任务标题、`N 次 · tokens tok`；描边颜色 = 选中（身份色）> 等批准（琥珀）> 在忙（身份色）> 小助（主色蓝）> 空闲（border）；选中时内层不变、描边整圈换成身份色。
+- **点一格**：右侧 292pt 面板从「LIVE · 此刻的蜂巢」换成**专员档案**（`hive-detail`）：大头像 + 半粗名字 + 状态、brief、「会的本事」skills 胶囊、「带的工具」等宽胶囊（researcher / writer / translator / delegate / screen_* / claude_code）、trust 提示条（approval 动手前要你批准 / router 只调度不亲自动手 / auto 独立上下文直接产出成品）、三格统计（经手任务 / 完成 / tokens）、主色「派活给 X」按钮（小助是「快捷派活，让小助分」）和最近经手。
 - **不点**：右侧是此刻的蜂巢——活跃任务（待批准排前，点了 `openTaskFromHive` 回任务工作区并打开详情）、空时「蜂巢很安静」卡 + 快捷派活按钮、蜂窝名册（点了看档案）、最近完成 3 条。
-- **顶部**：`HIVE · 蜂巢调度台` eyebrow + 衬线 26「蜂巢」+ 一句说明 + 快捷派活按钮；下面汇总行：`N 在飞 · N 待你拍板 · N 位专员在忙 · N 位空闲 · 累计 tokens · $`；蜂窝区铺一层暖蜜色径向光晕。
+- **顶部**：`HIVE · 蜂巢调度台` eyebrow + 24pt 半粗「蜂巢」+ 一句说明 + 快捷派活按钮；下面汇总行：`N 在飞 · N 待你拍板 · N 位专员在忙 · N 位空闲 · 累计 tokens · $`；蜂窝区铺一层很淡的主色径向光晕。
 
 ### 快捷派活（`features/quick.tsx`）
 
 - **唤起**：`⇧⌘Space`（桌面全局快捷键 `GlobalShortcut.register("shift+mod+space")`；同时写进 keymap 与「任务」菜单）、蜂巢顶部 / 空态按钮、托盘菜单「快捷派活…」、命令面板；手机头部右侧「⚡ 快捷派活」。
-- **浮层**（`Dialog` + 模糊遮罩，`w-[92%] max-w-[640px]`）：顶部 2px 松绿条 + zap 图标 + 标题 + 说明 + `⇧⌘Space` 键帽 + 关闭；大输入框（16.5pt，多行高度）+ 松绿「派活」；`指定交给 X ×` 点名胶囊；**实时分工**（`/route` 防抖 160ms：小研 调研分析 › 小墨 写稿整理 · 需 0 次批准 / 需 N 次批准，遇 `intent:"swarm"` 并行也列出）；空草稿时显示**起手式**（6 个模板：调研对比 / 调研成稿 / 并行调研 / 翻译润色 / 修个 bug / 本机操作）和**最近派过**（最近 4 条真实任务，点了填回输入框「再派一次」）。
+- **浮层**（`Dialog` + 模糊遮罩，`w-[92%] max-w-[640px]`）：顶部 2px 主色条 + zap 图标 + 标题 + 说明 + `⇧⌘Space` 键帽 + 关闭；大输入框（16.5pt，多行高度）+ 主色「派活」；`指定交给 X ×` 点名胶囊；**实时分工**（`/route` 防抖 160ms：小研 调研分析 › 小墨 写稿整理 · 需 0 次批准 / 需 N 次批准，遇 `intent:"swarm"` 并行也列出）；空草稿时显示**起手式**（6 个模板：调研对比 / 调研成稿 / 并行调研 / 翻译润色 / 修个 bug / 本机操作）和**最近派过**（最近 4 条真实任务，点了填回输入框「再派一次」）。
 - **提交**：`⏎` / 派活 → `POST /dispatch { task, source:"botfloor-quick", botId? }`；成功关窗、切回任务工作区、清筛选、选中新任务并刷新；失败在浮层里红字说明并置 offline。打开时已开着再按快捷键只聚焦、不重置草稿。
 - **点名**：命令面板「派活给小助（自动分工）…」/「点名派活给 X…」、菜单栏「蜂巢 → 派活给 X…」、专员档案的「派活给 X」都会带着 `targetBotId` 打开（快捷派活或派活卡）。
 
@@ -137,9 +137,9 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 
 ### 界面版式（对照 Mira 官方界面图，v17 追加）
 
-功能之外，v17 的界面又按 Mira 的五张官方界面图（工作台 / 新建助手 / 助手市场 / Mira Bot 私信 / 自动化）校了一遍版式——保留 botfloor 自己的米纸 + 墨侧栏 + 松绿体系，只对齐信息布局与控件：
+功能之外，v17 的界面又按 Mira 的五张官方界面图（工作台 / 新建助手 / 助手市场 / Mira Bot 私信 / 自动化）校了一遍版式——当时保留 botfloor 自己的米纸 + 墨侧栏 + 松绿体系，只对齐信息布局与控件（v18 起色面与字体已整体换成原生感，版式不变）：
 
-- **助手市场**：顶部「助手团 N / 单个助手 N」分段标签（`market-tab-team` / `market-tab-single`）+ 搜索框（`market-search`，搜名字 / 一句话职责 / 成员）；下面双列卡片（`w-[760px]` 弹层，每张 `w-[354px]`）；右下角「没找到想要的？自己建一个」（`market-create-own`）关市场开新建表单；新建表单里的「去助手市场挑现成的」反过来。
+- **助手市场**：顶部「助手团 N / 单个助手 N」分段标签（`market-tab-team` / `market-tab-single`）+ 搜索框（`market-search`，搜名字 / 一句话职责 / 成员）；下面双列卡片（`w-[760px]` 弹层；v18 起每张 `w-[344px]`，见坑 44）；右下角「没找到想要的？自己建一个」（`market-create-own`）关市场开新建表单；新建表单里的「去助手市场挑现成的」反过来。
 - **新建 / 编辑专员**：见上面「新建 bot」一节（身份卡 + 两列设置卡 + 底部市场入口）。
 - **自动化**：输入框下面加建前预览（`automation-preview`）——「做什么 / 运行时间 / 交给谁」由 `/route` 听出来自动填好，核对后再点「建自动化」。
 - **蜂巢档案**：「助手设置」块补了「职责」一行（一句话 brief），其余与 Mira 的助手设置同版式。
@@ -147,7 +147,7 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 ### 助手市场（`features/market.tsx`）
 
 - **数据**：`src/market.ts` 三个助手团——内容团（小选组长 `canCall` 小核 / 小润、小核事实核查、小润文字润色）、产品团（小需组长 `canCall` 小测、小测验收测试）、本地化团（小审组长 `canCall` 小术、小术术语管理）——和单个助手（会议纪要 / 邮件助理 / 提纲助手 / 清单助手）；`GET /market` 每位带 `installed`。
-- **浮层**（`MarketPanel`，`Dialog` `w-[760px] max-w-[94%]`，`Scroll max-h-[430px]`）：`MARKET · 助手市场` + 衬线「助手市场」+ 说明；分段标签「助手团 / 单个助手」+ 搜索框；助手团双列卡（`market-team-${id}`：衬线名字 +「N 个助手」胶囊、tagline、成员逐行——头像 + 名字 +「组长」标 + 一句话职责、底部「小助带队分活」+ 已在蜂巢 /「添加」`market-install-${id}`）；单个助手双列卡（`market-single-${id}`：头像 + 名字 + 角色 + tagline + 「添加」）。搜不到给一句空态；`POST /market/install` 后刷新蜂巢与市场（`market-error` 显示服务端错误如「已经在蜂巢里了」）。
+- **浮层**（`MarketPanel`，`Dialog` `w-[760px] max-w-[94%]`，`Scroll max-h-[430px]`）：`MARKET · 助手市场` + 半粗「助手市场」+ 说明；分段标签「助手团 / 单个助手」+ 搜索框；助手团双列卡（`market-team-${id}`：衬线名字 +「N 个助手」胶囊、tagline、成员逐行——头像 + 名字 +「组长」标 + 一句话职责、底部「小助带队分活」+ 已在蜂巢 /「添加」`market-install-${id}`）；单个助手双列卡（`market-single-${id}`：头像 + 名字 + 角色 + tagline + 「添加」）。搜不到给一句空态；`POST /market/install` 后刷新蜂巢与市场（`market-error` 显示服务端错误如「已经在蜂巢里了」）。
 - **入口**：侧栏「助手」分区头的 store 图标（`market-open`）、蜂巢顶部「助手市场」（`hive-market`）、命令面板「助手市场…」（`palette-market`）、菜单「蜂巢 → 助手市场…」。
 - 装好的就是普通专员：蜂巢里多一格六边形，档案里能改设置、记规矩、点名派活；组长的档案「可以调用」胶囊（`can-call-${id}`）点一下跳到成员档案。
 
@@ -164,16 +164,16 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 
 ## 会话模式（v15：一次派活 = 多段 agent 会话）
 
-详情栏右上角「文档 / 会话」开关（`features/session.tsx` 的 `ModeSwitch`，`detailMode` signal），手机详情顶部同一个开关。只是同一份记录的第二种读法，不另拉接口；文档模式（时间线 + 规格带 + 结果纸卡）原样保留。
+详情栏右上角「文档 / 会话」开关（`features/session.tsx` 的 `ModeSwitch`，`detailMode` signal），手机详情顶部同一个开关。只是同一份记录的第二种读法，不另拉接口；文档模式（时间线 + 规格带 + 结果卡）原样保留。
 
 - **参与者行**：「会话 · 2 位专员 · 2 段专员会话」+ 小助（统一入口）→ 各专员 chip（头像 + 名字 + 角色；同一专员多次会话只占一个位置），右侧 `StatusBadge`。
 - **你派的话**：`bg-secondary` 气泡「你 · 23:24 派活」+ 原标题。
-- **每段 agent 会话一张卡**（`SessionCard`：左侧 3px 身份色条 + 白纸卡，按索引 40ms 错峰 `riseIn`）：
+- **每段 agent 会话一张卡**（`SessionCard`：左侧 3px 身份色条 + 白卡，按索引 40ms 错峰 `riseIn`）：
   - **专员**（`researcher` / `writer` / `delegate`）：`独立会话` 标签——`交给它的活`（`question` / `brief` / `task`）+ `回报`（`tool_result` 或 `tool.output`；还没完就写"还在独立上下文里干…"）。一段 `@SubAgent` 就是一次独立 run：trace 里有它自己的 `attributes.subagent` 能力 span 和子 `llm.turn`，中间往返不出它的上下文，只有报告回到主会话。
   - **小码**（`claude_code`）：`终端会话` 标签——`交给 Claude Code 的活` + 等宽终端块 `$ claude -p "…"` + `cwd`（plan 模式 `--permission-mode plan`）+ 输出。一次任务的多次 `claude_code` 调用合并进同一段。
   - **小操**（`screen_*`）：`本机操作` 标签——一步一行（状态点 + 标签 + `HH:mm` + 状态 + `why` 小注），有输出就摊一块等宽文本；挂起的那一步是琥珀光环节点，卡内直接给 `需要你批准` 框 + 拒绝 / 批准（手机把按钮放大到 `md`），批完就地变 `已批准 · Mac · 等了 19s`（`decidedBy` + `waitedMs`）。
   - 其余工具调用合成一段 `tool` 会话（小助自己干）。
-- **小助回复卡**：`ReplyCard`——小助头像 + `复制`（`copyPop`）+ 衬线正文（`result.finalText`）+ 落款 `由 小助 汇总 · N tokens` + 成本。
+- **小助回复卡**：`ReplyCard`——小助头像 + `复制`（`copyPop`）+ 正文 14.5 / 1.8（`result.finalText`）+ 落款 `由 小助 汇总 · N tokens` + 成本。
 - **还在路上 / 兜底**：没有会话、没有结果也没失败时显示「排队中，小助马上接手…」/「小助正在看这个活…」+ 三点脉动；只有 `pendingApprovals` 而会话还没落盘时给 `PendingBlock` 照样就地批准；失败走共用的 `FailureBlock`（原因 + `/login` 指引 + 再派一次）。底部一行小字：「会话只列已落盘的记录 · 专员的中间往返不出它的独立上下文」。
 - **数据从哪来**（`store.ts` 的 `buildSessions`）：把 `spec.messages` 的 `tool_use` / `tool_result` 块和 trace 事件（`tool.input` / `approval.requested` / `approval.decided` / `tool.output`）按 `tool_use_id` 合成一条 `RawCall`（保留首次出现顺序；挂起时 trace 没有 `tool.input`，从 `tool_use` 补工具名和入参），再分组：`screen_*` → 一段小操，`claude_code` → 一段小码，`researcher` / `writer` / `delegate` → 每调用一段专员会话，其余 → 一段小助工具。审批状态：`pendingApprovals` 含它 → 等批准；有 `approval.decided` → 已批准 / 已拒绝（带 `decidedBy`、`waitedMs`）；否则看 `rec.approvals`。非专员段的状态取条目优先级 blocked > running > failed > done。`Task.sessions` 是派生字段，`Task` 其余字段（steps / result / usage）照旧。
 
@@ -185,12 +185,46 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 - 四个文字标签（下划线选中，带计数）：全部 / 待批准 / 进行中 / 已结束。
 - 列表排序按"此刻最需要人"：待批准 → 进行中 → 已结束，组内新的在上。
 - 待批准的卡片把动作、原因和 **批准 / 拒绝** 两个大按钮直接放在卡片里，不用点进去找。
-- 点卡片进整页详情（chevron 图标 +「返回」+ 右上「文档 / 会话」开关 + 状态、bot、衬线大标题、用时·tokens·成本、2px 进度线、步骤或会话流、批准区、结果/失败原因），底部派活栏只在列表页；会话模式在手机上同样显示参与者、派活气泡、专员会话卡（小研 / 小墨 / 小码 / 小操）和小助汇总回复，卡内批准按钮用 `md` 尺寸。
+- 点卡片进整页详情（chevron 图标 +「返回」+ 右上「文档 / 会话」开关 + 状态、bot、半粗大标题、用时·tokens·成本、2px 进度线、步骤或会话流、批准区、结果/失败原因），底部派活栏只在列表页；会话模式在手机上同样显示参与者、派活气泡、专员会话卡（小研 / 小墨 / 小码 / 小操）和小助汇总回复，卡内批准按钮用 `md` 尺寸。
 - 安全区：根视图 `pt-[env(safe-area-inset-top)]`，底部 padding 用 `safeArea().bottom + keyboardFrame().height`（两个 env 不能在一个 `calc()` 里相加）。
 - 桌面专属的 `TitleBar` / 原生菜单栏 / 托盘 / 全局快捷键只在桌面装；手机上不挂 `installCommands`。
 - 头部右侧「⚡ 快捷派活」（`phone-quick`）打开和桌面同一块 `QuickPanel`（宽度自适应 `92% / max 640`），底部派活栏同样会调 `/route` 显示多步 / 并行分工。
 
-## 设计取向（v14：墨 × 米纸 × 松绿 × 衬线；v13 补骨架，v14 上材质与动效）
+## v18：原生感视觉重做
+
+v14–v17 那套「墨侧栏 × 米纸 × 松绿 × 宋体」是纸面隐喻；v18 把它整体换成 macOS 原生应用的那套语言——**层级靠亮度与细描边，不靠纹理；强调色只有一个系统蓝；标题是系统无衬线半粗，不是衬线**。仍然只有一份 TSX 双端、同一个 store、同一组 testID、同一套 48 个测试；store / 轮询 / 交互一行没动，改的全在视觉层（`theme.json` + `ui/*` + `features/*` 的 class）。
+
+- **色板**（`theme.json`，界面零裸 hex）：
+
+| 用途 | 浅色 | 深色 | 说明 |
+| --- | --- | --- | --- |
+| 内容面 `background` / `card` | `#ffffff` | `#1c1c1e` / `#2c2c2e` | 近白面；深色用系统 grouped 底 + 抬起卡 |
+| 正文 `foreground` | `#1d1d1f` | `#f5f5f7` | 不用纯黑 |
+| 主色 `primary` / `ring` | `#0071e3` | `#0a84ff` | 唯一行动色：主按钮、进度线、sparkles、焦点、选中行底 `primary/10` |
+| 次级面 `secondary` / `muted` | `#f2f2f4` / `#f5f5f7` | `#2c2c2e` | 分段控件、搜索框、气泡 |
+| 弱文字 `muted-foreground` / `faint` | `#6e6e73` / `#8e8e93` | `#a1a1a6` / `#6e6e73` | 说明 / 分区小标题 |
+| 描边 `border` | `#e3e3e8` | `#38383a` | 卡片与分隔一律细描边 |
+| 侧栏 `sidebar` | `#efeff2` | `#262628` | 通透浅灰侧栏（不再是墨色） |
+| 侧栏选中 `sidebar-active` | `#ffffff` | `#3a3a3c` | 侧栏里选中的是一张白色圆角签（`shadow-sm`） |
+| 侧栏文字 `sidebar-foreground` / `sidebar-muted-foreground` / `sidebar-border` | `#1d1d1f` / `#727277` / `#d9d9de` | `#f5f5f7` / `#98989d` / `#3a3a3c` | |
+| 状态 `running` / `approval` / `done` / `failed` | `#0071e3` / `#b25000` / `#248a3d` / `#d70015` | `#64a8ff` / `#ffb340` / `#30d158` / `#ff453a` | 蓝 = 进行中，琥珀 = 待批准，绿 = 完成，红 = 失败 |
+| 侧栏状态 `sidebar-warn` / `sidebar-danger` / `sidebar-running` | `#b25000` / `#d70015` / `#0071e3` | `#ff9f0a` / `#ff453a` / `#64a8ff` | 浅灰 / 深灰侧栏上都直接可读 |
+| 身份色 `chart-1…5` | `#e8654f` / `#4f8df5` / `#35a86e` / `#e6a12a` / `#a273e0` | `#ff7a66` / `#6aa2ff` / `#4cc38a` / `#ffc14d` / `#bf94f2` | 头像、蜂巢描边、专员色点 |
+
+- **字体**：`ui/type.ts` 删掉 `SERIF`，只剩 `MONO`（机器文字：短号、时间、终端、地址）与 `EYEBROW`。所有原衬线标题改系统无衬线 `font-semibold tracking-[-0.02em]`（详情标题 24、列表 / 蜂巢 / 自动化标题 20–24、专员名字 20、市场卡 18、表单 19、手机 22）；全局去掉装饰性 `tracking-[0.0Xem]`，分区小标题统一 `text-[11px] font-semibold`（侧栏里 `text-sidebar-muted-foreground`，内容里 `text-muted-foreground`，eyebrow 仍 `text-faint`）。
+- **侧栏**（`features/sidebar.tsx` 整文件重写）：浅灰底 + 顶部一层 `sidebarSheen()`（浅色是磨砂顶光、深色是冷光，不再有右缘高光线）；蜂巢 / 自动化入口选中是一张 `bg-sidebar-active shadow-sm` 白卡、图标底 `bg-primary/10` + `tint-primary`，未选中 `bg-sidebar-active/60`；任务四视图选中是白签（`h-8 rounded-[7px]`，`0 1px 2px` + `0.5px` 描影）；搜索入口 `bg-sidebar-active/60`；分区线 `bg-sidebar-border`；小码「Claude Code 未登录」`text-sidebar-warn`；待批徽章 `bg-sidebar-warn/15 text-sidebar-warn`。
+- **内容面**：`ui/atmosphere.ts` 的 `paperAtmosphere` 换成 `surfaceAtmosphere()`——只剩两团很淡的环境光（左上白光 + 右下淡主色），去掉了全部纸纤维；`App.tsx` / `phone.tsx` 改调它。
+- **控件**：主按钮 `bg-primary` + `shadow-sm`，圆角收一档（`6 / 7 / 8px`）；分段控件（文档 / 会话、市场分段、手机标签）改 `rounded-[8–9px] bg-secondary p-0.5` + 选中 `bg-card shadow-sm`，不再是描边胶囊；搜索框 `bg-secondary` 无边框、`focus-within` 转白卡 + `shadow-sm`；键帽 `rounded-[5px]`，侧栏上的 `tone="ink"` 改成 `bg-sidebar-active` 白键。
+- **规格带**：详情标题下不再是「上下 hairline 的裸条」，收成一张卡片（`rounded-[10px] border border-border bg-card`，四格 `用时 / 进度 / Tokens / 费用`，底部贴 `ProgressLine`）。
+- **任务行**：选中行改成 `border-primary/20 bg-primary/10` 的浅蓝底（不再是抬起白卡）；`done` 状态点保持 `tint-faint`；步骤 `done` 点 `bg-done`、文字 `text-muted-foreground`。
+- **审批卡**：保留琥珀描边卡片（浅色底上 `approval` 改 `#b25000` 保证对比度），「批准」用系统蓝主按钮，终端预览 / `cwd` 仍是等宽。
+- **品牌与头像**：`ui/brand.tsx` 从象牙方印改成**蓝色渐变圆角方印**（`22px / rounded-[6px]`，`#5aa9ff → #0a7aff → #0062d6`，白色粗体 B + 顶光落影）；`ui/avatar.tsx` 的 `surface="ink"`（侧栏名册用）改成整块身份色圆脸 + **白五官** + 顶光；蜂巢小助格保持实心 `bg-primary` + 白字。
+- **助手市场 / 快捷派活**：市场卡宽 `w-[344px]`（760 弹层里 2×344 + 间距 + 内边距才不折列）；快捷派活空草稿时的分工条 `quick-plan` 只剩一行说明文字（不套边框，免得看起来像第二个输入框），有预判 / 点名 / 规则 / 自动化时才变回卡片。
+- **验证**：`nsh check .` 0 错；`nsh test .` **48/48**；浅色逐屏截图（任务工作区 / 蜂巢 / 自动化 / 市场 / 新建专员 / 派活卡预判 / 命令面板 / 快捷派活 / 会话）与深色两张（`nsh.json` 临时 `"appearance": "dark"`，验完已还原）见下方 `screenshot-v18-*.png`。
+
+## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
+
+> 下面三小节是 v14–v17 的历史设计记录，**当前界面按上一节 v18**；交互表与动效清单仍在用。
 
 **v12 定了两块色面（墨色侧栏 + 米纸工作区）和「界面无衬线、文档用衬线」；v13 对标 Linear / Things 3 / Raycast / Claude Code 的成熟桌面产品，把骨架补成真正有结构的工具（短号、规格带、活动时间线、命令预览、结果纸卡、失败重试、命令面板）；v14 不加控件，把已有的面做成有材质、有光、有手感的界面——纸有窗光和纤维，墨侧栏有漆面高光，选中的是一枚会滑动的象牙签，出现 / 切换 / 按下都有方向、有重量、不弹跳。**
 
@@ -266,36 +300,36 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 
 ## 设计系统
 
-`theme.json` 两套值，界面没有裸 hex：浅色 `background #f3eee3` / `card #fffefb` / 墨 `#1c1915` / 松绿 primary `#1f5b47` / **墨色侧栏 `sidebar #191714` + `sidebar-active #f5f0e3`（象牙签）**；深色 `background #100e0c` / `card #1c1915` / primary `#63b28f` / `sidebar #080706` + `sidebar-active #27231d`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
+`theme.json` 两套值（v18 原生感），界面没有裸 hex：浅色 `background/card #ffffff`、`foreground #1d1d1f`、系统蓝 primary `#0071e3`、**浅灰侧栏 `sidebar #efeff2` + 白色选中签 `sidebar-active #ffffff`**、`border #e3e3e8`；深色 `background #1c1c1e` / `card #2c2c2e` / primary `#0a84ff` / `sidebar #262628` + `sidebar-active #3a3a3c`。状态 `running #0071e3 / approval #b25000 / done #248a3d / failed #d70015`，身份色 `chart-1…5 #e8654f #4f8df5 #35a86e #e6a12a #a273e0`（深色各自提亮）。完整对照表见上面「v18：原生感视觉重做」。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
 
-- `ui/type.ts` — `SERIF` / `MONO` 字族与 `EYEBROW` 小标题类。
+- `ui/type.ts` — `MONO` 字族与 `EYEBROW` 小标题类（v18 删去 `SERIF`，标题一律系统无衬线半粗）。
 - `ui/icon.tsx` — 24 个单色 SVG（v16 新增 `hexagon` / `zap`，v17 新增 `store`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
-- `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[4px]`，`border-border bg-card`；`tone="ink"` 给墨色侧栏上的 `⌘F` / `⌘K`）。
-- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走松绿 `bg-primary`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`；v14 起带按下缩放（0.97 / 0.94）与描边/阴影过渡。
+- `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[5px]`，`border-border bg-card`；`tone="ink"` 给浅灰侧栏上的 `⌘F` / `⌘K`，改 `border-sidebar-border bg-sidebar-active`）。
+- `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走主色 `bg-primary` + `shadow-sm`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`；v14 起带按下缩放（0.97 / 0.94）与描边/阴影过渡。
 - `ui/badge.tsx` — `StatusBadge` = 6px 色点 + 11.5 文字。
-- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`，v14 加釉面高光；`ui/brand.tsx` — 方印 `B`（象牙漆面给墨侧栏，`tone="adaptive"` 给手机顶栏随主题翻转）。
-- `ui/atmosphere.ts` — 纸面 `PAPER_LIGHT / PAPER_DARK`（`paperAtmosphere()` 按 `colorScheme()` 取）、墨侧栏 `SIDEBAR_SHEEN / SIDEBAR_EDGE`、统一缓动 `SETTLE`。
+- `ui/avatar.tsx` — 平涂圆脸（24 / 28 / 36），`surface="paper" | "ink"`（ink = 整块身份色 + 白五官 + 顶光，给侧栏名册）；`ui/brand.tsx` — 蓝色渐变圆角方印 `B`（`tone="adaptive"` 时改 `bg-foreground` 给手机顶栏随主题翻转）。
+- `ui/atmosphere.ts` — 内容面 `SURFACE_LIGHT / SURFACE_DARK`（`surfaceAtmosphere()` 按 `colorScheme()` 取）、侧栏顶光 `sidebarSheen()`、统一缓动 `SETTLE`。
 - `ui/motion.ts` — `enterSpec / riseIn / dropIn / detailSpec / waveDelay`（入场 motion 与错峰 token）。
 - `ui/progress.tsx` — `ProgressLine`（2pt 轨道 + `scale` 填充 + `live` 时循环柔光）。
-- `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新），标题换任务时重播。
+- `features/toolbar.tsx` — 列表列头（20pt 半粗标题 + 计数 + `bg-secondary` 搜索 + 刷新），标题换任务时重播。
 - `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；新增快捷派活、蜂巢视图、点名派活；模糊遮罩 + 内容 280ms 弹入）。
-- `features/composer.tsx` — 派活白纸卡（聚焦松绿描边 + 轻投影，预判行嵌在卡内；多步 / 并行时滑出「预计分工」；行尾「点名」展开专员名单，选中生成点名胶囊；发送键弹入、预判行随 bot 切换重播）。
+- `features/composer.tsx` — 派活卡（聚焦主色描边 + 轻投影，预判行嵌在卡内；多步 / 并行时滑出「预计分工」；行尾「点名」展开专员名单，选中生成点名胶囊；发送键弹入、预判行随 bot 切换重播）。
 - `features/hive.tsx` — 蜂巢视图：三角 + 矩形拼的六边形蜂窝（`HexOuter` / `HexInner` / `HexFrame`，描边状态色 + 身份色淡光）、`combRows` 咬合排布、`HiveHeader` 汇总（含「助手市场」）、`HiveAside`「此刻的蜂巢」/ 专员档案（skills / tools / trust / 助手设置 / 长期规矩 / stats / 派活 / 编辑设置）。
 - `features/quick.tsx` — 快捷派活浮层：大输入、点名胶囊、`PlanLine` 实时分工（v17：规矩 / 定时自动化特殊行 + 查重提示）、`TemplateChips` 起手式、`RecentRow` 最近派过；`openQuick` / `submitQuick` 在 store。
 - `features/automations.tsx` — 自动化视图：一句话建自动化输入 + 建前预览（`automation-preview`）+ 列表卡片（`AutoCard`：排期 / 交给谁 / 下次 / 上次、立即跑一次 / 暂停启用 / 删除）+ 空态。
 - `features/market.tsx` — 助手市场浮层（`MarketPanel`）：分段标签（助手团 / 单个助手）+ 搜索 + 双列卡片（助手团成员逐行、单个助手）+ 自己建一个入口。
 - `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生、`translator` 归属）+ signals（`query` / `paletteOpen` / `detailMode` / `view: tasks | hive | automations` / `hiveData` / `hiveFocus` / `routePlan` / `targetBotId` / `quick*` / `templates` / `recentAsks` / `botEditingId` / `botDraftAgent·Effort·Workspace` / `market*` / `automation*` 等）+ 轮询（并行拉 board/bots/coders/hive/suggestions/automations）+ `hiveBotList` / `hiveSummary` 本地兜底 + `previewRouteSoon` / `previewQuickSoon` / `submitQuick` / `openHive` / `openTaskFromHive` / `openBotForm` / `submitBot`（新建或 PATCH）/ `openMarket` / `installMarketItem` / `removeBotRule` / `createAutomation` / `runAutomationNow` / `toggleAutomation` / `removeAutomation` / `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
 - `features/session.tsx` — 会话模式（`ModeSwitch`、「文档 / 会话」切换；参与者行、派活气泡、专员 / 小码 / 小操会话卡、`ApprovalInline` 就地审批、小助 `ReplyCard`、`PendingBlock`、`FailureBlock`、`copied` / `copyText`）。
-- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、纸面、`ProgressLine`、弹入标签下划线；详情里的「文档 / 会话」切换）。
+- `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；22pt 半粗详情标题、内容面环境光、`ProgressLine`、弹入标签下划线；详情里的「文档 / 会话」切换）。
 
 ## 目录
 
 ```
-App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：任务（列表列 388｜详情）或蜂巢或自动化；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette / MarketPanel
+App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（内容面环境光 + 浅灰侧栏 232 + 近白工作区：任务（列表列 388｜详情）或蜂巢或自动化；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette / MarketPanel
 App.test.tsx       48 个测试（桌面 41 + 手机 7，全部走 network 桩；v16 加：蜂巢入口/专员档案/档案点名派活、⇧⌘Space 快捷派活 + 起手式 + /route 分工 + ⏎ 派活、派活卡多步分工 + 点名 + botId、新建专员 skills + 蜂巢档案、蜂巢点任务回任务工作区、手机快捷派活；v17 加：档案助手设置 + 长期规矩删改 + PATCH 编辑、助手市场装内容团 + 组长可以调用、市场分段/搜索/自己建一个、自动化建前预览 + 建/暂停/立即跑/删 + 听不出时间报错、快捷派活规矩/自动化提示与派活、派活卡特殊行 + 查重、新建专员 agent/effort/quota/workspace、@小翻 点名、命令面板自动化/助手市场、手机特殊提示）
-theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深；含 sidebar-warn / danger / running 墨上色）
+theme.json         设计令牌（v18 原生感：近白 + 浅灰侧栏 + 系统蓝，浅 / 深；含 sidebar-warn / danger / running）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
-ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（纸面与侧栏材质）/ motion（入场 token）/ progress（进度线 + 柔光）
+ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（内容面环境光与侧栏顶光）/ motion（入场 token）/ progress（进度线 + 柔光）
 features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session / phone / bot-form / hive（v16 蜂巢）/ quick（v16 快捷派活）/ automations（v17 定时任务）/ market（v17 助手市场）
 screenshot-v14-light.png         桌面浅色整窗（窗光纸纹 + 象牙签 + 待批准琥珀色 + 审批卡）
 screenshot-v14-dark.png          桌面深色整窗
@@ -324,9 +358,20 @@ screenshot-v17-quick-automate.png 快捷派活说「每天早上 9 点……」�
 screenshot-v17-quick-dup.png      快捷派活查重：和正在跑的「…」很像 · 可能重复开工
 screenshot-v17-composer-dup.png   派活卡查重提示（单行预判 + 琥珀提示）
 screenshot-v17-bot-new.png        新建 bot 表单（Mira 版式）：身份卡 + 它帮你做什么 + 两列设置卡（智能体 / 推理强度 / 额度来源｜工作区）+ 底部去助手市场挑现成的
+screenshot-v18-light.png          桌面浅色（v18 原生感）：浅灰侧栏 + 白签 + 近白工作区 + 规格卡 + 蓝色主按钮
+screenshot-v18-dark.png           桌面深色（v18）：#1c1c1e 底 + #2c2c2e 卡 + 系统蓝 + 琥珀审批卡
+screenshot-v18-hive.png           蜂巢（v18）：选中格实心蓝、待批琥珀描边、右侧 LIVE 列表
+screenshot-v18-dark-hive.png      蜂巢（深色，v18）
+screenshot-v18-automations.png    自动化视图（v18）
+screenshot-v18-market.png         助手市场（v18）：分段 + 搜索 + 双列 344 宽助手团卡
+screenshot-v18-bot-new.png        新建 bot 表单（v18）：身份卡 + 两列设置卡 + 蓝色「创建」
+screenshot-v18-composer.png       派活卡预判状态（v18）：主色描边 + 蓝色「派活」+ 大概交给 小墨
+screenshot-v18-palette.png        命令面板（v18）
+screenshot-v18-quick.png          快捷派活（v18）：空草稿分工条改为纯说明文字
+screenshot-v18-session.png        会话模式（v18）：灰气泡 + 白卡 + 卡内琥珀审批框
 ```
 
-截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`；模拟器 `xcrun simctl ui booted appearance dark|light`。
+截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。
 
 ## 踩过的坑
 
@@ -349,10 +394,10 @@ screenshot-v17-bot-new.png        新建 bot 表单（Mira 版式）：身份卡
 17. **窗口材质（v11 试过，v12 改成不透明墨色侧栏）**：`nsh.json` 的 `window.backdrop` 取 `"none" | "window" | "sidebar" | "popover" | "hud"`（macOS 落到 `NSVisualEffectView`）；配 `backdrop: "sidebar"` 后根视图别再铺 `bg-*`，否则材质被盖住。同一时间 8790 端口只能挂一个开发会话——`nsh run --target ios` 会把正在跑的 macOS 宿主顶掉（反之亦然），切换后要重启另一端。
 18. **抬起的卡片不用 ring**：NSH 的 Tailwind 里没有 `ring-1`；层级用 `border border-border bg-card shadow-sm`。颜色透明度可用（`bg-approval/10`、`border-approval/40`、`bg-card/90`、`bg-card/80`），但 `shadow-*` 只留给真正浮起的面（模态、菜单、选中卡、输入卡），不要每张卡都加。
 19. **attach 截图 vs 窗口截图**：`app.screenshot(path)` 只出应用内容区（无窗框、无材质背景实时透桌面）；要看整窗圆角/交通灯/材质，用 `screencapture -x -l <windowID>`。切 macOS 深色用 osascript 改 `appearance preferences`，切 iOS 模拟器用 `xcrun simctl ui booted appearance dark|light`。
-20. **CJK 小标题字距别太宽**：`tracking-[0.12em]` 用在两个汉字上会散成「执 行 步 骤」，0.08em 刚好；拉丁小标签（`DESK`）才用更宽的字距。
-21. **衬线字体**：用 `style={{ fontFamily: SERIF }}`（`ui/type.ts`）；Tailwind 的 `font-serif` 只管西文。让中文也落衬线，栈里显式放 `'Songti SC'`、`'STSong'`、`'Noto Serif CJK SC'`，前面放 `ui-serif` / `New York` 管西文。宋体上 `font-semibold` 会落成粗宋，标题 22–26 刚好。
-22. **侧栏令牌**：`sidebar-muted-foreground`、`sidebar-active`、`sidebar-active-foreground` 以及 `tint-sidebar-*` 都由 `theme.json` 的键直接生成；墨侧栏两套主题恒深，所以固定用 `bg-sidebar-*`，不复用会翻色的 `foreground`。手机那种随主题翻转的表面，用 `bg-foreground text-background` 的 `tone="adaptive"` 方印。
-23. **深底头像**：`chart-N/25` 叠在墨底上会成泥色；`BotAvatar surface="ink"` 用整块 `bg-chart-N` 脸 + `bg-sidebar` 五官。`bg-foreground/25`、`bg-approval/20` 这类 alpha 类在 NSH 都可用。
+20. **CJK 小标题字距别太宽**：`tracking-[0.12em]` 用在两个汉字上会散成「执 行 步 骤」，0.08em 刚好；拉丁小标签（`DESK`）才用更宽的字距。v18 起装饰性 `tracking-[0.0Xem]` 已全部去掉，中文标题只留 `tracking-[-0.02em]` 收字距。
+21. **衬线字体（v18 已删）**：`SERIF` 不再存在，标题一律系统无衬线 `font-semibold tracking-[-0.02em]`。以后若要中文衬线：Tailwind 的 `font-serif` 只管西文，栈里得显式放 `'Songti SC'`、`'STSong'`、`'Noto Serif CJK SC'`，前面放 `ui-serif` / `New York`。
+22. **侧栏令牌**：`sidebar-muted-foreground`、`sidebar-active`、`sidebar-active-foreground` 以及 `tint-sidebar-*` 都由 `theme.json` 的键直接生成；v18 侧栏随主题翻（浅灰 `#efeff2` / 深灰 `#262628`），文字仍固定用 `bg-sidebar-*` / `text-sidebar-*` / `tint-sidebar-*`，不要拿 `foreground` 顶。手机那种随主题翻转的表面，用 `bg-foreground text-background` 的 `tone="adaptive"` 方印。
+23. **头像底色别用半透明叠**：`chart-N/25` 这类叠法浅底发灰、深底成泥色；`BotAvatar surface="ink"` 用整块 `bg-chart-N` 脸 + 白五官 + 顶光。`bg-foreground/25`、`bg-approval/20` 这类 alpha 类在 NSH 都可用。
 24. **列头不要套 `TitleBar`**：隐藏系统标题栏后，窗口拖拽由侧栏顶部的 `TitleBar` 负责；内容区列头是普通 `View`，再套 `TitleBar` 会被当成窗口条处理。
 25. **剪贴板要声明能力**：`Clipboard.writeText(text)` 在 `nsh.json` `capabilities` 里要有 `"clipboard": true`，否则拒绝（`ERR_ACCESS_DENIED`）；返回值 `ClipboardWrite`（`written | failed | requested`），按钮反馈只在非 `failed` 时给。
 26. **命令面板这种「顶部浮层」**：还是 `nsh/base` 的 `Dialog`，内容类给 `mx-auto mt-[92px] w-[520px]`（不要 `m-auto` 居中）；打开后等一帧再 `ref()?.focus()`，抓 Esc 用 `onOpenChange(false)`，别自己绑键盘。
@@ -371,3 +416,5 @@ screenshot-v17-bot-new.png        新建 bot 表单（Mira 版式）：身份卡
 40. **`waitFor("text:…")` 只匹配整串 Text 节点**：同一 `<Text>` 里拼了两段话（如「标题 · 到点自己开工」「标题 · 下次 12-22 09:00」）要断言拼好的整串；`toContain` 对数组是精确相等，不是子串。
 41. **`Input` 在 `nsh/base` 不在 `nsh`**：从 `nsh` 导入 `Input` 会报 `has no exported member 'Input'`，连带 `onChange={({ value }) => …}` 的 `value` 变成隐式 any；`Input` 一律 `import { Input } from "nsh/base"`。
 42. **热更新偶尔漏掉一批改动**：同一轮快速改写多个文件后，`nsh run` 后台输出可能只出现一次 `Rebuilt App.tsx`，宿主界面仍是旧版（截图/测试都会看到旧布局）。先看后台任务输出里有没有新的 rebuild；没有就 `lsof -ti :8790 | xargs kill` 重启宿主再验证（窗口 ID 会变，重新 `swift /tmp/getwindows.swift` 取）。
+43. **想让宿主切深色**：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"` 是唯一靠谱的路（`nsh run` 启动时读，改了要重启宿主）。受限环境里 `osascript … appearance preferences` 会 -10004 权限违例；`defaults write -g AppleInterfaceStyle Dark` 对已经起来的宿主不生效。临时改了 `nsh.json` 截完图要还原（`git diff` 不该带它）。
+44. **弹层里的固定宽卡片要算总宽**：助手市场弹层 `w-[760px]`，内边距 20×2 + 双列 gap 12，v17 的卡片 `w-[354px]` 总宽超了，`flex-wrap` 会静默把第二列折到下一行变成单列；v18 收到 `w-[344px]`（2×344+12+40=740）。改列宽 / gap / padding 时把三样加起来对一遍。

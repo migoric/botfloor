@@ -3,7 +3,6 @@ import { Button as BaseButton, Input } from "nsh/base";
 import { Icon } from "../ui/icon";
 import { IconButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
-import { SERIF } from "../ui/type";
 import { SETTLE } from "../ui/atmosphere";
 import {
   botById,
@@ -68,16 +67,13 @@ export function Toolbar() {
   });
 
   return (
-    <View class="shrink-0 gap-2 px-5 pb-2 pt-5">
+    <View class="shrink-0 gap-2 px-5 pb-2 pt-4">
       <View class="h-8 flex-row items-center gap-2">
         <View class="shrink-0 flex-row items-baseline gap-2" style={titleM.style}>
-          <Text
-            class="shrink-0 text-[22px] font-semibold leading-none tracking-[-0.01em] text-foreground"
-            style={{ fontFamily: SERIF }}
-          >
+          <Text class="shrink-0 text-[20px] font-semibold leading-none tracking-[-0.02em] text-foreground">
             {title()}
           </Text>
-          <Text class="shrink-0 text-[11.5px] tabular-nums text-faint">{count()}</Text>
+          <Text class="shrink-0 text-[12px] tabular-nums text-faint">{count()}</Text>
         </View>
 
         <If when={botFilter() !== null}>
@@ -95,7 +91,7 @@ export function Toolbar() {
 
         <View class="flex-1" />
 
-        <View class="h-7 w-[152px] shrink-0 flex-row items-center gap-1.5 rounded-[8px] border border-transparent px-2 transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:bg-foreground/5 focus-within:border-primary/45 focus-within:bg-card focus-within:shadow-sm">
+        <View class="h-7 w-[168px] shrink-0 flex-row items-center gap-1.5 rounded-[7px] border border-transparent bg-secondary px-2 transition-[border-color,background-color,box-shadow] duration-200 ease-out hover:bg-foreground/5 focus-within:border-primary/50 focus-within:bg-card focus-within:shadow-sm">
           <Icon name="search" class="size-3.5 tint-faint" />
           <Input
             ref={searchRef}

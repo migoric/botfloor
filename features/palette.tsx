@@ -301,7 +301,7 @@ export function Palette() {
               {(group) => (
                 <View class="gap-0.5 pb-1.5">
                   <View class="h-7 flex-row items-center px-2.5">
-                    <Text class="text-[10.5px] font-semibold tracking-[0.06em] text-faint">{group().group}</Text>
+                    <Text class="text-[11px] font-semibold text-faint">{group().group}</Text>
                   </View>
                   <Each of={group().items} key={(c) => c.id}>
                     {(cmd) => <PaletteRow cmd={cmd} />}

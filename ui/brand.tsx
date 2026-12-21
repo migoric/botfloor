@@ -1,34 +1,19 @@
 import { Text, View } from "nsh";
-import { SERIF } from "./type";
 
 /**
- * 品牌章：一枚刻出来的方印，里面是衬线 B。
- * - 默认（侧栏）：象牙色印面 + 顶部受光 + 底部压深的微渐变 + 内高光/外投影（石印压在墨面上的感觉）；
- * - adaptive（浅色表面，如手机顶栏）：印与字取前景/背景，随深浅色翻转，只留一层轻影。
+ * 品牌章：一枚系统应用图标样式的蓝色圆角方印，里面是白色 B。
+ * 有顶光、有发丝边、有一层很轻的落影；放在浅灰侧栏上像 Dock 里的一枚原生图标。
  */
-export function BrandMark(props: { tone?: "seal" | "adaptive" }) {
-  const adaptive = () => props.tone === "adaptive";
+export function BrandMark(_props?: { tone?: "seal" | "adaptive" }) {
   return (
     <View
-      class={`size-[24px] shrink-0 items-center justify-center rounded-[7px] ${
-        adaptive() ? "bg-foreground shadow-sm" : "shadow-sm"
-      }`}
-      style={
-        adaptive()
-          ? undefined
-          : {
-              backgroundImage: "linear-gradient(154deg, #fdf9ef 0%, #f1e9d7 52%, #e0d2b6 100%)",
-              borderWidth: 1,
-              borderStyle: "solid",
-              borderColor: "rgba(255,255,255,0.28)",
-              boxShadow: "0 1px 2px rgba(0,0,0,0.5), 0 0 0 1px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.85), inset 0 -1px 0 rgba(110,86,44,0.22)",
-            }
-      }
+      class="size-[22px] shrink-0 items-center justify-center rounded-[6px]"
+      style={{
+        backgroundImage: "linear-gradient(160deg, #5aa9ff 0%, #0a7aff 52%, #0062d6 100%)",
+        boxShadow: "0 1px 2px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.38)",
+      }}
     >
-      <Text
-        class={`text-[13.5px] font-semibold leading-none ${adaptive() ? "text-background" : ""}`}
-        style={{ fontFamily: SERIF, color: adaptive() ? undefined : "#1b1712" }}
-      >
+      <Text class="text-[12.5px] font-bold leading-none" style={{ color: "#ffffff" }}>
         B
       </Text>
     </View>

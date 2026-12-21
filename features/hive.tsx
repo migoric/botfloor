@@ -5,7 +5,6 @@ import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
-import { SERIF } from "../ui/type";
 import { riseIn, waveDelay } from "../ui/motion";
 import {
   botById,
@@ -34,7 +33,7 @@ import {
  * - 点任意一格：右侧换成那位专员的档案（擅长什么、带什么工具、动不动要批准、最近经手的活），
  *   可以直接「派活给 TA」；不点就显示「此刻的蜂巢」：在飞 / 待批的任务与最近完成。
  *
- * 六边形用 clip-path 裁出来（外层是 2px 的状态色描边，内层缩进 2px 是纸面），
+ * 六边形用 clip-path 裁出来（外层是 2px 的状态色描边，内层缩进 2px 是底色），
  * 行与行负边距咬合；在忙的格子描边是身份色、内里带一层身份色淡光，等批准的是琥珀色。
  */
 
@@ -215,7 +214,7 @@ function HexBotCell(props: { bot: () => HiveBotDto; router: boolean; index: numb
     if (props.router) return PAINT.primary;
     return PAINT.border;
   };
-  // 内层先铺一张不透明的底（普通格是纸面、小助是实心松绿），再叠一层身份色淡光：
+  // 内层先铺一张不透明的底（普通格是卡片底、小助是实心主色），再叠一层身份色淡光：
   // 淡光是半透明的，直接画在描边上会透出描边色、整格变成深色，所以必须先有底
   const innerBase = (): HexPaint => (props.router ? PAINT.primary : PAINT.card);
   const innerTint = (): HexPaint => {
@@ -252,7 +251,6 @@ function HexBotCell(props: { bot: () => HiveBotDto; router: boolean; index: numb
           class={`truncate text-[15px] font-semibold leading-5 tracking-[-0.01em] ${
             props.router ? "text-primary-foreground" : "text-foreground"
           }`}
-          style={{ fontFamily: SERIF }}
         >
           {bot().name}
         </Text>
@@ -322,10 +320,10 @@ function HiveHeader() {
         <View class="min-w-0 flex-1 gap-1">
           <View class="flex-row items-center gap-1.5">
             <Icon name="hexagon" class="size-3.5 tint-primary" />
-            <Text class="text-[10.5px] font-semibold tracking-[0.08em] text-faint">HIVE · 蜂巢调度台</Text>
+            <Text class="text-[11px] font-semibold text-faint">HIVE · 蜂巢调度台</Text>
           </View>
           <View class="flex-row items-baseline gap-2.5">
-            <Text class="text-[26px] font-semibold leading-8 tracking-[-0.01em] text-foreground" style={{ fontFamily: SERIF }}>
+            <Text class="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-foreground">
               蜂巢
             </Text>
             <Text class="min-w-0 flex-1 truncate text-[12px] text-muted-foreground" style={{ numberOfLines: 1 }}>
@@ -414,7 +412,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
   return (
     <View testID="hive-detail" class="gap-4" style={enter.style}>
       <View class="flex-row items-center gap-2">
-        <Text class="flex-1 text-[10.5px] font-semibold tracking-[0.07em] text-faint">专员档案</Text>
+        <Text class="flex-1 text-[11px] font-semibold text-muted-foreground">专员档案</Text>
         <If when={!bot().builtin && bot().kind !== "router"}>
           <BaseButton
             testID="bot-edit"
@@ -440,7 +438,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       <View class="flex-row items-center gap-3">
         <BotAvatar hue={bot().hue} mood={moodOf(bot())} size="lg" />
         <View class="min-w-0 flex-1 gap-0.5">
-          <Text class="truncate text-[22px] font-semibold leading-7 tracking-[-0.01em] text-foreground" style={{ fontFamily: SERIF }}>
+          <Text class="truncate text-[20px] font-semibold leading-7 tracking-[-0.02em] text-foreground">
             {bot().name}
           </Text>
           <View class="flex-row items-center gap-1.5">
@@ -457,7 +455,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       <Text class="text-[12.5px] leading-[1.75] text-muted-foreground">{bot().brief}</Text>
 
       <View class="gap-1.5">
-        <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">会的本事</Text>
+        <Text class="text-[11px] font-semibold text-muted-foreground">会的本事</Text>
         <View class="flex-row flex-wrap gap-1.5">
           <Each of={bot().skills.length > 0 ? bot().skills : ["通用文本"]} key={(s) => s}>
             {(skill) => (
@@ -470,7 +468,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       </View>
 
       <View class="gap-1.5">
-        <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">带的工具</Text>
+        <Text class="text-[11px] font-semibold text-muted-foreground">带的工具</Text>
         <View class="flex-row flex-wrap gap-1">
           <Each of={bot().tools} key={(t) => t}>
             {(tool) => (
@@ -495,7 +493,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
 
       {/* 助手设置（对照 Mira）：智能体 / 推理强度、额度来源、工作区、可以调用 */}
       <View class="gap-1.5">
-        <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">助手设置</Text>
+        <Text class="text-[11px] font-semibold text-muted-foreground">助手设置</Text>
         <View class="gap-1 rounded-[9px] border border-border/70 bg-background/60 px-3 py-2">
           <View class="flex-row items-start gap-2">
             <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">职责</Text>
@@ -539,7 +537,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       {/* 长期规矩（对照 Mira）：在派活 / 快捷派活里说「以后……」，就会记成它的规矩 */}
       <View class="gap-1.5">
         <View class="flex-row items-center gap-1.5">
-          <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">长期规矩</Text>
+          <Text class="text-[11px] font-semibold text-muted-foreground">长期规矩</Text>
           <Text class="text-[10px] text-faint">{`${bot().rules.length} 条`}</Text>
         </View>
         <If
@@ -597,7 +595,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       />
 
       <View class="gap-1">
-        <Text class="pb-1 text-[10.5px] font-semibold tracking-[0.05em] text-faint">最近经手</Text>
+        <Text class="pb-1 text-[11px] font-semibold text-muted-foreground">最近经手</Text>
         <If
           when={recent().length > 0}
           else={<Text class="px-2 py-1 text-[11.5px] text-faint">{`${bot().name} 还没接过活`}</Text>}
@@ -648,7 +646,7 @@ function HiveAside() {
               <View class="gap-2">
                 <View class="flex-row items-center gap-1.5">
                   <View class={`size-1.5 rounded-full ${active().length > 0 ? "bg-done" : "bg-faint/50"}`} />
-                  <Text class="text-[10.5px] font-semibold tracking-[0.07em] text-faint">LIVE · 此刻的蜂巢</Text>
+                  <Text class="text-[11px] font-semibold text-faint">LIVE · 此刻的蜂巢</Text>
                 </View>
                 <If
                   when={active().length > 0}
@@ -673,7 +671,7 @@ function HiveAside() {
               </View>
 
               <View class="gap-2">
-                <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">蜂窝里都有谁</Text>
+                <Text class="text-[11px] font-semibold text-muted-foreground">蜂窝里都有谁</Text>
                 <View class="gap-0.5">
                   <Each of={list()} key={(b) => b.id}>
                     {(b) => (
@@ -696,7 +694,7 @@ function HiveAside() {
 
               <If when={done().length > 0}>
                 <View class="gap-1">
-                  <Text class="pb-1 text-[10.5px] font-semibold tracking-[0.05em] text-faint">最近完成</Text>
+                  <Text class="pb-1 text-[11px] font-semibold text-muted-foreground">最近完成</Text>
                   <Each of={done()} key={(t) => t.id}>
                     {(t) => <TaskLine task={t} />}
                   </Each>

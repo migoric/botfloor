@@ -2,7 +2,7 @@ import { createMotion, effect, View } from "nsh";
 import { SETTLE } from "./atmosphere";
 
 /**
- * 2px 进度线：整条圆角轨道上压一根松绿细线。
+ * 2px 进度线：整条圆角轨道上压一根主色细线。
  * - 推进：transform scaleX + 500ms soft settle（只动 transform，不重排）；
  * - 进行中（live）：线里有一道 80pt 的柔光从左扫到右，2s 一次，只有正在跑的任务才亮（结束就停）；
  * - 填充自带自上而下的轻微受光，看起来像嵌在纸里的细金属条。

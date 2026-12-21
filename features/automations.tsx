@@ -2,7 +2,6 @@ import { effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SERIF } from "../ui/type";
 import { riseIn } from "../ui/motion";
 import {
   automationDraft,
@@ -110,9 +109,9 @@ export function AutomationsView() {
         <View class="gap-1">
           <View class="flex-row items-center gap-1.5">
             <Icon name="clock" class="size-3.5 tint-primary" />
-            <Text class="text-[10.5px] font-semibold tracking-[0.07em] text-faint">AUTOMATIONS · 定时任务</Text>
+            <Text class="text-[11px] font-semibold text-faint">AUTOMATIONS · 定时任务</Text>
           </View>
-          <Text class="text-[26px] font-semibold leading-8 tracking-[-0.015em] text-foreground" style={{ fontFamily: SERIF }}>
+          <Text class="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-foreground">
             自动化
           </Text>
           <Text class="max-w-[560px] text-[12.5px] leading-relaxed text-muted-foreground">

@@ -6,7 +6,7 @@ import { Icon, type IconName } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
 import { BrandMark } from "../ui/brand";
 import { MONO } from "../ui/type";
-import { SIDEBAR_EDGE, SIDEBAR_SHEEN, SETTLE } from "../ui/atmosphere";
+import { sidebarSheen, SETTLE } from "../ui/atmosphere";
 import { API_BASE } from "./api";
 import {
   automations,
@@ -30,10 +30,10 @@ import {
 } from "./store";
 
 /**
- * 侧栏：一块常驻的墨色面板——刷过漆的油光、刻出来的象牙印章、四个视图、助手名册、底部连接状态。
- * 选中的视图不是每行各亮各的：一枚象牙签压在所有行下面，切换时用 320ms 滑到新位置；
- * 选了某个 bot 时象牙签淡出，那张签换到助手行上（助手行是独立的胶囊）。
- * 小码没登录时，第二行直接换成琥珀色的「Claude Code 未登录」，不另起一行。
+ * 侧栏：一块浅灰的 macOS 原生列表列——磨砂玻璃的顶光、白色选中签、两位一个的透明行。
+ * 选中的视图不是每行各亮各的：一枚白签压在所有行下面，切换时用 320ms 滑到新位置；
+ * 选了某个 bot 时白签淡出，那张签换到助手行上（助手行是独立的白色胶囊）。
+ * 小码没登录时，第二行直接换成橙色的「Claude Code 未登录」，不另起一行。
  */
 
 const NAV: { id: FilterId; label: string; icon: IconName }[] = [
@@ -43,14 +43,12 @@ const NAV: { id: FilterId; label: string; icon: IconName }[] = [
   { id: "done", label: "已结束", icon: "check-circle" },
 ];
 
-/** 导航行高 32 + 间距 2：象牙签每次滑 34pt */
+/** 导航行高 32 + 间距 2：白签每次滑 34pt */
 const NAV_PITCH = 34;
 
 const ROW = "w-full flex-row items-center transition-[background-color,color,transform] duration-150 ease-out";
-const ROW_OFF =
-  "text-sidebar-muted-foreground hover:bg-sidebar-foreground/5 hover:text-sidebar-foreground active:bg-sidebar-foreground/10";
 
-const SECTION_LABEL = "text-[10.5px] font-semibold tracking-[0.06em] text-sidebar-muted-foreground";
+const SECTION_LABEL = "text-[11px] font-semibold text-sidebar-muted-foreground";
 
 function navIndex(): number {
   if (view() !== "tasks" || botFilter() !== null) return -1;
@@ -68,20 +66,15 @@ function HiveEntry() {
       testID="nav-hive"
       onPress={openHive}
       class={`h-[46px] flex-row items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,color,transform,box-shadow] duration-200 ease-out active:scale-[0.985] motion-reduce:active:scale-100 ${
-        selected()
-          ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
-          : "bg-sidebar-foreground/[0.06] text-sidebar-foreground hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15"
+        selected() ? "bg-sidebar-active shadow-sm" : "bg-sidebar-active/60 hover:bg-sidebar-active active:bg-sidebar-active"
       }`}
     >
       <View
         class={`size-8 shrink-0 items-center justify-center rounded-[8px] ${
-          selected() ? "bg-sidebar-foreground/10" : "bg-sidebar-foreground/8"
+          selected() ? "bg-primary/10" : "bg-foreground/5"
         }`}
       >
-        <Icon
-          name="hexagon"
-          class={`size-[18px] ${selected() ? "tint-sidebar-active-foreground" : "tint-sidebar-foreground/80"}`}
-        />
+        <Icon name="hexagon" class={`size-[18px] ${selected() ? "tint-primary" : "tint-sidebar-muted-foreground"}`} />
       </View>
       <View class="min-w-0 flex-1 flex-col gap-0.5">
         <Text
@@ -102,8 +95,8 @@ function HiveEntry() {
         </Text>
       </View>
       <If when={waiting() > 0 && !selected()}>
-        <View class="h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-sidebar-warn/90 px-1.5">
-          <Text class="text-[10.5px] font-semibold tabular-nums text-sidebar">{waiting()}</Text>
+        <View class="h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-sidebar-warn/15 px-1.5">
+          <Text class="text-[10.5px] font-semibold tabular-nums text-sidebar-warn">{waiting()}</Text>
         </View>
       </If>
     </BaseButton>
@@ -118,21 +111,16 @@ function AutomationEntry() {
     <BaseButton
       testID="nav-automations"
       onPress={openAutomations}
-      class={`h-[40px] flex-row items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,color,transform] duration-200 ease-out active:scale-[0.985] motion-reduce:active:scale-100 ${
-        selected()
-          ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
-          : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
+      class={`h-[40px] flex-row items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,color,transform,box-shadow] duration-200 ease-out active:scale-[0.985] motion-reduce:active:scale-100 ${
+        selected() ? "bg-sidebar-active shadow-sm" : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
       }`}
     >
       <View
         class={`size-7 shrink-0 items-center justify-center rounded-[7px] ${
-          selected() ? "bg-sidebar-foreground/10" : "bg-sidebar-foreground/8"
+          selected() ? "bg-primary/10" : "bg-sidebar-active/70"
         }`}
       >
-        <Icon
-          name="clock"
-          class={`size-4 ${selected() ? "tint-sidebar-active-foreground" : "tint-sidebar-foreground/80"}`}
-        />
+        <Icon name="clock" class={`size-4 ${selected() ? "tint-primary" : "tint-sidebar-muted-foreground"}`} />
       </View>
       <View class="min-w-0 flex-1 flex-col gap-0.5">
         <Text
@@ -165,7 +153,7 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       testID={`nav-${props.id}`}
       selected={selected()}
       onPress={() => setFilter(props.id)}
-      class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} active:scale-[0.98] motion-reduce:active:scale-100 ${
+      class={`h-8 gap-2.5 rounded-[7px] px-2.5 ${ROW} active:scale-[0.98] motion-reduce:active:scale-100 ${
         selected() ? "" : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
       }`}
     >
@@ -282,7 +270,7 @@ export function Sidebar() {
     conn() === "offline" ? "未连接 superdesk" : conn() === "connecting" ? "正在连接 superdesk…" : "已连接 superdesk";
   const host = API_BASE.replace(/^https?:\/\//, "");
 
-  // 象牙签：一枚绝对定位的底片，切换视图时滑到新的行位；选了 bot 就淡出
+  // 白色选中签：一枚绝对定位的底片，切换视图时滑到新的行位；选了 bot 就淡出
   const first = navIndex();
   const tagY = createAnimatedValue((first >= 0 ? first : 0) * NAV_PITCH);
   const tagOpacity = createAnimatedValue(0);
@@ -297,61 +285,47 @@ export function Sidebar() {
   });
 
   return (
-    <View class="relative flex-1" style={{ backgroundImage: SIDEBAR_SHEEN }}>
-      {/* 右缘一线受光，把墨面与米纸切开 */}
-      <View
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          right: 0,
-          width: 1,
-          pointerEvents: "none",
-          backgroundImage: SIDEBAR_EDGE,
-        }}
-      />
-
+    <View class="relative flex-1 border-r border-sidebar-border" style={{ backgroundImage: sidebarSheen() }}>
       <TitleBar class="h-[52px] shrink-0">
         <View class="flex-1 flex-row items-center gap-2.5 px-5">
           <BrandMark />
-          <Text class="text-[14.5px] font-semibold tracking-[-0.01em] text-sidebar-foreground">BotFloor</Text>
+          <Text class="text-[14px] font-semibold tracking-[-0.01em] text-sidebar-foreground">BotFloor</Text>
         </View>
       </TitleBar>
 
-      {/* 侧栏搜索入口：和 Linear 一样把搜索常驻在工作区顶部，点了聚焦列头搜索框 */}
-      <View class="shrink-0 px-3 pt-3">
+      {/* 侧栏搜索入口：和系统应用一样常驻在侧栏顶部，点了聚焦列头搜索框 */}
+      <View class="shrink-0 px-3 pt-2">
         <BaseButton
           testID="sidebar-search"
           accessibilityLabel="搜索任务"
           onPress={focusSearch}
-          class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} ${ROW_OFF} active:scale-[0.985]`}
+          class={`h-8 gap-2.5 rounded-[8px] px-2.5 ${ROW} bg-sidebar-active/60 hover:bg-sidebar-active active:bg-sidebar-active`}
         >
           <Icon name="search" class="size-4 tint-sidebar-muted-foreground" />
-          <Text class="flex-1 text-[13px] text-sidebar-foreground/85">搜索任务</Text>
+          <Text class="flex-1 text-[13px] text-sidebar-muted-foreground">搜索任务</Text>
           <Kbd label="⌘F" tone="ink" />
         </BaseButton>
       </View>
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="gap-1 px-3 pt-3">
+        <View class="gap-1.5 px-3 pt-3">
           <HiveEntry />
           <AutomationEntry />
         </View>
 
-        <View class="px-3 pt-3">
+        <View class="px-3 pt-4">
           <View class="h-7 flex-row items-center px-2.5">
             <Text class={SECTION_LABEL}>任务</Text>
           </View>
           <View class="relative">
-            {/* 滑动的象牙签：压在四项下面，不接指针 */}
+            {/* 滑动的白签：压在四项下面，不接指针 */}
             <View
-              class="absolute left-0 right-0 top-0 h-8 rounded-[8px] bg-sidebar-active"
+              class="absolute left-0 right-0 top-0 h-8 rounded-[7px] bg-sidebar-active"
               style={{
                 pointerEvents: "none",
                 translate: [0, tagY],
                 opacity: tagOpacity,
-                boxShadow: "0 1px 2px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
-                backgroundImage: "linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0) 48%)",
+                boxShadow: "0 1px 2px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.04)",
               }}
             />
             <View class="gap-0.5">
@@ -363,7 +337,7 @@ export function Sidebar() {
         </View>
 
         <View class="px-3 pb-4 pt-4">
-          <View class="mb-2 h-px" style={{ backgroundImage: "linear-gradient(90deg, rgba(255,244,224,0.10), rgba(255,244,224,0.02) 78%, rgba(255,244,224,0))" }} />
+          <View class="mb-2 h-px bg-sidebar-border" />
           <View class="h-7 flex-row items-center justify-between ps-2.5 pe-0.5">
             <Text class={SECTION_LABEL}>助手</Text>
             <View class="flex-row items-center gap-0.5">
@@ -395,7 +369,7 @@ export function Sidebar() {
         </View>
       </Scroll>
 
-      {/* 连接页脚：状态点带一圈柔和光晕 + 两行文字，右端一枚 ⌘K 键帽也是命令面板入口 */}
+      {/* 连接页脚：状态点 + 两行文字，右端一枚 ⌘K 键帽也是命令面板入口 */}
       <View class="relative h-[54px] shrink-0 flex-row items-center gap-2.5 border-t border-sidebar-border ps-5 pe-3">
         <View class={`size-3.5 shrink-0 items-center justify-center rounded-full ${halo()}`}>
           <View class={`size-1.5 shrink-0 rounded-full ${dot()}`} />
@@ -403,7 +377,7 @@ export function Sidebar() {
         <View class="min-w-0 flex-1 gap-1">
           <Text
             class={`truncate text-[11.5px] leading-none ${
-              conn() === "offline" ? "text-sidebar-danger" : "text-sidebar-foreground/85"
+              conn() === "offline" ? "text-sidebar-danger" : "text-sidebar-foreground"
             }`}
           >
             {label()}

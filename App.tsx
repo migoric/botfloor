@@ -17,7 +17,7 @@ import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
-import { paperAtmosphere } from "./ui/atmosphere";
+import { surfaceAtmosphere } from "./ui/atmosphere";
 import { dropIn } from "./ui/motion";
 import {
   botFormOpen,
@@ -36,7 +36,7 @@ import {
 /**
  * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
- * 桌面：左侧墨色侧栏（任务视图 + 蜂巢入口 + 助手名册 + 连接），右侧米纸工作区。
+ * 桌面：左侧通透浅灰侧栏（任务视图 + 蜂巢入口 + 助手名册 + 连接），右侧近白工作区。
  * 工作区三种视图：
  * - 任务：列表列（派活卡 + 任务行）｜详情页（时间线 / 会话 / 审批 / 结果）；
  * - 蜂巢（Hive）：一群专员的六边形蜂窝 + 此刻的蜂巢 / 专员档案侧栏；
@@ -136,7 +136,7 @@ function DesktopApp() {
       </View>
 
       <View class="relative min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        {/* 米纸的环境光与纤维纹：铺在最底下一层，不接指针 */}
+        {/* 内容面的环境光：一束极淡的顶光，铺在最底下一层，不接指针 */}
         <View
           style={{
             position: "absolute",
@@ -145,7 +145,7 @@ function DesktopApp() {
             top: 0,
             bottom: 0,
             pointerEvents: "none",
-            backgroundImage: paperAtmosphere(),
+            backgroundImage: surfaceAtmosphere(),
           }}
         />
 

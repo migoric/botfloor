@@ -5,8 +5,7 @@ import { StatusBadge } from "../ui/badge";
 import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SERIF } from "../ui/type";
-import { paperAtmosphere, SETTLE } from "../ui/atmosphere";
+import { surfaceAtmosphere, SETTLE } from "../ui/atmosphere";
 import { detailSpec, riseIn, waveDelay } from "../ui/motion";
 import { ProgressLine } from "../ui/progress";
 import {
@@ -72,7 +71,7 @@ const STEP_LABEL: Record<StepState, string> = {
 const STEP_DOT: Record<StepState, string> = {
   pending: "border border-input bg-transparent",
   running: "bg-running",
-  done: "bg-foreground/25",
+  done: "bg-done",
   blocked: "bg-approval",
   skipped: "bg-faint",
   failed: "bg-failed",
@@ -253,8 +252,7 @@ function PhoneDetail(props: { task: () => Task }) {
             </View>
 
             <Text
-              class="text-[23px] font-semibold leading-[1.32] tracking-[-0.01em] text-foreground"
-              style={{ fontFamily: SERIF }}
+              class="text-[22px] font-semibold leading-[1.32] tracking-[-0.02em] text-foreground"
             >
               {task().title}
             </Text>
@@ -470,7 +468,7 @@ export function PhoneApp() {
           top: 0,
           bottom: 0,
           pointerEvents: "none",
-          backgroundImage: paperAtmosphere(),
+          backgroundImage: surfaceAtmosphere(),
         }}
       />
       <PhoneBody />
