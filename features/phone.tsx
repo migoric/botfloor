@@ -27,6 +27,7 @@ import {
   progressOf,
   quickOpen,
   reject,
+  routePlan,
   routePlanActive,
   routePreview,
   selectedTask,
@@ -327,8 +328,15 @@ function PhoneDetail(props: { task: () => Task }) {
 
 function PhoneComposer() {
   const route = () => routePreview();
+  const raw = () => routePlan();
   const plan = () => routePlanActive();
   const planText = () => (plan()?.steps ?? []).map((s) => s.name).join(" → ");
+  const specialText = () =>
+    raw()?.intent === "rule"
+      ? `记成 ${raw()?.rule?.name ?? ""} 的长期规矩 · 以后每次开工都带上`
+      : raw()?.intent === "automate"
+        ? `定时自动化 · ${raw()?.automation?.human ?? ""} 到点自己开工`
+        : "";
   const offline = () => connection() === "offline";
   // 和桌面同一套 /route 预判（手机也可以一句话拆给多位专员）
   effect(() => {
@@ -338,6 +346,9 @@ function PhoneComposer() {
     <View class="gap-1.5 border-t border-border bg-background px-3 pb-2 pt-2">
       <If when={offline()}>
         <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
+      </If>
+      <If when={specialText().length > 0}>
+        <Text testID="phone-special" class="px-1 text-[11px] text-primary">{specialText()}</Text>
       </If>
       <If when={plan() !== null} else={
         <If when={route()}>

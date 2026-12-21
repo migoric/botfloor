@@ -47,51 +47,91 @@ function PlanLine() {
   const steps = () => plan()?.steps ?? [];
   const hasPlan = () => steps().length > 0;
   const approvals = () => plan()?.approvals ?? 0;
+  const intent = () => plan()?.intent ?? "";
   const localHue = () => HUE_DOT[local()?.hue ?? 1] ?? HUE_DOT[1];
   const localName = () => local()?.name ?? "";
   const localRole = () => local()?.role ?? "";
+  const ruleName = () => plan()?.rule?.name ?? "";
+  const ruleText = () => plan()?.rule?.text ?? "";
+  const autoHuman = () => plan()?.automation?.human ?? "";
+  const autoTask = () => plan()?.automation?.task ?? "";
+  const dupTitle = () => plan()?.duplicateOf?.title ?? "";
   return (
-    <View testID="quick-plan" class="min-h-[34px] flex-row flex-wrap items-center gap-1.5 rounded-[10px] border border-border/70 bg-background/60 px-3 py-2">
-      <If
-        when={hasPlan()}
-        else={
-          <If
-            when={local() !== null}
-            else={
-              <Text class="text-[11.5px] text-faint">说一句话，小助会分给最合适的专员；或者点下面的起手式</Text>
-            }
-          >
-            <View class={`size-2 shrink-0 rounded-full ${localHue()}`} />
-            <Text class="text-[12px] text-muted-foreground">{`大概交给 ${localName()}`}</Text>
-            <If when={local()?.acts === true}>
-              <Text class="text-[11px] font-medium text-approval">需批准</Text>
-            </If>
-            <View class="flex-1" />
-            <Text class="truncate text-[10.5px] text-faint">{localRole()}</Text>
-          </If>
-        }
-      >
-        <Text class="shrink-0 text-[10.5px] font-semibold tracking-[0.05em] text-faint">预计分工</Text>
-        <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
-          <Each of={steps()} key={(s) => s.botId + s.action}>
-            {(step, i) => (
-              <View class="flex-row items-center gap-1">
-                <If when={i() > 0}>
-                  <Icon name="chevron-right" class="size-3 tint-faint" />
-                </If>
-                <View class={`size-2 rounded-full ${HUE_DOT[botById(step().botId)?.hue ?? 1] ?? HUE_DOT[1]}`} />
-                <Text class="text-[12px] font-medium text-foreground">{step().name}</Text>
-                <Text class="text-[10.5px] text-faint">{step().role}</Text>
-              </View>
-            )}
-          </Each>
-        </View>
+    <View testID="quick-plan" class="gap-1.5 rounded-[10px] border border-border/70 bg-background/60 px-3 py-2">
+      <View class="min-h-[18px] flex-row flex-wrap items-center gap-1.5">
         <If
-          when={approvals() > 0}
-          else={<Text class="shrink-0 text-[11px] font-medium text-done">无需批准</Text>}
+          when={intent() === "rule"}
+          else={
+            <If
+              when={intent() === "automate"}
+              else={
+                <If
+                  when={hasPlan()}
+                  else={
+                    <If
+                      when={local() !== null}
+                      else={
+                        <Text class="text-[11.5px] text-faint">说一句话，小助会分给最合适的专员；或者点下面的起手式</Text>
+                      }
+                    >
+                      <View class={`size-2 shrink-0 rounded-full ${localHue()}`} />
+                      <Text class="text-[12px] text-muted-foreground">{`大概交给 ${localName()}`}</Text>
+                      <If when={local()?.acts === true}>
+                        <Text class="text-[11px] font-medium text-approval">需批准</Text>
+                      </If>
+                      <View class="flex-1" />
+                      <Text class="truncate text-[10.5px] text-faint">{localRole()}</Text>
+                    </If>
+                  }
+                >
+                  <Text class="shrink-0 text-[10.5px] font-semibold tracking-[0.05em] text-faint">预计分工</Text>
+                  <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
+                    <Each of={steps()} key={(s) => s.botId + s.action}>
+                      {(step, i) => (
+                        <View class="flex-row items-center gap-1">
+                          <If when={i() > 0}>
+                            <Icon name="chevron-right" class="size-3 tint-faint" />
+                          </If>
+                          <View class={`size-2 rounded-full ${HUE_DOT[botById(step().botId)?.hue ?? 1] ?? HUE_DOT[1]}`} />
+                          <Text class="text-[12px] font-medium text-foreground">{step().name}</Text>
+                          <Text class="text-[10.5px] text-faint">{step().role}</Text>
+                        </View>
+                      )}
+                    </Each>
+                  </View>
+                  <If
+                    when={approvals() > 0}
+                    else={<Text class="shrink-0 text-[11px] font-medium text-done">无需批准</Text>}
+                  >
+                    <Text class="shrink-0 text-[11px] font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
+                  </If>
+                </If>
+              }
+            >
+              {/* 「每天 / 每周X + 时间……」：会建一条定时自动化 */}
+              <View testID="quick-plan-automate" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+                <Icon name="clock" class="size-3.5 tint-primary" />
+                <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">定时自动化</Text>
+                <Text class="text-[12px] font-medium text-foreground">{`${autoHuman()} 自动开工`}</Text>
+                <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{autoTask()}</Text>
+              </View>
+            </If>
+          }
         >
-          <Text class="shrink-0 text-[11px] font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
+          {/* 「以后……」：记成某位专员的长期规矩 */}
+          <View testID="quick-plan-rule" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+            <Icon name="hexagon" class="size-3.5 tint-primary" />
+            <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">长期规矩</Text>
+            <Text class="text-[12px] font-medium text-foreground">{`记成 ${ruleName()} 的规矩`}</Text>
+            <Text class="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">{`以后每次开工都带上 · ${ruleText()}`}</Text>
+          </View>
         </If>
+      </View>
+      <If when={plan()?.duplicateOf !== undefined}>
+        <View testID="quick-dup" class="flex-row items-center gap-1.5">
+          <Icon name="alert" class="size-3 tint-approval" />
+          <Text class="min-w-0 flex-1 truncate text-[11px] text-approval">{`和正在跑的「${dupTitle()}」很像 · 可能重复开工`}</Text>
+        </View>
       </If>
     </View>
   );
@@ -175,6 +215,8 @@ function RecentRow() {
 
 export function QuickPanel() {
   const hasDraft = () => quickDraft().trim().length > 0;
+  const sendLabel = () =>
+    quickSending() ? "派活中…" : quickPlan()?.intent === "rule" ? "记下" : quickPlan()?.intent === "automate" ? "建自动化" : "派活";
   const pop = createMotion({
     enter: {
       duration: 280,
@@ -249,7 +291,7 @@ export function QuickPanel() {
               />
               <Button
                 testID="quick-send"
-                label={quickSending() ? "派活中…" : "派活"}
+                label={sendLabel()}
                 size="md"
                 disabled={!hasDraft() || quickSending()}
                 onPress={() => {
@@ -276,7 +318,7 @@ export function QuickPanel() {
 
         <View class="h-9 flex-row items-center gap-3 border-t border-border px-5">
           <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">
-            ⏎ 派活 · esc 关闭 · 按 ⇧⌘Space 在任何地方唤起
+            ⏎ 派活 · 「以后……」记成规矩 · 「每天早上 9 点……」建自动化 · esc 关闭
           </Text>
           <Text class="shrink-0 text-[10.5px] text-faint">source · botfloor-quick</Text>
         </View>

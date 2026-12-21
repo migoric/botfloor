@@ -131,6 +131,11 @@ interface FakeBot {
   kind: "text" | "ops" | "code";
   builtin: boolean;
   skills?: string[];
+  agent?: string;
+  effort?: string;
+  workspace?: string;
+  canCall?: string[];
+  rules?: Array<{ id: string; text: string; createdAt?: number }>;
 }
 
 function builtinBots(): FakeBot[] {
@@ -143,8 +148,20 @@ function builtinBots(): FakeBot[] {
   ];
 }
 
-/** 桩 /route：和 superdesk 的规则同构的简化预判（翻译 / 调研成稿 / 并行调研 / 点名） */
-function fakePlan(task: string, bots: FakeBot[], botId?: string) {
+interface FakePlan {
+  task: string;
+  intent: string;
+  steps: Array<{ botId: string; name: string; role: string; action: string; needsApproval: boolean }>;
+  approvals: number;
+  summary: string;
+  heuristic: boolean;
+  rule?: { botId: string; name: string; text: string };
+  automation?: { human: string; task: string; schedule: { freq: string; hour: number; minute: number } };
+  duplicateOf?: { taskId: string; title: string; status: string };
+}
+
+/** 桩 /route：和 superdesk 的规则同构的简化预判（翻译 / 调研成稿 / 并行调研 / 点名 / 规矩 / 自动化） */
+function fakePlan(task: string, bots: FakeBot[], botId?: string): FakePlan {
   const find = (id: string) => bots.find((b) => b.id === id) ?? bots[0];
   const step = (bot: FakeBot, action?: string, needsApproval?: boolean) => ({
     botId: bot.id,
@@ -153,7 +170,7 @@ function fakePlan(task: string, bots: FakeBot[], botId?: string) {
     action: action ?? `按「${bot.role}」的职责在独立上下文里产出成品`,
     needsApproval: needsApproval ?? (bot.kind === "ops" || bot.kind === "code"),
   });
-  const plan = (intent: string, steps: ReturnType<typeof step>[]) => {
+  const plan = (intent: string, steps: ReturnType<typeof step>[]): FakePlan => {
     const approvals = steps.filter((x) => x.needsApproval).length;
     const summary =
       steps.length === 1
@@ -162,13 +179,55 @@ function fakePlan(task: string, bots: FakeBot[], botId?: string) {
     return { task, intent, steps, approvals, summary, heuristic: true };
   };
   const text = task.trim();
+  // 「以后……」→ 记成长期规矩
+  const ruleText = text
+    .replace(/^@[^\s，,：:]+[\s，,：:]*/, "")
+    .match(/^(?:以后|今后|往后|记住|请记住)[，,：:\s]*(.+)$/)?.[1];
+  if (ruleText) {
+    const at = text.match(/^@([^\s，,：:]+)/);
+    const named = at ? bots.find((b) => b.name === at[1]) : undefined;
+    const owner = named ?? (/翻译|译文|译成/.test(text) ? find("translator") : find("research"));
+    return {
+      task,
+      intent: "rule",
+      steps: [{ botId: owner.id, name: owner.name, role: owner.role, action: "记成长期规矩，以后每次开工都带上", needsApproval: false }],
+      approvals: 0,
+      summary: `记成 ${owner.name} 的长期规矩`,
+      heuristic: true,
+      rule: { botId: owner.id, name: owner.name, text: ruleText },
+    };
+  }
+  // 「每天 / 每周X + 时间……」→ 定时自动化
+  const autoHead = text.match(/^(每天|每日|每(?:周|星期)[一二三四五六日天])/);
+  if (autoHead) {
+    const tm = text.match(/(?:早上|上午|下午|晚上)?\s*(\d{1,2})\s*点/);
+    const hour = tm ? Number(tm[1]) : 9;
+    const human = `${autoHead[1]} ${String(hour).padStart(2, "0")}:00`;
+    const cut = tm ? (tm.index ?? 0) + tm[0].length : autoHead[1].length;
+    const taskText = text.slice(cut).replace(/^[，,。：:\s]+/, "");
+    return {
+      task,
+      intent: "automate",
+      steps: [{ botId: "assistant", name: "小助", role: "自动化", action: `${human} 到点自动开工`, needsApproval: false }],
+      approvals: 0,
+      summary: `${human} 自动开工 · ${taskText}`,
+      heuristic: true,
+      automation: { human, task: taskText, schedule: { freq: "daily", hour, minute: 0 } },
+    };
+  }
+  // 文本里 @ 某位专员
+  const atHead = text.match(/^@([^\s，,：:]+)/);
+  if (atHead) {
+    const b = bots.find((x) => x.name === atHead[1] || x.id === atHead[1]);
+    if (b) return plan("direct", [step(b, `按你的要求直接交给${b.name}`)]);
+  }
   if (botId && botId !== "assistant") {
     const b = bots.find((x) => x.id === botId);
     if (b) return plan("direct", [step(b, `按你的要求直接交给${b.name}`)]);
   }
   if (/翻译|译文|译成|译为|英译中|中译英|translate/i.test(text)) return plan("translate", [step(find("translator"))]);
   const isResearch = /查|调研|分析|对比|研究|了解|搜/.test(text);
-  const isWrite = /写|整理|润色|起草|周报|摘要|稿|文案|总结/.test(text);
+  const isWrite = /写|整理|润色|起草|周报|日报|摘要|稿|文案|总结|汇总/.test(text);
   if (isResearch && /并行|同时|分别|两路|双线|一起/.test(text)) {
     return plan("swarm", [
       step(find("research"), "并行查一路：列事实、给结论", false),
@@ -320,6 +379,22 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
   const botList: FakeBot[] = seed?.bots ?? builtinBots();
   const coderList: FakeCoder[] = seed?.coders ?? [readyClaude()];
+  const autoList: Array<Record<string, unknown>> = [];
+  const marketTeams = [
+    {
+      id: "content",
+      name: "内容团",
+      tagline: "选题 → 核查 → 润色：把模糊的念头做成一篇能发的稿",
+      bots: [
+        { name: "小选", role: "选题策划", brief: "找选题、定角度、排发布节奏。", hue: 2, skills: ["选题", "角度", "排期"], canCall: ["小核", "小润"] },
+        { name: "小核", role: "事实核查", brief: "把稿子里的数字、引文逐一核实。", hue: 3, skills: ["查证", "找来源"] },
+        { name: "小润", role: "文字润色", brief: "把初稿改顺、改短、改得像人写的。", hue: 1, skills: ["润色", "口语化"] },
+      ],
+    },
+  ];
+  const marketSingles = [
+    { id: "meeting", name: "会议纪要", role: "会议纪要", tagline: "把记录整理成结论 + 待办", brief: "把会议记录整理成纪要。", hue: 4, skills: ["提炼", "行动项"] },
+  ];
 
   const board = () => {
     const recent = [...records].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -336,7 +411,19 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
 
   const routes = {
     [`GET ${BASE}/board`]: () => ({ body: board() }),
-    [`GET ${BASE}/bots`]: () => ({ body: { bots: botList } }),
+    [`GET ${BASE}/bots`]: () => ({
+      body: {
+        bots: botList.map((b) => ({
+          ...b,
+          agent: b.agent ?? "agentia",
+          effort: b.effort ?? "medium",
+          quota: "space",
+          workspace: b.workspace ?? "",
+          canCall: b.canCall ?? [],
+          rules: b.rules ?? [],
+        })),
+      },
+    }),
     [`GET ${BASE}/coders`]: () => ({ body: { coders: coderList } }),
     [`POST ${BASE}/bots`]: (request: { body?: string }) => {
       const body = JSON.parse(request.body ?? "{}") as {
@@ -345,6 +432,9 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         brief?: string;
         hue?: number;
         skills?: string[];
+        agent?: string;
+        effort?: string;
+        workspace?: string;
       };
       const dup = botList.find((b) => b.name === body.name);
       if (dup) return { status: 400, body: { error: `已经有一个叫「${body.name}」的 bot` } };
@@ -357,9 +447,127 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         kind: "text",
         builtin: false,
         ...(body.skills && body.skills.length > 0 ? { skills: body.skills } : {}),
+        ...(body.agent ? { agent: body.agent } : {}),
+        ...(body.effort ? { effort: body.effort } : {}),
+        ...(body.workspace ? { workspace: body.workspace } : {}),
+        rules: [],
       };
       botList.push(bot);
       return { status: 201, body: { bot } };
+    },
+    [`PATCH ${BASE}/bots/*`]: (request: { url?: string; body?: string }) => {
+      const id = String(request.url ?? "").split("/bots/")[1]?.split("?")[0] ?? "";
+      const body = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
+      const bot = botList.find((b) => b.id === id);
+      if (!bot) return { status: 404, body: { error: "专员不存在" } };
+      if (bot.builtin) return { status: 400, body: { error: "内置专员的设置写死在代码里；新建的专员可以随时改" } };
+      Object.assign(bot, body);
+      return { body: { bot: { ...bot, rules: bot.rules ?? [] } } };
+    },
+    [`DELETE ${BASE}/bots/*/rules/*`]: (request: { url?: string }) => {
+      const parts = String(request.url ?? "").split("/bots/")[1]?.split("/") ?? [];
+      const botId = parts[0] ?? "";
+      const ruleId = parts[2] ?? "";
+      const bot = botList.find((b) => b.id === botId);
+      if (bot?.rules) bot.rules = bot.rules.filter((r) => r.id !== ruleId);
+      return { body: { ok: true } };
+    },
+    [`GET ${BASE}/market`]: () => ({
+      body: {
+        teams: marketTeams.map((t) => ({ ...t, installed: t.bots.every((b) => botList.some((x) => x.name === b.name)) })),
+        singles: marketSingles.map((sg) => ({ ...sg, installed: botList.some((x) => x.name === sg.name) })),
+      },
+    }),
+    [`POST ${BASE}/market/install`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { kind?: string; id?: string };
+      const members =
+        body.kind === "team"
+          ? marketTeams.find((t) => t.id === body.id)?.bots ?? []
+          : marketSingles.filter((sg) => sg.id === body.id);
+      if (members.length === 0) return { status: 404, body: { error: "市场里没有这个助手" } };
+      if (members.every((m) => botList.some((b) => b.name === m.name))) return { status: 400, body: { error: "已经在蜂巢里了" } };
+      const created: FakeBot[] = [];
+      for (const m of members) {
+        if (botList.some((b) => b.name === m.name)) continue;
+        const bot: FakeBot = {
+          id: `bot_new_${botList.length}`,
+          name: m.name,
+          role: m.role,
+          brief: m.brief,
+          hue: m.hue ?? 4,
+          kind: "text",
+          builtin: false,
+          skills: m.skills,
+          agent: "agentia",
+          effort: "medium",
+          rules: [],
+        };
+        botList.push(bot);
+        created.push(bot);
+      }
+      const lead = created.find((b) => b.name === members[0].name);
+      const canCall = (members[0] as { canCall?: string[] }).canCall;
+      if (lead && canCall && canCall.length > 0) {
+        lead.canCall = canCall
+          .map((n) => botList.find((b) => b.name === n)?.id)
+          .filter((x): x is string => Boolean(x));
+      }
+      return { status: 201, body: { bots: created, skipped: [] } };
+    },
+    [`GET ${BASE}/automations`]: () => ({ body: { automations: autoList } }),
+    [`POST ${BASE}/automations`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { text?: string };
+      const text = (body.text ?? "").trim();
+      const head = text.match(/^(每天|每日|每周[一二三四五六日天])/);
+      const tm = text.match(/(?:早上|上午|下午|晚上)?\s*(\d{1,2})\s*(?:点|:|：)\s*(\d{1,2})?/);
+      if (!head || !tm) return { status: 400, body: { error: "没听出时间：试着说「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」" } };
+      const hour = Number(tm[1]);
+      const minute = tm[2] ? Number(tm[2]) : 0;
+      const human = `${head[1]} ${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+      const cut = (tm.index ?? 0) + tm[0].length;
+      const title = text.slice(cut).replace(/^[，,。：:\s]+/, "");
+      const auto = {
+        id: `auto_${autoList.length}`,
+        title,
+        botId: null,
+        schedule: { freq: "daily", hour, minute },
+        human,
+        enabled: true,
+        createdAt: 50000 + autoList.length,
+        lastRunAt: null,
+        lastTaskId: null,
+        nextRunAt: Date.now() + 3600_000,
+      };
+      autoList.push(auto);
+      return { status: 201, body: { automation: auto } };
+    },
+    [`POST ${BASE}/automations/*/run`]: (request: { url?: string }) => {
+      const id = String(request.url ?? "").split("/automations/")[1]?.split("/")[0] ?? "";
+      const auto = autoList.find((a) => a.id === id);
+      if (!auto) return { status: 404, body: { error: "自动化不存在" } };
+      const rec = waitingRecord(`task_auto_${records.length}`, String(auto.title));
+      rec.status = "succeeded";
+      delete rec.pendingApprovals;
+      rec.result = { finalText: `小墨已经写好（mock）：${String(auto.title)}` };
+      rec.createdAt = 40000 + records.length;
+      records.push(rec);
+      auto.lastRunAt = 60000;
+      auto.lastTaskId = rec.taskId;
+      return { status: 202, body: { taskId: rec.taskId, automation: auto } };
+    },
+    [`POST ${BASE}/automations/*/toggle`]: (request: { url?: string; body?: string }) => {
+      const id = String(request.url ?? "").split("/automations/")[1]?.split("/")[0] ?? "";
+      const body = JSON.parse(request.body ?? "{}") as { enabled?: boolean };
+      const auto = autoList.find((a) => a.id === id);
+      if (!auto) return { status: 404, body: { error: "自动化不存在" } };
+      auto.enabled = typeof body.enabled === "boolean" ? body.enabled : !auto.enabled;
+      return { body: { automation: auto } };
+    },
+    [`DELETE ${BASE}/automations/*`]: (request: { url?: string }) => {
+      const id = String(request.url ?? "").split("/automations/")[1] ?? "";
+      const i = autoList.findIndex((a) => a.id === id);
+      if (i >= 0) autoList.splice(i, 1);
+      return { body: { ok: true } };
     },
     [`GET ${BASE}/hive`]: () => {
       const titleOf = (r: FakeRecord) => {
@@ -394,6 +602,12 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         skills: ["听懂意图", "分工调度", "汇总成稿"],
         tools: ["researcher", "writer", "translator", "delegate", "screen_*", "claude_code"],
         trust: "router",
+        agent: "agentia",
+        effort: "high",
+        quota: "space",
+        workspace: "",
+        canCall: botList.map((b) => b.id),
+        rules: [],
         status: "idle",
         currentTaskId: null,
         currentTitle: null,
@@ -411,6 +625,12 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         skills: b.skills ?? [b.role],
         tools: toolsOf(b),
         trust: b.kind === "ops" || b.kind === "code" ? "approval" : "auto",
+        agent: b.agent ?? "agentia",
+        effort: b.effort ?? "medium",
+        quota: "space",
+        workspace: b.workspace ?? "",
+        canCall: b.canCall ?? [],
+        rules: b.rules ?? [],
         status: "idle",
         currentTaskId: null,
         currentTitle: null,
@@ -436,7 +656,21 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
     },
     [`POST ${BASE}/route`]: (request: { body?: string }) => {
       const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string };
-      return { body: fakePlan(body.task ?? "", botList, body.botId) };
+      const p = fakePlan(body.task ?? "", botList, body.botId);
+      const dup = records.find(
+        (r) =>
+          r.status === "suspended" &&
+          typeof r.spec?.messages?.[0]?.content === "string" &&
+          (r.spec?.messages?.[0]?.content as string).trim() === (body.task ?? "").trim(),
+      );
+      if (dup && p.intent !== "rule" && p.intent !== "automate") {
+        p.duplicateOf = {
+          taskId: dup.taskId,
+          title: String(dup.spec?.messages?.[0]?.content ?? ""),
+          status: "suspended",
+        };
+      }
+      return { body: p };
     },
     [`GET ${BASE}/suggestions`]: () => ({
       body: {
@@ -445,6 +679,8 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
           { id: "multi", label: "调研成稿", prompt: "帮我调研 NSH 的动效写法，再整理成一份周报", botIds: ["research", "writer"] },
           { id: "swarm", label: "并行调研", prompt: "同时帮我查一下 MCP 和 A2A 两个方向，并行对比后给我结论", botIds: ["research"] },
           { id: "translate", label: "翻译润色", prompt: "把下面这段话翻译成英文并润色", botIds: ["translator"] },
+          { id: "rule", label: "记一条规矩", prompt: "以后翻译都保留术语，不要意译", botIds: ["translator"] },
+          { id: "automate", label: "定时自动化", prompt: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我", botIds: ["assistant"] },
         ],
         recent: [...records]
           .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
@@ -457,10 +693,65 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
       },
     }),
     [`POST ${BASE}/dispatch`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { task?: string };
-      const rec = waitingRecord(`task_new_${records.length}`, body.task ?? "");
+      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string };
+      const task = body.task ?? "";
+      const id = `task_new_${records.length}`;
+      const rec = waitingRecord(id, task);
       rec.createdAt = 30000 + records.length;
       rec.startedAt = rec.createdAt;
+      // 规矩：记到小翻 / 被 @ 的专员名下，回一句确认
+      const ruleText = task
+        .replace(/^@[^\s，,：:]+[\s，,：:]*/, "")
+        .match(/^(?:以后|今后|往后|记住|请记住)[，,：:\s]*(.+)$/)?.[1];
+      if (ruleText) {
+        const at = task.match(/^@([^\s，,：:]+)/);
+        const owner = (at ? botList.find((b) => b.name === at[1]) : undefined) ?? botList.find((b) => b.id === "translator") ?? botList[0];
+        owner.rules = [...(owner.rules ?? []), { id: `rule_${(owner.rules ?? []).length + 1}`, text: ruleText, createdAt: 70000 }];
+        rec.status = "succeeded";
+        delete rec.pendingApprovals;
+        rec.result = { finalText: `记下了：${ruleText}。以后每次开工都会带上这条规矩。` };
+        records.push(rec);
+        return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, rule: { botId: owner.id, name: owner.name, text: ruleText } } };
+      }
+      // 自动化：听出时间就建一条，回一句确认
+      const autoHead = task.match(/^(每天|每日|每周[一二三四五六日天])/);
+      if (autoHead) {
+        const tm = task.match(/(?:早上|上午|下午|晚上)?\s*(\d{1,2})\s*点/);
+        const hour = tm ? Number(tm[1]) : 9;
+        const human = `${autoHead[1]} ${String(hour).padStart(2, "0")}:00`;
+        const cut = tm ? (tm.index ?? 0) + tm[0].length : autoHead[1].length;
+        const title = task.slice(cut).replace(/^[，,。：:\s]+/, "");
+        const auto = {
+          id: `auto_${autoList.length}`,
+          title,
+          botId: null,
+          schedule: { freq: "daily", hour, minute: 0 },
+          human,
+          enabled: true,
+          createdAt: 50000 + autoList.length,
+          lastRunAt: null,
+          lastTaskId: null,
+          nextRunAt: Date.now() + 3600_000,
+        };
+        autoList.push(auto);
+        rec.status = "succeeded";
+        delete rec.pendingApprovals;
+        rec.result = { finalText: `好，已建好自动化：${human} —— ${title}。到点我会自己开工。` };
+        records.push(rec);
+        return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, automation: auto } };
+      }
+      // 文本里 @ 某位专员：当成点名（任务直接完成，finalText 说明交给谁）
+      const at = task.match(/^@([^\s，,：:]+)/);
+      if (at) {
+        const named = botList.find((b) => b.name === at[1] || b.id === at[1]);
+        if (named) {
+          rec.status = "succeeded";
+          delete rec.pendingApprovals;
+          rec.result = { finalText: `已交给${named.name}处理（mock 脚本回复）。` };
+          records.push(rec);
+          return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, botId: named.id } };
+        }
+      }
       records.push(rec);
       return { status: 202, body: { taskId: rec.taskId, status: "queued", accepted: true } };
     },
@@ -996,4 +1287,278 @@ test("手机：头部「快捷派活」打开浮层，一句话实时分工并 P
   await app.waitFor("text:把这句话翻译成英文：今天心情很好");
   const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
   expect(req?.body).toBe(JSON.stringify({ task: "把这句话翻译成英文：今天心情很好", source: "botfloor-quick" }));
+});
+
+// ------------------------------------------------------------------ v17 深度参考 Mira：规矩 / 自动化 / 助手市场 / 助手设置 / 点名 / 查重
+
+test("桌面：蜂巢档案显示助手设置与长期规矩，删规矩走 DELETE，编辑设置走 PATCH /bots/:id", async () => {
+  const custom: FakeBot = {
+    id: "bot_new_5",
+    name: "小译",
+    role: "翻译",
+    brief: "把中英文材料互译",
+    hue: 4,
+    kind: "text",
+    builtin: false,
+    agent: "agentia",
+    effort: "medium",
+    workspace: "",
+    rules: [{ id: "rule_1", text: "翻译都保留术语，不要意译", createdAt: 1 }],
+  };
+  const { routes } = fakeSuperdesk({ bots: [...builtinBots(), custom] });
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.press("id:hive-cell-bot_new_5");
+  await app.waitFor("id:hive-detail");
+  await app.waitFor("text:助手设置");
+  expect(app.texts()).toContain("Agentia · 推理中");
+  expect(app.texts()).toContain("空间额度");
+  expect(app.texts()).toContain("跟随任务");
+  expect(app.texts()).toContain("长期规矩");
+  expect(app.texts()).toContain("1 条");
+  expect(app.texts()).toContain("翻译都保留术语，不要意译");
+  // 删掉这条规矩
+  await app.press("id:rule-del-rule_1");
+  await app.waitFor("id:rules-empty");
+  const del = app.requests().find((r) => r.method === "DELETE" && r.url.endsWith("/bots/bot_new_5/rules/rule_1"));
+  expect(del !== undefined).toBe(true);
+  // 编辑设置：改推理强度和工作区
+  await app.press("id:bot-edit");
+  await app.waitFor("text:编辑专员");
+  await app.press("id:bot-effort-high");
+  await app.type("id:bot-workspace", "/Users/me/work/blog");
+  await app.press("role:button[保存]");
+  await app.waitFor("text:它帮你做什么", { state: "gone" });
+  const patch = app.requests().find((r) => r.method === "PATCH" && r.url.endsWith("/bots/bot_new_5"));
+  expect(patch?.body).toContain('"effort":"high"');
+  expect(patch?.body).toContain('"workspace":"/Users/me/work/blog"');
+  await app.waitFor("text:Agentia · 推理高");
+  expect(app.texts()).toContain("/Users/me/work/blog");
+});
+
+test("桌面：助手市场浮层添加内容团 → POST /market/install，蜂巢多出三位专员，组长可以调用成员", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:market-open");
+  await app.waitFor("text:MARKET · 助手市场");
+  await app.waitFor("id:market-team-content");
+  expect(app.texts()).toContain("内容团");
+  expect(app.texts()).toContain("组长");
+  expect(app.shows("id:market-single-meeting")).toBe(true);
+  await app.press("id:market-install-content");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/market/install"));
+  expect(req?.body).toBe(JSON.stringify({ kind: "team", id: "content" }));
+  // 装好之后市场里标成「已在蜂巢」
+  await app.waitFor("text:已在蜂巢");
+  expect(app.shows("id:market-install-content")).toBe(false);
+  await app.press("id:market-close");
+  await app.waitFor("id:market-team-content", { state: "gone" });
+  // 蜂巢里多了小选、小核、小润；组长小选档案里能点「可以调用」跳到成员
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  expect(app.shows("id:hive-cell-bot_new_5")).toBe(true);
+  await app.press("id:hive-cell-bot_new_5");
+  await app.waitFor("id:hive-detail");
+  expect(app.texts()).toContain("小选");
+  expect(app.shows("id:can-call-bot_new_6")).toBe(true);
+  expect(app.shows("id:can-call-bot_new_7")).toBe(true);
+  await app.press("id:can-call-bot_new_6");
+  await app.waitFor("text:事实核查");
+  expect(app.texts()).toContain("小核");
+});
+
+test("桌面：自动化视图一句话建定时任务，可暂停、立即跑一次、删除", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.press("id:nav-automations");
+  await app.waitFor("text:AUTOMATIONS · 定时任务");
+  await app.waitFor("id:automation-empty");
+  await app.type("id:automation-input", "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我");
+  await app.press("id:automation-create");
+  await app.waitFor("id:automation-auto_0");
+  const created = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/automations"));
+  expect(created?.body).toBe(JSON.stringify({ text: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我" }));
+  expect(app.texts()).toContain("把昨天的工作区改动汇总成几句话发给我");
+  expect(app.texts()).toContain("每天 09:00");
+  expect(app.texts()).toContain("小助自动分工");
+  // 暂停
+  await app.press("id:automation-toggle-auto_0");
+  await app.waitFor("text:已暂停");
+  const toggle = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/automations/auto_0/toggle"));
+  expect(toggle?.body).toBe(JSON.stringify({ enabled: false }));
+  // 立即跑一次：跳回任务工作区并选中新任务
+  await app.press("id:automation-run-auto_0");
+  await app.waitFor("text:小墨已经写好（mock）：把昨天的工作区改动汇总成几句话发给我");
+  expect(app.shows("id:dispatch")).toBe(true);
+  const run = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/automations/auto_0/run"));
+  expect(run !== undefined).toBe(true);
+  // 回到自动化列表删除
+  await app.press("id:nav-automations");
+  await app.waitFor("id:automation-auto_0");
+  await app.press("id:automation-delete-auto_0");
+  await app.waitFor("id:automation-empty");
+  const del = app.requests().find((r) => r.method === "DELETE" && r.url.endsWith("/automations/auto_0"));
+  expect(del !== undefined).toBe(true);
+});
+
+test("桌面：自动化听不出时间时把服务端的说明红字显示，不假装建好了", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.press("id:nav-automations");
+  await app.waitFor("id:automation-empty");
+  await app.type("id:automation-input", "有空的时候帮我整理一下周报");
+  await app.press("id:automation-create");
+  await app.waitFor("id:automation-error");
+  expect(app.texts()).toContain("没听出时间：试着说「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」");
+  expect(app.shows("id:automation-auto_0")).toBe(false);
+});
+
+test("桌面：快捷派活说「以后……」显示长期规矩提示、按钮变「记下」，派活后记进小翻的档案", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.keyboard.press("shift+mod+space");
+  await app.waitFor("id:quick-input");
+  await app.type("id:quick-input", "以后翻译都保留术语，不要意译");
+  await app.waitFor("id:quick-plan-rule");
+  expect(app.texts()).toContain("记成 小翻 的规矩");
+  expect(app.texts()).toContain("以后每次开工都带上 · 翻译都保留术语，不要意译");
+  expect(app.texts()).toContain("记下");
+  await app.press("id:quick-send");
+  await app.waitFor("id:quick-input", { state: "gone" });
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(JSON.stringify({ task: "以后翻译都保留术语，不要意译", source: "botfloor-quick" }));
+  await app.waitFor("text:以后翻译都保留术语，不要意译");
+  // 蜂巢里小翻的档案多了一条长期规矩
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.press("id:hive-cell-translator");
+  await app.waitFor("id:hive-detail");
+  await app.waitFor("text:翻译都保留术语，不要意译");
+  expect(app.texts()).toContain("1 条");
+});
+
+test("桌面：快捷派活说「每天早上 9 点……」显示定时自动化提示、按钮变「建自动化」，建好后出现在自动化视图", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.keyboard.press("shift+mod+space");
+  await app.waitFor("id:quick-input");
+  await app.type("id:quick-input", "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我");
+  await app.waitFor("id:quick-plan-automate");
+  expect(app.texts()).toContain("定时自动化");
+  expect(app.texts()).toContain("每天 09:00 自动开工");
+  expect(app.texts()).toContain("建自动化");
+  await app.press("id:quick-send");
+  await app.waitFor("id:quick-input", { state: "gone" });
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(
+    JSON.stringify({ task: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我", source: "botfloor-quick" }),
+  );
+  await app.press("id:nav-automations");
+  await app.waitFor("id:automation-auto_0");
+  expect(app.texts()).toContain("每天 09:00");
+});
+
+test("桌面：派活卡把「以后……」和「每天早上 9 点……」收成一行，重复任务给出查重提示", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  // 规矩
+  await app.type("id:dispatch", "以后翻译都保留术语，不要意译");
+  await app.waitFor("id:composer-special");
+  expect(app.texts()).toContain("记成 小翻 的长期规矩");
+  expect(app.texts()).toContain("以后每次开工都带上");
+  expect(app.texts()).toContain("记下");
+  await app.press("role:button[记下]");
+  await app.waitFor("text:以后翻译都保留术语，不要意译");
+  // 自动化
+  await app.type("id:dispatch", "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我");
+  await app.waitFor("text:定时自动化 · 每天 09:00");
+  expect(app.texts()).toContain("把昨天的工作区改动汇总成几句话发给我 · 到点自己开工");
+  expect(app.texts()).toContain("建自动化");
+  await app.press("role:button[建自动化]");
+  await app.waitFor("text:好，已建好自动化：每天 09:00 —— 把昨天的工作区改动汇总成几句话发给我。到点我会自己开工。");
+  const dispatched = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(dispatched.at(-1)?.body).toBe(
+    JSON.stringify({ task: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我", source: "botfloor" }),
+  );
+  // 查重：和挂起的「给李伟回复报价邮件」一模一样
+  await app.type("id:dispatch", "给李伟回复报价邮件");
+  await app.waitFor("id:composer-dup");
+  expect(app.texts()).toContain("和正在跑的「给李伟回复报价邮件」很像 · 可能重复开工");
+});
+
+test("桌面：新建专员可选智能体/推理强度、填工作区，随 POST /bots 提交并在蜂巢档案显示", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:小研");
+  await app.press("id:bot-new");
+  await app.waitFor("text:新建 bot");
+  await app.type("id:bot-name", "小译");
+  await app.type("id:bot-role", "翻译");
+  await app.type("id:bot-brief", "把中英文材料互译");
+  await app.press("id:bot-agent-claude-code");
+  await app.press("id:bot-effort-high");
+  await app.type("id:bot-workspace", "/Users/me/work/blog");
+  await app.press("role:button[创建]");
+  await app.waitFor("text:它帮你做什么", { state: "gone" });
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/bots"));
+  expect(req?.body).toContain('"agent":"claude-code"');
+  expect(req?.body).toContain('"effort":"high"');
+  expect(req?.body).toContain('"workspace":"/Users/me/work/blog"');
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.press("id:hive-cell-bot_new_5");
+  await app.waitFor("id:hive-detail");
+  expect(app.texts()).toContain("Claude Code · 推理高");
+  expect(app.texts()).toContain("/Users/me/work/blog");
+  expect(app.shows("id:bot-edit")).toBe(true);
+});
+
+test("桌面：文本里 @小翻 直接按点名预判，派活时把原句交给 superdesk 识别 @", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.type("id:dispatch", "@小翻 把这句话翻译成英文：今天心情很好");
+  await app.waitFor("text:大概交给 小翻");
+  await app.press("role:button[派活]");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  expect(req?.body).toBe(JSON.stringify({ task: "@小翻 把这句话翻译成英文：今天心情很好", source: "botfloor" }));
+  await app.waitFor("text:已交给小翻处理（mock 脚本回复）。");
+});
+
+test("桌面：命令面板能切到自动化视图、打开助手市场", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:palette-input");
+  await app.type("id:palette-input", "自动化");
+  await app.waitFor("id:palette-view-automations");
+  await app.press("id:palette-view-automations");
+  await app.waitFor("text:AUTOMATIONS · 定时任务");
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:palette-input");
+  await app.type("id:palette-input", "助手市场");
+  await app.waitFor("id:palette-market");
+  await app.press("id:palette-market");
+  await app.waitFor("text:MARKET · 助手市场");
+});
+
+test("手机：输入「以后……」显示长期规矩提示，输入「每天早上 9 点……」显示定时自动化", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await phone(routes);
+  await app.waitFor("text:给李伟回复报价邮件");
+  await app.type("id:dispatch", "以后翻译都保留术语");
+  await app.waitFor("id:phone-special");
+  expect(app.texts()).toContain("记成 小翻 的长期规矩 · 以后每次开工都带上");
+  await app.press("role:button[派活]");
+  await app.type("id:dispatch", "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我");
+  await app.waitFor("text:定时自动化 · 每天 09:00 到点自己开工");
 });

@@ -7,7 +7,9 @@ import {
   filter,
   focusComposer,
   focusSearch,
+  openAutomations,
   openHive,
+  openMarket,
   openQuick,
   openTaskView,
   rejectSelected,
@@ -62,7 +64,10 @@ export function installCommands() {
         label: "蜂巢",
         submenu: [
           { label: "打开蜂巢", checked: view() === "hive", onSelect: openHive },
+          { label: "打开自动化", checked: view() === "automations", onSelect: openAutomations },
           { label: "回到任务工作区", checked: view() === "tasks", onSelect: openTaskView },
+          { type: "separator" },
+          { label: "助手市场…", onSelect: openMarket },
           { type: "separator" },
           ...bots().map((b) =>
             b.id === "assistant"

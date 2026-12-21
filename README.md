@@ -1,6 +1,6 @@
 # BotFloor
 
-**用 NSH（Native Shell）做的多 bot 派活台**：一个入口派活，superdesk 在背后分派给一群 bot；需要你拍板的地方停下来等你批准。桌面与手机是同一份 TSX、同一个 store，数据全部来自真实的 superdesk 服务。v16 起它有了「蜂巢（Hive）」——把一次派活里的全部专员摊成一张会呼吸的蜂窝，再用 `⇧⌘Space` 的快捷派活让「说一句话就派活」在任何地方都只是一步。
+**用 NSH（Native Shell）做的多 bot 派活台**：一个入口派活，superdesk 在背后分派给一群 bot；需要你拍板的地方停下来等你批准。桌面与手机是同一份 TSX、同一个 store，数据全部来自真实的 superdesk 服务。v16 起它有了「蜂巢（Hive）」——把一次派活里的全部专员摊成一张会呼吸的蜂窝，再用 `⇧⌘Space` 的快捷派活让「说一句话就派活」在任何地方都只是一步；**v17 深度参考 Mira 的 bot 功能**：长期规矩（「以后……」）、定时自动化（「每天早上 9 点……」）、助手市场（助手团 / 单个助手）、可事后修改的助手设置、文本 `@名字` 点名、开工查重。
 
 真正用 `nsh init --template ts` 创建的 NSH 项目——不是 React、不是 Electron、不是 Web 面板。`nsh run . --target macos` 出原生 macOS 窗口，`nsh run . --target ios` 在 iPhone 模拟器上跑同一个 App。
 
@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 36 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 47 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -39,16 +39,20 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:
 | 看板 | `GET /board` | 全部任务 + 待审批；App 每 1.5 秒拉一次 |
 | bot 名单 | `GET /bots` | 内置 research / writer / ops / coder / translator + 用户新建的专员；和 `/board` 一起轮询 |
 | 蜂巢投影 | `GET /hive` | 蜂巢要的一切：小助 + 专员名单（skills / tools / trust / 此刻在忙什么 / stats）+ summary；拿不到时 store 用 bots + tasks 现拼同形兜底 |
-| 派活预判 | `POST /route` `{ task, botId? }` | 不调模型的分工预判（intent / steps / approvals / summary）；派活卡与快捷派活输入时防抖实时调用 |
-| 起手式 | `GET /suggestions` | 快捷派活的 6 条起手式模板 + 最近派过的活（来自真实任务） |
+| 派活预判 | `POST /route` `{ task, botId? }` | 不调模型的分工预判（intent / steps / approvals / summary）；v17 还会认 `intent:"rule"`（带 `rule`）、`intent:"automate"`（带 `automation`）、文本里的 `@名字`，以及和正在跑的任务很像时给 `duplicateOf`；派活卡与快捷派活输入时防抖实时调用 |
+| 起手式 | `GET /suggestions` | 快捷派活的 8 条起手式模板（v17 加「记一条规矩」「定时自动化」）+ 最近派过的活（来自真实任务） |
 | coding CLI 状态 | `GET /coders` | Claude Code 装了没 / 登录了没；失败只当空，不把连接判成 offline |
-| 新建 bot | `POST /bots` `{ name, role, brief, hue, skills? }` | superdesk 写 `.superdesk/bots.json` 并重建 Router 的 system 名单 |
-| 派活 / 再派一次 | `POST /dispatch` `{ task, source, botId? }` | 统一入口，Router 决定派给谁；失败任务的「再派一次」把原标题重新派成新任务；快捷派活带 `source:"botfloor-quick"`，点名时带 `botId` |
+| 新建 bot | `POST /bots` `{ name, role, brief, hue, skills?, agent?, effort?, workspace? }` | superdesk 写 `.superdesk/bots.json` 并重建 Router 的 system 名单；v17 起带智能体 / 推理强度 / 工作区 |
+| 改助手设置 | `PATCH /bots/:id` 同上字段（缺省保持原样） | 自建专员可随时改；内置专员 400（写死在代码里）；改完重建 Router |
+| 长期规矩 | `POST /bots/:id/rules` `{ text }` · `DELETE /bots/:id/rules/:ruleId` | 某位专员的长期规矩（`GET /bots` 每位带 `rules`）；规矩也能在派活里说「以后……」直接记 |
+| 助手市场 | `GET /market` · `POST /market/install` `{ kind:"team"\|"single", id }` | 助手团（组长 + 成员，组长 `canCall` 指向成员）或单个助手；安装后逐个 `POST /bots` 式长进蜂巢，同名跳过 |
+| 自动化 | `GET /automations` · `POST /automations` `{ text, botId? }` · `POST /automations/:id/run\|toggle` · `DELETE /automations/:id` | 一句话建定时任务（听不出时间 400 带说明）；到点由 superdesk 自己派活；可立即跑一次 / 暂停 / 删除 |
+| 派活 / 再派一次 | `POST /dispatch` `{ task, source, botId? }` | 统一入口，Router 决定派给谁；「以后……」→ 记规矩并返回 `rule`，「每天……点……」→ 建自动化并返回 `automation`，`@名字` 等同点名；失败任务的「再派一次」把原标题重新派成新任务；快捷派活带 `source:"botfloor-quick"`，点名时带 `botId` |
 | 批准 / 拒绝 | `POST /tasks/:id/approve` `{ decisions: { <tool_use_id>: true/false }, decidedBy }` | 桌面 `decidedBy:"mac"`，手机 `"phone"` |
 
 ## 新建 bot
 
-侧栏「助手」分区头右侧的加号（或蜂巢里的「新建专员」格）打开对话框（`features/bot-form.tsx`，用 `nsh/base` 的 `Dialog` 原生层，Esc / 点背景都能关）。抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责、几样本事（可选，逗号分隔最多 6 个），外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`（带 `skills`，建好直接长在蜂巢里）。
+侧栏「助手」分区头右侧的加号（或蜂巢里的「新建专员」格）打开对话框（`features/bot-form.tsx`，用 `nsh/base` 的 `Dialog` 原生层，Esc / 点背景都能关）。抄的是 Mira 的「新建助手」：只问名字、一个角色标签、一句话职责、几样本事（可选，逗号分隔最多 6 个），v17 起再加智能体 / 推理强度胶囊与工作区（可选），外加一个身份色（5 色，和侧栏头像同一套）；顶部有实时预览。提交打 `POST /bots`（带 `skills` / `agent` / `effort` / `workspace`，建好直接长在蜂巢里）；从蜂巢档案「编辑设置」进来是同一张表单，改走 `PATCH /bots/:id`。
 
 - superdesk 侧（`src/bots.ts`）：内置五条写死在 `SEED`（research / writer / ops / coder / translator），新建的存 `.superdesk/bots.json`（重启不丢，代码升级不冲）；`POST /bots` 校验名字唯一、brief 非空，`skills` 去重、最多 6 个、每个最多 8 字。**自建 bot 只能是纯文本专员**：`kind:"ops"` / `kind:"code"` 会被 400 拒绝——会碰本机、要审批闸的能力不能自建（agentia 不会把 `@SubAgent` 内部的挂起冒泡到 run 层）。
 - 路由靠数据：新建后 superdesk 立刻重建 Router（`createApp` 的菜单是装配期固定的），新的 system 名单把「名字（角色）botId=…：职责」列在「用户新建的助手」里；Router 用通用的 `delegate({ botId, task })` 派给它们，`delegate` 的子 agent system 在调用时按 `botId` 从 `BotDef` 现拼——所以加一个 bot 不需要新装饰器、不改代码。
@@ -107,6 +111,41 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 
 - `Application.setQuitMode("explicit")`：关窗不退出，应用藏在菜单栏；`Tray.set({ icon: hexagon, tooltip, title })`——托盘标题直接写「待批 N / 在飞 N」，菜单有 快捷派活… / 打开 BotFloor / 新建专员… / 退出 BotFloor；左键点托盘图标唤回主窗口。
 - 手机端：头部右侧「⚡ 快捷派活」按钮，`QuickPanel` 两端共用；手机底部派活栏也接 `/route`，多步时显示「预计分工 小研 → 小墨 · 顺次 / 并行 · 需 N 次批准」。
+
+## v17：深度参考 Mira 的 bot 功能
+
+对照 Mira（mira.pro）的 bot 文档与产品把「一个 bot」该有的东西补齐：**它记住什么（长期规矩）、它什么时候自己开工（自动化）、它从哪来（助手市场）、它怎么被调整（助手设置）、怎么直接找它（@ 点名）、开工前别重复（查重）**。服务端在 superdesk（`src/rules.ts` / `src/automations.ts` / `src/market.ts` + `bots.ts` / `routing.ts` / `main.ts`），前端只在同一份 store 上多三块界面。
+
+### 长期规矩（`rules`）
+
+- **说一句就记住**：在派活卡或快捷派活里说「以后翻译都保留术语，不要意译」「@小墨 以后汇总先给结论」——superdesk 的 `/dispatch` 先判规矩（`extractRule` 认 `以后 / 今后 / 从今往后 / 往后 / 记住 / 请记住 / 记一下` 开头），记到点名（`@名字` / `botId`）> 关键词预判出的那位专员名下（泛泛的「记住……」算小助自己的），返回 `rule:{botId,name,text}`，并回一句「记下了：… 以后每次开工都会带上这条规矩。」。存 `.superdesk/rules.json`（`SUPERDESK_RULES` 可覆盖），同文本去重、每位最多 12 条。
+- **每次开工都带上**：Router 的 system 与 `delegate` 的子 agent system 都会拼上「长期规矩（用户明确要求以后都照做，必须遵守）」，真实模型开工时会遵守。
+- **界面**：派活卡 / 快捷派活实时预判到规矩时把预判行收成一行（`composer-special` / `quick-plan-rule`：六边形图标 +「长期规矩」+「记成 小翻 的规矩」+「以后每次开工都带上 · …」），发送键变成「记下」；手机底部同样显示 `phone-special`。专员档案（蜂巢右侧）新增「长期规矩 N 条」块：每条一张小纸卡，× 删（`DELETE /bots/:id/rules/:ruleId`）；空态说明怎么记一条。
+
+### 定时自动化（`automations`）
+
+- **一句话建**：说「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」「每周一 10:30 …」——`parseAutomation` 认 `每天 / 每日 / 天天 / 每个?工作日 / 每周X / 星期X / 礼拜X` + 时间（`N点` / `N:MM`，支持 半 / 分 / 凌晨 / 早上 / 上午 / 中午 / 下午 / 晚上），拆出标题；存 `.superdesk/automations.json`（`SUPERDESK_AUTOMATIONS`）。听不出时间会 400 并把说明原样给前端。
+- **到点自己开工**：superdesk 每 30 秒扫一次 `dueAutomations`，到点就用 `submitTask(title, { source:"automation", botId })` 走和 `/dispatch` 同一条派活链路，结果照常落进任务列表；推进 `nextRunAt`、记 `lastRunAt / lastTaskId`。
+- **自动化视图**（`features/automations.tsx`，侧栏「自动化」入口 `nav-automations`，带条数 /「N 条定时 · 到点自己开工」）：顶部一句话输入（`automation-input` + 「建自动化」，`automation-error` 红字显示服务端说明），空态 `automation-empty`；每条一张 `AutoCard`（`automation-${id}`）：时钟图标、标题、`每天 09:00 · 小助自动分工（或 点名交给 X）· 下次 MM-DD HH:mm / 已暂停`、上次跑过；按钮「立即跑一次」（`automation-run-${id}`，跳回任务工作区并选中新任务）/「暂停 · 启用」/「删除」。
+- **入口**：快捷派活 / 派活卡说「每天早上 9 点……」→ `quick-plan-automate`（「定时自动化 · 每天 09:00 自动开工 · 标题」），按钮变「建自动化」；命令面板「自动化」、菜单「蜂巢 → 打开自动化」；手机底部 `phone-special`。
+
+### 助手市场（`features/market.tsx`）
+
+- **数据**：`src/market.ts` 三个助手团——内容团（小选组长 `canCall` 小核 / 小润、小核事实核查、小润文字润色）、产品团（小需组长 `canCall` 小测、小测验收测试）、本地化团（小审组长 `canCall` 小术、小术术语管理）——和单个助手（会议纪要 / 邮件助理 / 提纲助手 / 清单助手）；`GET /market` 每位带 `installed`。
+- **浮层**（`MarketPanel`，`Dialog` `w-[560px] max-w-[92%]`，`Scroll max-h-[460px]`）：`MARKET · 助手市场` + 衬线「助手市场」+ 说明；「助手团」卡片（`market-team-${id}`：名字、已装标「已在蜂巢」、未装给「添加助手团」`market-install-${id}`、tagline、成员胶囊带「组长」标）；「单个助手」行（`market-single-${id}` + 「添加」）。`POST /market/install` 后刷新蜂巢与市场（`market-error` 显示服务端错误如「已经在蜂巢里了」）。
+- **入口**：侧栏「助手」分区头的 store 图标（`market-open`）、蜂巢顶部「助手市场」（`hive-market`）、命令面板「助手市场…」（`palette-market`）、菜单「蜂巢 → 助手市场…」。
+- 装好的就是普通专员：蜂巢里多一格六边形，档案里能改设置、记规矩、点名派活；组长的档案「可以调用」胶囊（`can-call-${id}`）点一下跳到成员档案。
+
+### 助手设置（新建 / 编辑共用一套表单）
+
+- **字段**（对照 Mira 的「模型、推理强度、额度来源、工作区、可以调用」）：`agent: agentia | claude-code | local | default`、`effort: low | medium | high | xhigh`、`quota: auto | space`、`workspace`（留空 = 跟随任务）、`canCall`（专员 id 列表）。内置五位各有默认（小研 agentia/high、小墨 agentia/medium、小操 local/medium、小码 claude-code/high、小翻 agentia/medium）。
+- **新建**（`bot-new`）在「会的本事」下面加一行两列胶囊单选（智能体 `bot-agent-*`、推理强度 `bot-effort-*`）+ 工作区输入（`bot-workspace`）；`POST /bots` 带上它们。**编辑**：蜂巢档案里自建专员（非内置、非小助）多一个「编辑设置」（`bot-edit`）→ 同一张表单（标题「编辑专员」、按钮「保存」、草稿从该专员填充）→ `PATCH /bots/:id`；内置专员不显示，直接打接口会 400「内置专员的设置写死在代码里；新建的专员可以随时改」。
+- **档案展示**：专员档案新增「助手设置」块——`智能体 · 推理强度`（如 `Agentia · 推理中` / `Claude Code · 推理高`）、`额度`（空间额度 / 自动）、`工作区`（等宽路径或「跟随任务」）、`可以调用`（小助显示所有专员，组长显示成员）。
+
+### 点名与查重
+
+- **文本 `@名字`**：`/dispatch` 与 `/route` 都认 `@名字` / `@id`（`resolveMention` / `stripMention`，和 `botId` 等同）；派活卡 / 快捷派活的本地预判 `pickBot` 同样先认 `@`。派活时原句照发，由 superdesk 识别。
+- **开工查重**：`/route` 会带当前活跃任务（queued / running / suspended）去算相似度（normalize + 字符二元组 Dice ≥ 0.62，或包含且较短 ≥ 6 字），命中返回 `duplicateOf:{taskId,title,status}`；派活卡（`composer-dup`）与快捷派活（`quick-dup`）在预判行下方给一条琥珀提示「和正在跑的「X」很像 · 可能重复开工」——只提示，不拦。
 
 ## 会话模式（v15：一次派活 = 多段 agent 会话）
 
@@ -168,13 +207,16 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 | 入口 | 行为 |
 | --- | --- |
 | 菜单栏「任务」 | 快捷派活… ⇧⌘Space ・ 命令面板… ⌘K ・ 派活… ⇧⌘K ・ 搜索任务… ⌘F ・ 批准当前任务 ⌘⏎ ・ 拒绝当前任务 ⌘⌫（按当前任务状态自动置灰） |
-| 菜单栏「蜂巢」 | 打开蜂巢 ・ 回到任务工作区 ・ 派活给小助（自动分工）… ・ 派活给某位专员…（带点名聚焦派活卡） |
+| 菜单栏「蜂巢」 | 打开蜂巢 ・ 打开自动化 ・ 回到任务工作区 ・ 助手市场… ・ 派活给小助（自动分工）… ・ 派活给某位专员…（带点名聚焦派活卡） |
 | 菜单栏「视图」 | 全部/待批准/进行中/已结束 ⌘1–4（带勾选）・ 只看 Bot 子菜单（自动回到任务工作区） |
 | 快捷键 | 同上，`keymap.bind`（⇧⌘Space 快捷派活，⌘K 开关命令面板，⇧⌘K 聚焦派活，⌘F 聚焦搜索，⌘1–4 切视图，⌘⏎ / ⌘⌫ 批准 / 拒绝当前） |
 | 全局快捷键 / 托盘 | `⇧⌘Space` 在任何 App 里唤起快捷派活（先唤回主窗口）；菜单栏托盘图标显示待批 / 在飞数量，菜单含快捷派活 / 打开主窗口 / 新建专员 / 退出；关窗不退出（`quitMode: explicit`） |
-| 命令面板 ⌘K | 浮层 + 搜索输入；三组命令实时过滤（新增：快捷派活…、视图「蜂巢」、助手「只看 X」+「点名派活给 X…」）；⏎ 执行第一项；Esc / 点背景关闭；入口还有侧栏页脚和空态键帽 |
+| 命令面板 ⌘K | 浮层 + 搜索输入；三组命令实时过滤（动作：快捷派活… / 派活… / 搜索任务… / 新建 bot… / 助手市场…；视图：全部 / 待批准 / 进行中 / 已结束 + 蜂巢 + 自动化 + 计数；助手：只看 X + 点名派活给 X…）；⏎ 执行第一项；Esc / 点背景关闭；入口还有侧栏页脚和空态键帽 |
 | 侧栏「蜂巢」 | 切到蜂巢视图（专员蜂窝）；显示在飞 / 待批摘要与待批数字徽章；点任务视图或助手行回到任务工作区 |
-| 派活卡「预计分工 / 点名」 | 多步 / 并行任务滑出 `/route` 分工条；「点名」展开专员胶囊，选中生成「点名交给 X ×」，派活带 `botId` |
+| 侧栏「自动化」 | 切到自动化视图（`nav-automations`）：一句话建定时任务、立即跑一次 / 暂停 / 删除；有定时时显示条数 |
+| 助手市场（侧栏 store 图标 / 蜂巢顶部 / 命令面板） | 打开 `MarketPanel`：助手团 / 单个助手一键添加进蜂巢；装好标「已在蜂巢」 |
+| 蜂巢档案「编辑设置」 | 自建专员才显示：打开同一张表单（预填），保存走 `PATCH /bots/:id`；「长期规矩」每条可 × 删 |
+| 派活卡「预计分工 / 点名 / 特殊行」 | 多步 / 并行任务滑出 `/route` 分工条；「点名」展开专员胶囊，选中生成「点名交给 X ×」，派活带 `botId`；「以后……」/「每天早上 9 点……」收成一行（规矩 / 定时自动化），按钮变「记下」/「建自动化」；和正在跑的任务很像时给查重提示 |
 | 快捷派活（手机头部 ⚡） | 同一块 QuickPanel：大输入 + 实时分工 + 起手式 + 最近派过；⏎ 派活带 `source:"botfloor-quick"` |
 | 列头搜索 | 按标题 / 结果 / 失败原因 / 步骤 / 助手名 / 待批准动作实时过滤；有查询时标题旁显示「N 个结果」，× 清空；搜不到给空状态 |
 | 列头刷新 | 立刻重新拉一次 /board、/bots、/coders |
@@ -212,7 +254,7 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 `theme.json` 两套值，界面没有裸 hex：浅色 `background #f3eee3` / `card #fffefb` / 墨 `#1c1915` / 松绿 primary `#1f5b47` / **墨色侧栏 `sidebar #191714` + `sidebar-active #f5f0e3`（象牙签）**；深色 `background #100e0c` / `card #1c1915` / primary `#63b28f` / `sidebar #080706` + `sidebar-active #27231d`。令牌：`background / foreground / card / popover / primary / secondary / muted / muted-foreground / faint / border / input / ring / accent / selected / destructive / sidebar / sidebar-foreground / sidebar-border / sidebar-muted-foreground / sidebar-active / sidebar-active-foreground / sidebar-warn / sidebar-danger / sidebar-running / running / approval / failed / done / idle / chart-1…5`。
 
 - `ui/type.ts` — `SERIF` / `MONO` 字族与 `EYEBROW` 小标题类。
-- `ui/icon.tsx` — 23 个单色 SVG（v16 新增 `hexagon` / `zap`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
+- `ui/icon.tsx` — 24 个单色 SVG（v16 新增 `hexagon` / `zap`，v17 新增 `store`），`tint-*` 从主题取色（侧栏里用 `tint-sidebar-muted-foreground` / `tint-sidebar-active-foreground`）。
 - `ui/kbd.tsx` — `Kbd` 键帽（19pt 高，`rounded-[4px]`，`border-border bg-card`；`tone="ink"` 给墨色侧栏上的 `⌘F` / `⌘K`）。
 - `ui/button.tsx` — `Button` 4 语义 × 4 尺寸（`xs 24 / sm 28 / md 32 / lg 36`，primary 走松绿 `bg-primary`；带 `testID`）；`IconButton` 24 / 28，必带 `accessibilityLabel`；v14 起带按下缩放（0.97 / 0.94）与描边/阴影过渡。
 - `ui/badge.tsx` — `StatusBadge` = 6px 色点 + 11.5 文字。
@@ -223,21 +265,23 @@ v16 把产品从「一个看板」重构成「一座蜂巢」：用户只说一�
 - `features/toolbar.tsx` — 列表列头（衬线标题 + 计数 + 无边框搜索 + 刷新），标题换任务时重播。
 - `features/palette.tsx` — ⌘K 命令面板（动作 / 视图 / 助手三组，输入过滤，⏎ 第一项；新增快捷派活、蜂巢视图、点名派活；模糊遮罩 + 内容 280ms 弹入）。
 - `features/composer.tsx` — 派活白纸卡（聚焦松绿描边 + 轻投影，预判行嵌在卡内；多步 / 并行时滑出「预计分工」；行尾「点名」展开专员名单，选中生成点名胶囊；发送键弹入、预判行随 bot 切换重播）。
-- `features/hive.tsx` — 蜂巢视图：三角 + 矩形拼的六边形蜂窝（`HexOuter` / `HexInner` / `HexFrame`，描边状态色 + 身份色淡光）、`combRows` 咬合排布、`HiveHeader` 汇总、`HiveAside`「此刻的蜂巢」/ 专员档案（skills / tools / trust / stats / 派活）。
-- `features/quick.tsx` — 快捷派活浮层：大输入、点名胶囊、`PlanLine` 实时分工、`TemplateChips` 起手式、`RecentRow` 最近派过；`openQuick` / `submitQuick` 在 store。
-- `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生、`translator` 归属）+ signals（`query` / `paletteOpen` / `detailMode` / `view` / `hiveData` / `hiveFocus` / `routePlan` / `targetBotId` / `quick*` / `templates` / `recentAsks` 等）+ 轮询（并行拉 board/bots/coders/hive/suggestions）+ `hiveBotList` / `hiveSummary` 本地兜底 + `previewRouteSoon` / `previewQuickSoon` / `submitQuick` / `openHive` / `openTaskFromHive` / `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
+- `features/hive.tsx` — 蜂巢视图：三角 + 矩形拼的六边形蜂窝（`HexOuter` / `HexInner` / `HexFrame`，描边状态色 + 身份色淡光）、`combRows` 咬合排布、`HiveHeader` 汇总（含「助手市场」）、`HiveAside`「此刻的蜂巢」/ 专员档案（skills / tools / trust / 助手设置 / 长期规矩 / stats / 派活 / 编辑设置）。
+- `features/quick.tsx` — 快捷派活浮层：大输入、点名胶囊、`PlanLine` 实时分工（v17：规矩 / 定时自动化特殊行 + 查重提示）、`TemplateChips` 起手式、`RecentRow` 最近派过；`openQuick` / `submitQuick` 在 store。
+- `features/automations.tsx` — 自动化视图：一句话建自动化输入 + 列表卡片（`AutoCard`：排期 / 交给谁 / 下次 / 上次、立即跑一次 / 暂停启用 / 删除）+ 空态。
+- `features/market.tsx` — 助手市场浮层（`MarketPanel`）：助手团卡片 + 单个助手行，一键安装进蜂巢。
+- `features/store.ts` — 翻译（含步骤时间/小注、审批命令、`buildSessions` 多段会话派生、`translator` 归属）+ signals（`query` / `paletteOpen` / `detailMode` / `view: tasks | hive | automations` / `hiveData` / `hiveFocus` / `routePlan` / `targetBotId` / `quick*` / `templates` / `recentAsks` / `botEditingId` / `botDraftAgent·Effort·Workspace` / `market*` / `automation*` 等）+ 轮询（并行拉 board/bots/coders/hive/suggestions/automations）+ `hiveBotList` / `hiveSummary` 本地兜底 + `previewRouteSoon` / `previewQuickSoon` / `submitQuick` / `openHive` / `openTaskFromHive` / `openBotForm` / `submitBot`（新建或 PATCH）/ `openMarket` / `installMarketItem` / `removeBotRule` / `createAutomation` / `runAutomationNow` / `toggleAutomation` / `removeAutomation` / `summaryOf` / `taskCode` / `formatClock` / `redispatch` + 真实动作。
 - `features/session.tsx` — 会话模式（`ModeSwitch`、「文档 / 会话」切换；参与者行、派活气泡、专员 / 小码 / 小操会话卡、`ApprovalInline` 就地审批、小助 `ReplyCard`、`PendingBlock`、`FailureBlock`、`copied` / `copyText`）。
 - `features/phone.tsx` — 手机端版式（列表 / 详情 / 底部派活栏；衬线详情标题、纸面、`ProgressLine`、弹入标签下划线；详情里的「文档 / 会话」切换）。
 
 ## 目录
 
 ```
-App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：任务（列表列 388｜详情）或蜂巢；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette
-App.test.tsx       36 个测试（桌面 30 + 手机 6，全部走 network 桩；v16 加：蜂巢入口/专员档案/档案点名派活、⇧⌘Space 快捷派活 + 起手式 + /route 分工 + ⏎ 派活、派活卡多步分工 + 点名 + botId、新建专员 skills + 蜂巢档案、蜂巢点任务回任务工作区、手机快捷派活）
+App.tsx            壳层：Root（轮询 + 平台切换）/ DesktopApp（纸面材质层 + 墨侧栏 232 + 米纸工作区：任务（列表列 388｜详情）或蜂巢或自动化；托盘 + 全局快捷键 ⇧⌘Space + quitMode explicit）；挂 QuickPanel / BotForm / Palette / MarketPanel
+App.test.tsx       47 个测试（桌面 40 + 手机 7，全部走 network 桩；v16 加：蜂巢入口/专员档案/档案点名派活、⇧⌘Space 快捷派活 + 起手式 + /route 分工 + ⏎ 派活、派活卡多步分工 + 点名 + botId、新建专员 skills + 蜂巢档案、蜂巢点任务回任务工作区、手机快捷派活；v17 加：档案助手设置 + 长期规矩删改 + PATCH 编辑、助手市场装内容团 + 组长可以调用、自动化建/暂停/立即跑/删 + 听不出时间报错、快捷派活规矩/自动化提示与派活、派活卡特殊行 + 查重、新建专员 agent/effort/workspace、@小翻 点名、命令面板自动化/助手市场、手机特殊提示）
 theme.json         设计令牌（米纸 + 墨侧栏 + 松绿，浅 / 深；含 sidebar-warn / danger / running 墨上色）
 nsh.json           应用元数据、首窗口（titleBar hidden 52）、capabilities（network / windows / application / clipboard）
 ui/                type / icon / kbd / button / badge / avatar / brand / atmosphere（纸面与侧栏材质）/ motion（入场 token）/ progress（进度线 + 柔光）
-features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session / phone / bot-form / hive（v16 蜂巢）/ quick（v16 快捷派活）
+features/          api / store / toolbar / composer / sidebar / task-list / inspector / palette / commands / session / phone / bot-form / hive（v16 蜂巢）/ quick（v16 快捷派活）/ automations（v17 定时任务）/ market（v17 助手市场）
 screenshot-v14-light.png         桌面浅色整窗（窗光纸纹 + 象牙签 + 待批准琥珀色 + 审批卡）
 screenshot-v14-dark.png          桌面深色整窗
 screenshot-v14-palette.png       ⌘K 命令面板（浅色，模糊遮罩 + 弹入）
@@ -254,6 +298,16 @@ screenshot-v16-hive.png           蜂巢（浅色）：小研/小墨/小操/小�
 screenshot-v16-detail.png         蜂巢选中「小翻」：身份色描边 + 专员档案（本事 / 工具 / trust / 统计 / 派活给 小翻）
 screenshot-v16-quick.png          ⇧⌘Space 快捷派活：一句话 + 实时分工（小研 › 小墨 · 无需批准）
 screenshot-v16-composer.png       派活卡点名小翻：点名胶囊 + 按点名的来 + 换人
+screenshot-v17-hive-profile.png   蜂巢档案（小翻）：助手设置（智能体 · 推理 / 额度 / 工作区）+ 长期规矩 1 条
+screenshot-v17-hive-newbot.png    蜂巢装了内容团 + 新建的「小测」：档案显示 Claude Code · 推理高 + 工作区路径
+screenshot-v17-market.png         助手市场浮层：三个助手团（组长标）+ 单个助手
+screenshot-v17-automations.png    自动化视图：一句话建好的定时任务卡片（每天 09:00 · 小助自动分工 · 下次 · 立即跑一次/暂停/删除）
+screenshot-v17-automation-run.png 立即跑一次之后：跳回任务工作区并选中新任务（小墨产出）
+screenshot-v17-quick-rule.png     快捷派活说「以后……」：长期规矩提示 + 按钮变「记下」
+screenshot-v17-quick-automate.png 快捷派活说「每天早上 9 点……」：定时自动化提示 + 按钮变「建自动化」
+screenshot-v17-quick-dup.png      快捷派活查重：和正在跑的「…」很像 · 可能重复开工
+screenshot-v17-composer-dup.png   派活卡查重提示（单行预判 + 琥珀提示）
+screenshot-v17-bot-new.png        新建 bot 表单：智能体 / 推理强度胶囊 + 工作区
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true'`；模拟器 `xcrun simctl ui booted appearance dark|light`。
@@ -295,3 +349,7 @@ screenshot-v16-composer.png       派活卡点名小翻：点名胶囊 + 按点�
 34. **`BaseButton` 的 `class` 不带布局就会竖排**：`<BaseButton>` 默认不继承 `flex-row items-center`；自定义胶囊 / 图标行一定要自己写 `flex-row items-center gap-*`，否则图标、文字会上下叠出胶囊外（同时别在带 `bg-*` 的自定义选中行上再传 `selected={true}`，那会套一层原生选中底色；选中态用 class 自己画，参考 `HiveEntry` / `BotRow`）。
 35. **`<If when={x !== null}>` 的 children 会在 false 时也先求值一次**：里面不能写 `x()!.foo` / `x()!.map(...)`，会用空值取属性直接崩（`quick.tsx` 的 `PlanLine` / `hive.tsx` 的 `focusBot` 都改成 `x()?.foo ?? []` / 常量兜底）。同理，条件层的 `HexInner` 不要用 `<If>` 包，直接用透明 paint 常驻渲染，避免被 eager 挂载盖住图层。
 36. **同一时间只有热更新会话时，`nsh test --attach` 是驱动界面的捷径**：`printf '%s\n' 'await app.press("id:…"); await new Promise(r => setTimeout(r, 700))' | nsh test --attach` 可对正在跑的桌面或手机宿主点按钮 / 截图；`app.press` 只命中可点控件（`Input` 之类点不了，列表行用 `testID`），窗口级截图仍用 `screencapture -x -l <id>`。`app.wheel` 只在 headless 测试里支持，`--attach` 下会报 `ERR_NSH_TEST_UNSUPPORTED`；要给运行中的宿主滚屏，用 Swift `CGEvent(scrollWheelEvent2Source:)` 往详情区投滚轮事件（会话模式长列表的下半就是这样截的），长滚动面留个 `testID` 方便以后 headless 验证。
+37. **`<Each>` 的 `key` 回调参数是 signal getter**：写 `key={(s) => s.botId}` 拿到的是函数不是字符串；要 `key={(s) => s().botId}`（`of` 的元素回调同样：`step()` / `team()` 调用才取值）。
+38. **`max-h-[58vh]` 这类任意值不认 `vh`**：NSH 的 Tailwind 任意值里 `max-h-[58vh]` 是未知类被静默丢掉，滚动面直接不限高；写死像素（`max-h-[460px]`），透明度也只用 `/5` `/10` `/15`（`bg-primary/12` 不认）。
+39. **测试里 `app.type(selector, text)` 是追加不是替换**：同一个输入框第二次 `type` 会接在旧文本后面；要换一句得先 `mod+a` + `backspace`（headless 里同样有效）。另外桌面 `POST /dispatch` 的 body 恒带 `source:"botfloor"`，断言整串 body 时别漏。
+40. **`waitFor("text:…")` 只匹配整串 Text 节点**：同一 `<Text>` 里拼了两段话（如「标题 · 到点自己开工」「标题 · 下次 12-22 09:00」）要断言拼好的整串；`toContain` 对数组是精确相等，不是子串。

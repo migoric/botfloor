@@ -18,6 +18,7 @@ import plus from "../assets/icons/plus.svg";
 import refresh from "../assets/icons/refresh.svg";
 import search from "../assets/icons/search.svg";
 import sparkles from "../assets/icons/sparkles.svg";
+import store from "../assets/icons/store.svg";
 import terminal from "../assets/icons/terminal.svg";
 import wifiOff from "../assets/icons/wifi-off.svg";
 import x from "../assets/icons/x.svg";
@@ -48,6 +49,7 @@ const ICONS = {
   refresh,
   search,
   sparkles,
+  store,
   terminal,
   "wifi-off": wifiOff,
   x,

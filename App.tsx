@@ -2,11 +2,13 @@ import { cleanup, effect, mount, platform, Text, View } from "nsh";
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
 import hexagonIcon from "./assets/icons/hexagon.svg";
 import { API_BASE } from "./features/api";
+import { AutomationsView } from "./features/automations";
 import { BotForm } from "./features/bot-form";
 import { installCommands } from "./features/commands";
 import { Composer } from "./features/composer";
 import { HiveView } from "./features/hive";
 import { Inspector } from "./features/inspector";
+import { MarketPanel } from "./features/market";
 import { Palette } from "./features/palette";
 import { PhoneApp } from "./features/phone";
 import { QuickPanel } from "./features/quick";
@@ -21,6 +23,7 @@ import {
   botFormOpen,
   connection,
   counts,
+  marketOpen,
   openBotForm,
   openQuick,
   paletteOpen,
@@ -34,9 +37,10 @@ import {
  * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
  * 桌面：左侧墨色侧栏（任务视图 + 蜂巢入口 + 助手名册 + 连接），右侧米纸工作区。
- * 工作区两种视图：
+ * 工作区三种视图：
  * - 任务：列表列（派活卡 + 任务行）｜详情页（时间线 / 会话 / 审批 / 结果）；
- * - 蜂巢（Hive）：一群专员的六边形蜂窝 + 此刻的蜂巢 / 专员档案侧栏。
+ * - 蜂巢（Hive）：一群专员的六边形蜂窝 + 此刻的蜂巢 / 专员档案侧栏；
+ * - 自动化：定时任务（说一句「每天早上 9 点……」就建，到点自己开工）。
  * 桌面壳体：菜单栏托盘（待批数直接写在托盘标题上）+ 全局快捷键 ⇧⌘Space 唤起快捷派活；
  * 关掉窗口不退出，藏在菜单栏里，随时一键回来。
  * 手机：一列（标题 + 标签 + 任务行 + 底部派活栏），头部有快捷派活入口，详情是整页。
@@ -149,13 +153,23 @@ function DesktopApp() {
           <OfflineBanner />
         </If>
 
-        <If when={view() === "hive"} else={<TasksWorkspace />}>
+        <If when={view() === "hive"}>
           <HiveView />
+        </If>
+        <If when={view() === "automations"}>
+          <AutomationsView />
+        </If>
+        <If when={view() === "tasks"}>
+          <TasksWorkspace />
         </If>
       </View>
 
       <If when={quickOpen()}>
         <QuickPanel />
+      </If>
+
+      <If when={marketOpen()}>
+        <MarketPanel />
       </If>
 
       <If when={botFormOpen()}>

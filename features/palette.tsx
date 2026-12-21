@@ -9,10 +9,13 @@ import {
   closePalette,
   counts,
   filter,
+  automations,
   focusComposer,
   focusSearch,
+  openAutomations,
   openBotForm,
   openHive,
+  openMarket,
   openQuick,
   paletteOpen,
   paletteQuery,
@@ -110,6 +113,17 @@ function buildCommands(): Cmd[] {
       openBotForm();
     },
   });
+  list.push({
+    id: "market",
+    group: "动作",
+    label: "助手市场…",
+    icon: "store",
+    hint: "助手团",
+    run: () => {
+      closePalette();
+      openMarket();
+    },
+  });
 
   // 只对已收尾的任务给「再派一次」：挂起/进行中的任务正在跑或等拍板，不该另起一条
   const cur = selectedTask();
@@ -135,6 +149,18 @@ function buildCommands(): Cmd[] {
     run: () => {
       closePalette();
       openHive();
+    },
+  });
+  list.push({
+    id: "view-automations",
+    group: "视图",
+    label: "自动化",
+    icon: "clock",
+    count: automations().length,
+    hint: "定时任务",
+    run: () => {
+      closePalette();
+      openAutomations();
     },
   });
 

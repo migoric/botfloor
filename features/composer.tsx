@@ -12,6 +12,7 @@ import {
   dispatch,
   draft,
   previewRouteSoon,
+  routePlan,
   routePlanActive,
   routePreview,
   sending,
@@ -27,7 +28,10 @@ import type { RouteStepDto } from "./api";
  * 有草稿时键帽换成松绿「派活」，卡片底部滑出一条细分隔线：
  * - 一句话被预判交给一位专员：「大概交给 X · 需批准 · 角色」；
  * - 一句话会拆给多位（顺次 / 并行）：摊开 /route 的分工「预计分工 小研 → 小墨 · 顺次 · 需 0 次批准」；
- * - 右侧「点名」可以绕开预判，直接把活交给某位专员（也可以随时取消，回到让小助自己分）。
+ * - 以「以后……」开头：收成一行「记成 小翻 的长期规矩 · 以后每次开工都带上」；
+ * - 以「每天 / 每周X + 时间……」开头：收成一行「定时自动化 · 每天 09:00 · 到点自己开工」；
+ * - 和正在跑的任务很像：多一行琥珀色的「可能重复开工」；
+ * - 右侧「点名」可以绕开预判，直接把活交给某位专员（也可以随时取消，回到让小助自己分）；文本里 @ 某位专员也算点名。
  */
 
 const HUE_DOT: Record<number, string> = {
@@ -40,6 +44,23 @@ const HUE_DOT: Record<number, string> = {
 
 function hueOf(botId: string): number {
   return botById(botId)?.hue ?? 1;
+}
+
+/** 特殊句子（规矩 / 自动化）收成一行：和「预计分工」共用同一条位置，不另起一套布局 */
+function SpecialLine() {
+  const plan = () => routePlan();
+  const isRule = () => plan()?.intent === "rule";
+  return (
+    <View testID="composer-special" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
+      <Icon name={isRule() ? "hexagon" : "clock"} class="size-3.5 tint-primary" />
+      <Text class="text-[11.5px] font-medium text-foreground">
+        {isRule() ? `记成 ${plan()?.rule?.name ?? ""} 的长期规矩` : `定时自动化 · ${plan()?.automation?.human ?? ""}`}
+      </Text>
+      <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">
+        {isRule() ? "以后每次开工都带上" : `${plan()?.automation?.task ?? ""} · 到点自己开工`}
+      </Text>
+    </View>
+  );
 }
 
 function StepChip(props: { step: () => RouteStepDto; arrow: () => boolean }) {
@@ -66,6 +87,9 @@ function RouteBar() {
     const id = targetBotId();
     return id ? botById(id) : undefined;
   };
+  const raw = () => routePlan();
+  const special = () => raw()?.intent === "rule" || raw()?.intent === "automate";
+  const dupTitle = () => raw()?.duplicateOf?.title ?? "";
   const plan = () => routePlanActive();
   const steps = () => plan()?.steps ?? [];
   const multi = () => steps().length > 1;
@@ -98,20 +122,27 @@ function RouteBar() {
           </View>
         </If>
 
-        <If when={multi()} else={<SingleLine fallback={fallback} hasTarget={() => target() !== undefined} />}>
-          <View testID="composer-plan" class="flex-row flex-wrap items-center gap-1">
-            <Text class="me-0.5 shrink-0 text-[11px] text-muted-foreground">预计分工</Text>
-            <Each of={rows()} key={(r) => String(r.i)}>
-              {(row) => <StepChip step={() => row().step} arrow={() => row().arrow} />}
-            </Each>
-            <Text class="ms-1 shrink-0 text-[10.5px] text-faint">{parallel() ? "并行" : "顺次"}</Text>
-            <If
-              when={approvals() > 0}
-              else={<Text class="shrink-0 text-[10.5px] font-medium text-done">无需批准</Text>}
-            >
-              <Text class="shrink-0 text-[10.5px] font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
+        <If
+          when={special()}
+          else={
+            <If when={multi()} else={<SingleLine fallback={fallback} hasTarget={() => target() !== undefined} />}>
+              <View testID="composer-plan" class="flex-row flex-wrap items-center gap-1">
+                <Text class="me-0.5 shrink-0 text-[11px] text-muted-foreground">预计分工</Text>
+                <Each of={rows()} key={(r) => String(r.i)}>
+                  {(row) => <StepChip step={() => row().step} arrow={() => row().arrow} />}
+                </Each>
+                <Text class="ms-1 shrink-0 text-[10.5px] text-faint">{parallel() ? "并行" : "顺次"}</Text>
+                <If
+                  when={approvals() > 0}
+                  else={<Text class="shrink-0 text-[10.5px] font-medium text-done">无需批准</Text>}
+                >
+                  <Text class="shrink-0 text-[10.5px] font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
+                </If>
+              </View>
             </If>
-          </View>
+          }
+        >
+          <SpecialLine />
         </If>
 
         <View class="flex-1" />
@@ -128,6 +159,13 @@ function RouteBar() {
           <Text class="text-[10.5px] text-muted-foreground">{target() !== undefined ? "换人" : "点名"}</Text>
         </BaseButton>
       </View>
+
+      <If when={raw()?.duplicateOf !== undefined}>
+        <View testID="composer-dup" class="flex-row items-center gap-1.5">
+          <Icon name="alert" class="size-3 shrink-0 tint-approval" />
+          <Text class="min-w-0 flex-1 text-[11px] leading-snug text-approval">{`和正在跑的「${dupTitle()}」很像 · 可能重复开工`}</Text>
+        </View>
+      </If>
 
       <If when={pick()}>
         <View testID="composer-picker" class="flex-row flex-wrap gap-1.5">
@@ -202,7 +240,7 @@ function SingleLine(props: { fallback: () => Bot | null; hasTarget: () => boolea
 }
 
 /** 第一笔落下时，⏎ 键帽换成松绿「派活」按钮：从 92% 弹到 100%（220ms，不弹跳） */
-function SendButton(props: { sending: () => boolean; onPress: () => void }) {
+function SendButton(props: { sending: () => boolean; label: () => string; onPress: () => void }) {
   const pop = createMotion({
     enter: {
       duration: 220,
@@ -215,7 +253,7 @@ function SendButton(props: { sending: () => boolean; onPress: () => void }) {
   return (
     <View style={pop.style}>
       <Button
-        label={props.sending() ? "派活中…" : "派活"}
+        label={props.label()}
         onPress={props.onPress}
         disabled={props.sending()}
         size="sm"
@@ -227,6 +265,8 @@ function SendButton(props: { sending: () => boolean; onPress: () => void }) {
 export function Composer() {
   const target = () => targetBotId();
   const hasDraft = () => draft().trim().length > 0;
+  const sendLabel = () =>
+    sending() ? "派活中…" : routePlan()?.intent === "rule" ? "记下" : routePlan()?.intent === "automate" ? "建自动化" : "派活";
   // 草稿或点名变了就重新向 /route 要一次分工预判（store 里 180ms 防抖 + 防旧结果回写）
   effect(() => {
     previewRouteSoon(draft(), target());
@@ -252,7 +292,7 @@ export function Composer() {
           />
 
           <If when={hasDraft()} else={<Kbd label="⏎" class="me-1" />}>
-            <SendButton sending={sending} onPress={() => void dispatch()} />
+            <SendButton sending={sending} label={sendLabel} onPress={() => void dispatch()} />
           </If>
         </View>
 

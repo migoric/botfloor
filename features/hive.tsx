@@ -16,8 +16,10 @@ import {
   focusHiveBot,
   hiveSummary,
   openBotForm,
+  openMarket,
   openQuick,
   openTaskFromHive,
+  removeBotRule,
   tasks,
   type BotMood,
   type Task,
@@ -35,6 +37,15 @@ import {
  * 六边形用 clip-path 裁出来（外层是 2px 的状态色描边，内层缩进 2px 是纸面），
  * 行与行负边距咬合；在忙的格子描边是身份色、内里带一层身份色淡光，等批准的是琥珀色。
  */
+
+const AGENT_LABEL: Record<string, string> = {
+  agentia: "Agentia",
+  "claude-code": "Claude Code",
+  local: "本机工具",
+  default: "跟随空间",
+};
+const EFFORT_LABEL: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "极高" };
+const QUOTA_LABEL: Record<string, string> = { auto: "自动", space: "空间额度" };
 
 const CELL_W = 164;
 const CELL_H = 190;
@@ -323,6 +334,14 @@ function HiveHeader() {
           </View>
         </View>
         <BaseButton
+          testID="hive-market"
+          onPress={openMarket}
+          class="h-9 shrink-0 flex-row items-center gap-1.5 rounded-[10px] px-2.5 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
+        >
+          <Icon name="hexagon" class="size-3.5 tint-muted-foreground" />
+          <Text class="text-[12px] text-muted-foreground">助手市场</Text>
+        </BaseButton>
+        <BaseButton
           testID="quick-open-hive"
           onPress={() => openQuick()}
           class="h-9 shrink-0 flex-row items-center gap-2 rounded-[10px] border border-border bg-card px-3 shadow-sm transition-[background-color,border-color,transform] duration-150 ease-out hover:border-primary/45 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
@@ -396,6 +415,18 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
     <View testID="hive-detail" class="gap-4" style={enter.style}>
       <View class="flex-row items-center gap-2">
         <Text class="flex-1 text-[10.5px] font-semibold tracking-[0.07em] text-faint">专员档案</Text>
+        <If when={!bot().builtin && bot().kind !== "router"}>
+          <BaseButton
+            testID="bot-edit"
+            onPress={() => {
+              const b = botById(bot().id);
+              if (b) openBotForm(b);
+            }}
+            class="h-6 flex-row items-center rounded-[7px] px-2 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
+          >
+            <Text class="text-[11px] text-muted-foreground">编辑设置</Text>
+          </BaseButton>
+        </If>
         <BaseButton
           testID="hive-detail-close"
           accessibilityLabel="返回此刻的蜂巢"
@@ -460,6 +491,83 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
           class={`size-3.5 shrink-0 ${bot().trust === "approval" ? "tint-approval" : bot().trust === "router" ? "tint-primary" : "tint-done"}`}
         />
         <Text class="min-w-0 flex-1 text-[11px] leading-relaxed text-muted-foreground">{trustText()}</Text>
+      </View>
+
+      {/* 助手设置（对照 Mira）：智能体 / 推理强度、额度来源、工作区、可以调用 */}
+      <View class="gap-1.5">
+        <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">助手设置</Text>
+        <View class="gap-1 rounded-[9px] border border-border/70 bg-background/60 px-3 py-2">
+          <View class="flex-row items-center gap-2">
+            <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">智能体</Text>
+            <Text class="min-w-0 flex-1 truncate text-[11.5px] text-foreground">{`${AGENT_LABEL[bot().agent] ?? bot().agent} · 推理${EFFORT_LABEL[bot().effort] ?? bot().effort}`}</Text>
+          </View>
+          <View class="flex-row items-center gap-2">
+            <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">额度</Text>
+            <Text class="min-w-0 flex-1 truncate text-[11.5px] text-foreground">{QUOTA_LABEL[bot().quota] ?? bot().quota}</Text>
+          </View>
+          <View class="flex-row items-center gap-2">
+            <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">工作区</Text>
+            <Text class="min-w-0 flex-1 truncate text-[11.5px] text-foreground" style={{ fontFamily: bot().workspace ? "ui-monospace, SFMono-Regular, Menlo, monospace" : undefined }}>
+              {bot().workspace || "跟随任务"}
+            </Text>
+          </View>
+          <If when={bot().canCall.length > 0}>
+            <View class="flex-row items-center gap-2">
+              <Text class="w-[52px] shrink-0 text-[10.5px] text-faint">可以调用</Text>
+              <View class="min-w-0 flex-1 flex-row flex-wrap gap-1">
+                <Each of={bot().canCall} key={(id) => id}>
+                  {(id) => (
+                    <BaseButton
+                      testID={`can-call-${id()}`}
+                      onPress={() => focusHiveBot(id())}
+                      class="h-5 flex-row items-center rounded-full bg-primary/10 px-1.5 transition-colors duration-150 hover:bg-primary/15"
+                    >
+                      <Text class="text-[10.5px] font-medium text-primary">{botById(id())?.name ?? id()}</Text>
+                    </BaseButton>
+                  )}
+                </Each>
+              </View>
+            </View>
+          </If>
+        </View>
+      </View>
+
+      {/* 长期规矩（对照 Mira）：在派活 / 快捷派活里说「以后……」，就会记成它的规矩 */}
+      <View class="gap-1.5">
+        <View class="flex-row items-center gap-1.5">
+          <Text class="text-[10.5px] font-semibold tracking-[0.05em] text-faint">长期规矩</Text>
+          <Text class="text-[10px] text-faint">{`${bot().rules.length} 条`}</Text>
+        </View>
+        <If
+          when={bot().rules.length > 0}
+          else={
+            <Text testID="rules-empty" class="rounded-[8px] border border-dashed border-border bg-background/40 px-3 py-2 text-[11px] leading-relaxed text-faint">
+              还没有规矩。在派活或快捷派活里说一句「以后……」，就会记成{bot().name}的长期规矩，每次开工都带上。
+            </Text>
+          }
+        >
+          <View class="gap-1">
+            <Each of={bot().rules} key={(r) => r.id}>
+              {(rule) => (
+                <View
+                  testID={`rule-${rule().id}`}
+                  class="flex-row items-start gap-1.5 rounded-[8px] border border-border/70 bg-card px-2.5 py-1.5 shadow-sm"
+                >
+                  <Icon name="hexagon" class="mt-0.5 size-3 shrink-0 tint-primary/70" />
+                  <Text class="min-w-0 flex-1 text-[11.5px] leading-relaxed text-foreground">{rule().text}</Text>
+                  <BaseButton
+                    testID={`rule-del-${rule().id}`}
+                    accessibilityLabel="删掉这条规矩"
+                    onPress={() => void removeBotRule(bot().id, rule().id)}
+                    class="size-5 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
+                  >
+                    <Icon name="x" class="size-3 tint-faint" />
+                  </BaseButton>
+                </View>
+              )}
+            </Each>
+          </View>
+        </If>
       </View>
 
       <View class="flex-row gap-2">

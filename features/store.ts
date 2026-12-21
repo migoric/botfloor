@@ -1,22 +1,34 @@
 import { computed, signal, type InputRef } from "nsh";
 import { platform } from "nsh";
 import {
+  deleteAutomation,
+  deleteBotRule,
+  fetchAutomations,
   fetchBoard,
   fetchBots,
   fetchCoders,
   fetchHive,
+  fetchMarket,
   fetchSuggestions,
+  patchBot,
+  postAutomation,
+  postAutomationRun,
+  postAutomationToggle,
   postBot,
   postDecision,
   postDispatch,
+  postMarketInstall,
   postRoute,
+  type AutomationDto,
   type BotDto,
   type CoderDto,
   type ContentBlock,
   type HiveBotDto,
   type HiveResponse,
+  type MarketDto,
   type RecentDto,
   type RoutePlanDto,
+  type RuleDto,
   type TaskRecord,
   type TemplateDto,
   type TraceEvent,
@@ -133,6 +145,14 @@ export interface Bot {
   kind?: "text" | "ops" | "code" | "router";
   /** 擅长的事（短标签，来自 BotDef.skills） */
   skills?: string[];
+  /** 智能体 / 推理强度 / 额度来源 / 工作区 / 可以调用（对照 Mira 的助手设置） */
+  agent?: "agentia" | "claude-code" | "local" | "default";
+  effort?: "low" | "medium" | "high" | "xhigh";
+  quota?: "auto" | "space";
+  workspace?: string;
+  canCall?: string[];
+  /** 长期规矩（用户说「以后……」沉淀下来的） */
+  rules?: RuleDto[];
 }
 
 export type FilterId = "all" | "approval" | "running" | "done";
@@ -160,6 +180,12 @@ function fromDto(d: BotDto): Bot {
     builtin: d.builtin === true,
     kind: d.kind,
     skills: d.skills ?? [],
+    agent: d.agent ?? "agentia",
+    effort: d.effort ?? "medium",
+    quota: d.quota ?? "space",
+    workspace: d.workspace ?? "",
+    canCall: d.canCall ?? [],
+    rules: d.rules ?? [],
     // 小操（ops）动界面，小码（code）动项目代码——都要人批准；小码实际调的是本机 Claude Code
     acts: d.kind === "ops" || d.kind === "code",
   };
@@ -690,8 +716,8 @@ export const paletteRef = signal<InputRef>();
 
 // ---------------------------------------------------------------- 视图：任务 / 蜂巢
 
-/** 桌面端主区：任务工作区（列表 + 详情）或蜂巢（专员的蜂窝地图） */
-export type ViewId = "tasks" | "hive";
+/** 桌面端主区：任务工作区（列表 + 详情）/ 蜂巢（专员的蜂窝地图）/ 自动化（定时任务） */
+export type ViewId = "tasks" | "hive" | "automations";
 export const view = signal<ViewId>("tasks");
 export function openHive() {
   view.set("hive");
@@ -699,6 +725,10 @@ export function openHive() {
 }
 export function openTaskView() {
   view.set("tasks");
+}
+export function openAutomations() {
+  view.set("automations");
+  botFilter.set(null);
 }
 
 // ---------------------------------------------------------------- 蜂巢
@@ -757,6 +787,12 @@ export function hiveBotList(): HiveBotDto[] {
       skills,
       tools: toolsFallback(id, kind === "router" ? undefined : kind),
       trust: kind === "router" ? "router" : kind === "ops" || kind === "code" ? "approval" : "auto",
+      agent: "agentia",
+      effort: "medium",
+      quota: "space",
+      workspace: "",
+      canCall: [],
+      rules: [],
       status,
       currentTaskId: (id === "assistant" ? active[0]?.id : current?.id) ?? null,
       currentTitle: (id === "assistant" ? active[0]?.title : current?.title) ?? null,
@@ -957,6 +993,8 @@ export const DEFAULT_TEMPLATES: TemplateDto[] = [
   { id: "translate", label: "翻译润色", prompt: "把“今天天气不错，适合出去走走。”翻译成地道的英文", botIds: ["translator"] },
   { id: "bug", label: "修个 bug", prompt: "在 botfloor 里修一个示例 bug", botIds: ["coder"] },
   { id: "ops", label: "本机操作", prompt: "帮我打开邮件写一封测试邮件", botIds: ["ops"] },
+  { id: "rule", label: "记一条规矩", prompt: "以后翻译都保留术语，不要意译", botIds: ["translator"] },
+  { id: "automate", label: "定时自动化", prompt: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我", botIds: ["assistant"] },
 ];
 export const templates = signal<TemplateDto[]>(DEFAULT_TEMPLATES);
 export const recentAsks = signal<RecentDto[]>([]);
@@ -980,12 +1018,13 @@ export async function refresh(): Promise<void> {
   try {
     // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单；
     // /coders、/hive、/suggestions 是旁路状态（老服务没有这些端点、或暂时失败，不该把整条连接判成 offline）
-    const [board, serverBots, serverCoders, hive, suggestions] = await Promise.all([
+    const [board, serverBots, serverCoders, hive, suggestions, autos] = await Promise.all([
       fetchBoard(),
       fetchBots(),
       fetchCoders().catch(() => [] as CoderDto[]),
       fetchHive().catch(() => null),
       fetchSuggestions().catch(() => null),
+      fetchAutomations().catch(() => null),
     ]);
     const seen: Record<string, TaskRecord> = {};
     for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
@@ -998,6 +1037,7 @@ export async function refresh(): Promise<void> {
       templates.set(suggestions.templates);
       recentAsks.set(suggestions.recent);
     }
+    if (autos) automations.set(autos);
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
@@ -1049,11 +1089,16 @@ export function togglePalette() {
 // ---------------------------------------------------------------- 新建 bot
 
 export const botFormOpen = signal(false);
+/** 正在编辑的自建专员 id；null = 新建 */
+export const botEditingId = signal<string | null>(null);
 export const botDraftName = signal("");
 export const botDraftRole = signal("");
 export const botDraftBrief = signal("");
 export const botDraftSkills = signal("");
 export const botDraftHue = signal(4);
+export const botDraftAgent = signal("agentia");
+export const botDraftEffort = signal("medium");
+export const botDraftWorkspace = signal("");
 export const botSaving = signal(false);
 export const botFormError = signal<string | null>(null);
 
@@ -1063,13 +1108,30 @@ function nextHue(): number {
   return 4;
 }
 
-export function openBotForm() {
-  botDraftName.set("");
-  botDraftRole.set("");
-  botDraftBrief.set("");
-  botDraftSkills.set("");
-  botDraftHue.set(nextHue());
+/** 新建（不传）或编辑某位自建专员（传 bot）：同一套版式，对照 Mira 的「新建助手 / 助手设置」 */
+export function openBotForm(bot?: Bot) {
   botFormError.set(null);
+  if (bot) {
+    botEditingId.set(bot.id);
+    botDraftName.set(bot.name);
+    botDraftRole.set(bot.role);
+    botDraftBrief.set(bot.brief ?? "");
+    botDraftSkills.set((bot.skills ?? []).join("，"));
+    botDraftHue.set(bot.hue);
+    botDraftAgent.set(bot.agent ?? "agentia");
+    botDraftEffort.set(bot.effort ?? "medium");
+    botDraftWorkspace.set(bot.workspace ?? "");
+  } else {
+    botEditingId.set(null);
+    botDraftName.set("");
+    botDraftRole.set("");
+    botDraftBrief.set("");
+    botDraftSkills.set("");
+    botDraftHue.set(nextHue());
+    botDraftAgent.set("agentia");
+    botDraftEffort.set("medium");
+    botDraftWorkspace.set("");
+  }
   botFormOpen.set(true);
 }
 
@@ -1104,14 +1166,21 @@ export async function submitBot(): Promise<void> {
           .map((t) => t.slice(0, 8)),
       ),
     ].slice(0, 6);
-    await postBot({
+    const input = {
       name,
       role: botDraftRole().trim() || "自定义",
       brief,
       hue: botDraftHue(),
       ...(skills.length > 0 ? { skills } : {}),
-    });
+      agent: botDraftAgent(),
+      effort: botDraftEffort(),
+      ...(botDraftWorkspace().trim() ? { workspace: botDraftWorkspace().trim() } : {}),
+    };
+    const editing = botEditingId();
+    if (editing) await patchBot(editing, input);
+    else await postBot(input);
     botFormOpen.set(false);
+    botEditingId.set(null);
     await refresh();
   } catch (e) {
     botFormError.set(messageOf(e));
@@ -1293,6 +1362,12 @@ export function formatDuration(ms: number): string {
 function pickBot(text: string): Bot {
   const list = bots();
   const want = (id: string) => list.find((b) => b.id === id) ?? list[0];
+  // 文本里 @ 了某位专员：直接按点名的来（和 superdesk 的 /route 一致）
+  const at = text.match(/@([^\s，,：:]+)/);
+  if (at) {
+    const picked = list.find((b) => b.name === at[1] || b.id === at[1]);
+    if (picked) return picked;
+  }
   if (/打开|点击|点开|填写|发送|发出去|截图|安装|操作|窗口|邮件/.test(text)) return want("ops");
   // 自定义专员：草稿里出现它的名字、角色或职责里的词，就预判交给它
   const BUILTIN_ROLES = ["调研分析", "写稿整理", "本机操作", "写代码", "翻译"];
@@ -1308,7 +1383,7 @@ function pickBot(text: string): Bot {
     return want("coder");
   }
   if (/翻译|译文|译成|译为|英译中|中译英|translate/i.test(text)) return want("translator");
-  if (/写|整理|润色|起草|提纲|周报|摘要|稿/.test(text)) return want("writer");
+  if (/写|整理|润色|起草|提纲|周报|日报|摘要|稿|汇总/.test(text)) return want("writer");
   return want("research");
 }
 
@@ -1423,4 +1498,116 @@ export function openTaskFromHive(id: string) {
   query.set("");
   selectedId.set(id);
   detailOpen.set(true);
+}
+
+
+// ---------------------------------------------------------------- 助手市场（对照 Mira）
+
+export const marketOpen = signal(false);
+export const marketData = signal<MarketDto | null>(null);
+export const marketError = signal<string | null>(null);
+/** 正在添加的项：`team:content` / `single:meeting`；null = 没在添加 */
+export const marketBusy = signal<string | null>(null);
+
+async function loadMarket(): Promise<void> {
+  try {
+    marketData.set(await fetchMarket());
+    marketError.set(null);
+  } catch (e) {
+    marketError.set(messageOf(e));
+  }
+}
+
+export function openMarket() {
+  marketError.set(null);
+  marketOpen.set(true);
+  void loadMarket();
+}
+
+export function closeMarket() {
+  if (marketBusy()) return;
+  marketOpen.set(false);
+}
+
+/** 添加一个助手团 / 单个助手：POST /market/install → 刷新蜂巢与市场（已添加的标成 installed） */
+export async function installMarketItem(kind: "team" | "single", id: string): Promise<void> {
+  const key = `${kind}:${id}`;
+  if (marketBusy()) return;
+  marketBusy.set(key);
+  marketError.set(null);
+  try {
+    await postMarketInstall(kind, id);
+    await Promise.all([refresh(), loadMarket()]);
+  } catch (e) {
+    marketError.set(messageOf(e));
+  } finally {
+    marketBusy.set(null);
+  }
+}
+
+/** 删掉某位专员的一条长期规矩（专员档案里 ×）：DELETE /bots/:id/rules/:ruleId → 刷新 */
+export async function removeBotRule(botId: string, ruleId: string): Promise<void> {
+  try {
+    await deleteBotRule(botId, ruleId);
+    await refresh();
+  } catch (e) {
+    syncError.set(messageOf(e));
+  }
+}
+
+// ---------------------------------------------------------------- 自动化（定时任务，对照 Mira）
+
+export const automations = signal<AutomationDto[]>([]);
+export const automationDraft = signal("");
+export const automationError = signal<string | null>(null);
+export const automationSaving = signal(false);
+
+/** 用一句话建自动化：POST /automations { text }（「每天早上 9 点，……」）；听不出时间就把服务端的说明显示出来 */
+export async function createAutomation(): Promise<void> {
+  const text = automationDraft().trim();
+  if (!text || automationSaving()) return;
+  automationSaving.set(true);
+  automationError.set(null);
+  try {
+    await postAutomation(text);
+    automationDraft.set("");
+    await refresh();
+  } catch (e) {
+    automationError.set(messageOf(e));
+  } finally {
+    automationSaving.set(false);
+  }
+}
+
+/** 立即跑一次：POST /automations/:id/run → 选中新任务、回到任务工作区看它展开 */
+export async function runAutomationNow(id: string): Promise<void> {
+  try {
+    const res = await postAutomationRun(id);
+    view.set("tasks");
+    filter.set("all");
+    botFilter.set(null);
+    query.set("");
+    selectedId.set(res.taskId);
+    await refresh();
+  } catch (e) {
+    automationError.set(messageOf(e));
+  }
+}
+
+export async function toggleAutomation(id: string, enabled: boolean): Promise<void> {
+  try {
+    await postAutomationToggle(id, enabled);
+    await refresh();
+  } catch (e) {
+    automationError.set(messageOf(e));
+  }
+}
+
+export async function removeAutomation(id: string): Promise<void> {
+  try {
+    await deleteAutomation(id);
+    await refresh();
+  } catch (e) {
+    automationError.set(messageOf(e));
+  }
 }

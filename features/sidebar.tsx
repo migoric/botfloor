@@ -9,6 +9,7 @@ import { MONO } from "../ui/type";
 import { SIDEBAR_EDGE, SIDEBAR_SHEEN, SETTLE } from "../ui/atmosphere";
 import { API_BASE } from "./api";
 import {
+  automations,
   botFilter,
   botMood,
   bots,
@@ -17,8 +18,10 @@ import {
   counts,
   filter,
   focusSearch,
+  openAutomations,
   openBotForm,
   openHive,
+  openMarket,
   openPalette,
   setFilter,
   view,
@@ -102,6 +105,53 @@ function HiveEntry() {
         <View class="h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-sidebar-warn/90 px-1.5">
           <Text class="text-[10.5px] font-semibold tabular-nums text-sidebar">{waiting()}</Text>
         </View>
+      </If>
+    </BaseButton>
+  );
+}
+
+/** 侧栏的「自动化」入口（对照 Mira 的「自动化」）：说一句「每天早上 9 点……」，到点自己开工 */
+function AutomationEntry() {
+  const selected = () => view() === "automations";
+  const count = () => automations().length;
+  return (
+    <BaseButton
+      testID="nav-automations"
+      onPress={openAutomations}
+      class={`h-[40px] flex-row items-center gap-2.5 rounded-[10px] px-2.5 transition-[background-color,color,transform] duration-200 ease-out active:scale-[0.985] motion-reduce:active:scale-100 ${
+        selected()
+          ? "bg-sidebar-active text-sidebar-active-foreground shadow-sm"
+          : "hover:bg-sidebar-foreground/5 active:bg-sidebar-foreground/10"
+      }`}
+    >
+      <View
+        class={`size-7 shrink-0 items-center justify-center rounded-[7px] ${
+          selected() ? "bg-sidebar-foreground/10" : "bg-sidebar-foreground/8"
+        }`}
+      >
+        <Icon
+          name="clock"
+          class={`size-4 ${selected() ? "tint-sidebar-active-foreground" : "tint-sidebar-foreground/80"}`}
+        />
+      </View>
+      <View class="min-w-0 flex-1 flex-col gap-0.5">
+        <Text
+          class={`text-[13px] leading-none tracking-[-0.005em] ${
+            selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
+          }`}
+        >
+          自动化
+        </Text>
+        <Text
+          class={`truncate text-[10.5px] leading-none ${
+            selected() ? "text-sidebar-active-foreground/65" : "text-sidebar-muted-foreground"
+          }`}
+        >
+          {count() > 0 ? `${count()} 条定时 · 到点自己开工` : "说一句「每天早上 9 点…」"}
+        </Text>
+      </View>
+      <If when={count() > 0 && !selected()}>
+        <Text class="min-w-5 text-end text-[11px] tabular-nums text-sidebar-muted-foreground">{count()}</Text>
       </If>
     </BaseButton>
   );
@@ -283,8 +333,9 @@ export function Sidebar() {
       </View>
 
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
-        <View class="px-3 pt-3">
+        <View class="gap-1 px-3 pt-3">
           <HiveEntry />
+          <AutomationEntry />
         </View>
 
         <View class="px-3 pt-3">
@@ -315,7 +366,26 @@ export function Sidebar() {
           <View class="mb-2 h-px" style={{ backgroundImage: "linear-gradient(90deg, rgba(255,244,224,0.10), rgba(255,244,224,0.02) 78%, rgba(255,244,224,0))" }} />
           <View class="h-7 flex-row items-center justify-between ps-2.5 pe-0.5">
             <Text class={SECTION_LABEL}>助手</Text>
-            <IconButton testID="bot-new" icon="plus" label="新建 bot" size="sm" onPress={openBotForm} />
+            <View class="flex-row items-center gap-0.5">
+              <IconButton
+                testID="market-open"
+                icon="store"
+                label="助手市场"
+                size="sm"
+                iconClass="tint-sidebar-muted-foreground"
+                class="hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15"
+                onPress={openMarket}
+              />
+              <IconButton
+                testID="bot-new"
+                icon="plus"
+                label="新建 bot"
+                size="sm"
+                iconClass="tint-sidebar-muted-foreground"
+                class="hover:bg-sidebar-foreground/10 active:bg-sidebar-foreground/15"
+                onPress={() => openBotForm()}
+              />
+            </View>
           </View>
           <View class="gap-0.5">
             <Each of={bots()} key={(b) => b.id}>

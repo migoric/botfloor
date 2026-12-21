@@ -76,6 +76,13 @@ export interface Board {
   recent: TaskRecord[];
 }
 
+/** 一条长期规矩（用户说「以后……」沉淀下来的；对照 Mira 的助手规矩） */
+export interface RuleDto {
+  id: string;
+  text: string;
+  createdAt?: number;
+}
+
 /** superdesk 的 bot 定义：内置 research / writer / translator / ops / coder + 用户新建的纯文本专员 */
 export interface BotDto {
   id: string;
@@ -88,6 +95,13 @@ export interface BotDto {
   builtin?: boolean;
   /** 擅长的事（短标签） */
   skills?: string[];
+  /** 智能体 / 推理强度 / 额度来源 / 工作区 / 可以调用（对照 Mira 的助手设置） */
+  agent?: "agentia" | "claude-code" | "local" | "default";
+  effort?: "low" | "medium" | "high" | "xhigh";
+  quota?: "auto" | "space";
+  workspace?: string;
+  canCall?: string[];
+  rules?: RuleDto[];
   createdAt?: number;
 }
 
@@ -103,6 +117,13 @@ export interface HiveBotDto {
   skills: string[];
   tools: string[];
   trust: "approval" | "auto" | "router";
+  /** 助手设置：智能体 / 推理强度 / 额度来源 / 工作区 / 可以调用 / 长期规矩 */
+  agent: "agentia" | "claude-code" | "local" | "default";
+  effort: "low" | "medium" | "high" | "xhigh";
+  quota: "auto" | "space";
+  workspace: string;
+  canCall: string[];
+  rules: RuleDto[];
   status: "working" | "waiting" | "idle";
   currentTaskId: string | null;
   currentTitle: string | null;
@@ -135,11 +156,18 @@ export interface RouteStepDto {
 
 export interface RoutePlanDto {
   task: string;
+  /** ops / coding / research / writer / translate / multi / swarm / custom / direct / rule / automate */
   intent: string;
   steps: RouteStepDto[];
   approvals: number;
   summary: string;
   heuristic: boolean;
+  /** intent=rule：「以后……」会记成谁的规矩 */
+  rule?: { botId: string; name: string; text: string };
+  /** intent=automate：「每天 / 每周X + 时间」会建的自动化 */
+  automation?: { human: string; task: string; schedule: { freq: "daily" | "weekly"; hour: number; minute: number; weekday?: number } };
+  /** 开工查重：和正在跑 / 等批准的哪条任务很像 */
+  duplicateOf?: { taskId: string; title: string; status: string };
 }
 
 export interface TemplateDto {
@@ -224,14 +252,19 @@ export async function fetchBots(): Promise<BotDto[]> {
   return body.bots;
 }
 
-/** 新建一位纯文本专员：superdesk 写盘、重建 Router 名单，返回落盘的定义 */
-export async function postBot(input: {
+export interface BotInput {
   name: string;
   role: string;
   brief: string;
   hue: number;
   skills?: string[];
-}): Promise<BotDto> {
+  agent?: string;
+  effort?: string;
+  workspace?: string;
+}
+
+/** 新建一位纯文本专员：superdesk 写盘、重建 Router 名单，返回落盘的定义 */
+export async function postBot(input: BotInput): Promise<BotDto> {
   const res = await fetch(`${API_BASE}/bots`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -240,6 +273,127 @@ export async function postBot(input: {
   if (!res.ok) throw new Error(await errorText(res));
   const body = (await res.json()) as { bot: BotDto };
   return body.bot;
+}
+
+/** 改一位自建专员的设置（对照 Mira 的「助手设置」）：逐字段合并，缺省的保持原样 */
+export async function patchBot(id: string, input: Partial<BotInput>): Promise<BotDto> {
+  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { bot: BotDto };
+  return body.bot;
+}
+
+/** 删掉某位专员的一条长期规矩 */
+export async function deleteBotRule(botId: string, ruleId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/rules/${encodeURIComponent(ruleId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+}
+
+/** 助手市场：助手团（一类工作配好的几个助手）+ 单个助手 */
+export interface MarketBotDto {
+  name: string;
+  role: string;
+  brief: string;
+  hue?: number;
+  skills: string[];
+  agent?: string;
+  effort?: string;
+  canCall?: string[];
+}
+
+export interface MarketTeamDto {
+  id: string;
+  name: string;
+  tagline: string;
+  bots: MarketBotDto[];
+  installed: boolean;
+}
+
+export interface MarketSingleDto extends MarketBotDto {
+  id: string;
+  tagline: string;
+  installed: boolean;
+}
+
+export interface MarketDto {
+  teams: MarketTeamDto[];
+  singles: MarketSingleDto[];
+}
+
+export async function fetchMarket(): Promise<MarketDto> {
+  const res = await fetch(`${API_BASE}/market`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as MarketDto;
+}
+
+export async function postMarketInstall(kind: "team" | "single", id: string): Promise<{ bots: BotDto[]; skipped: string[] }> {
+  const res = await fetch(`${API_BASE}/market/install`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ kind, id }),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as { bots: BotDto[]; skipped: string[] };
+}
+
+/** 自动化（定时任务）：说一句「每天早上 9 点……」就建，到点服务自己开工 */
+export interface AutomationDto {
+  id: string;
+  title: string;
+  botId: string | null;
+  schedule: { freq: "daily" | "weekly"; hour: number; minute: number; weekday?: number };
+  human: string;
+  enabled: boolean;
+  createdAt: number;
+  lastRunAt: number | null;
+  lastTaskId: string | null;
+  nextRunAt: number;
+}
+
+export async function fetchAutomations(): Promise<AutomationDto[]> {
+  const res = await fetch(`${API_BASE}/automations`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { automations: AutomationDto[] };
+  return body.automations;
+}
+
+export async function postAutomation(text: string, botId?: string): Promise<AutomationDto> {
+  const res = await fetch(`${API_BASE}/automations`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text, ...(botId ? { botId } : {}) }),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { automation: AutomationDto };
+  return body.automation;
+}
+
+export async function postAutomationRun(id: string): Promise<{ taskId: string }> {
+  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}/run`, { method: "POST" });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as { taskId: string };
+}
+
+export async function postAutomationToggle(id: string, enabled: boolean): Promise<AutomationDto> {
+  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}/toggle`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  const body = (await res.json()) as { automation: AutomationDto };
+  return body.automation;
+}
+
+export async function deleteAutomation(id: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorText(res));
 }
 
 export async function fetchCoders(): Promise<CoderDto[]> {
