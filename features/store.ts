@@ -8,6 +8,9 @@ import {
   fetchBots,
   fetchCoders,
   fetchHive,
+  fetchAudit,
+  fetchGatewayPolicy,
+  fetchMemory,
   fetchMarket,
   fetchSuggestions,
   patchBot,
@@ -19,9 +22,12 @@ import {
   postDispatch,
   postMarketInstall,
   postRoute,
+  type AuditDto,
   type AutomationDto,
   type BotDto,
   type CoderDto,
+  type GatewayPolicyDto,
+  type MemoryDto,
   type ContentBlock,
   type HiveBotDto,
   type HiveResponse,
@@ -716,8 +722,8 @@ export const paletteRef = signal<InputRef>();
 
 // ---------------------------------------------------------------- 视图：任务 / 蜂巢
 
-/** 桌面端主区：任务工作区（列表 + 详情）/ 蜂巢（专员的蜂窝地图）/ 自动化（定时任务） */
-export type ViewId = "tasks" | "hive" | "automations";
+/** 桌面端主区：任务工作区（列表 + 详情）/ 蜂巢（专员的蜂窝地图）/ 自动化（定时任务）/ 治理（六图策略层） */
+export type ViewId = "tasks" | "hive" | "automations" | "governance";
 export const view = signal<ViewId>("tasks");
 export function openHive() {
   view.set("hive");
@@ -725,6 +731,10 @@ export function openHive() {
 }
 export function openTaskView() {
   view.set("tasks");
+}
+export function openGovernance() {
+  view.set("governance");
+  botFilter.set(null);
 }
 export function openAutomations() {
   view.set("automations");
@@ -734,6 +744,11 @@ export function openAutomations() {
 // ---------------------------------------------------------------- 蜂巢
 
 export const hiveData = signal<HiveResponse | null>(null);
+
+// ---------------------------------------------------------------- 治理（六图策略层：网关 / 记忆 / 审计）
+export const gatewayPolicy = signal<GatewayPolicyDto | null>(null);
+export const auditData = signal<AuditDto | null>(null);
+export const memoryData = signal<MemoryDto | null>(null);
 /** 蜂巢里点选的专员；null = 右侧显示「此刻的蜂巢」 */
 export const hiveFocus = signal<string | null>(null);
 export function focusHiveBot(id: string | null) {
@@ -1018,13 +1033,16 @@ export async function refresh(): Promise<void> {
   try {
     // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单；
     // /coders、/hive、/suggestions 是旁路状态（老服务没有这些端点、或暂时失败，不该把整条连接判成 offline）
-    const [board, serverBots, serverCoders, hive, suggestions, autos] = await Promise.all([
+    const [board, serverBots, serverCoders, hive, suggestions, autos, gateway, audit, memory] = await Promise.all([
       fetchBoard(),
       fetchBots(),
       fetchCoders().catch(() => [] as CoderDto[]),
       fetchHive().catch(() => null),
       fetchSuggestions().catch(() => null),
       fetchAutomations().catch(() => null),
+      fetchGatewayPolicy().catch(() => null),
+      fetchAudit().catch(() => null),
+      fetchMemory().catch(() => null),
     ]);
     const seen: Record<string, TaskRecord> = {};
     for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
@@ -1038,6 +1056,9 @@ export async function refresh(): Promise<void> {
       recentAsks.set(suggestions.recent);
     }
     if (autos) automations.set(autos);
+    if (gateway) gatewayPolicy.set(gateway);
+    if (audit) auditData.set(audit);
+    if (memory) memoryData.set(memory);
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);

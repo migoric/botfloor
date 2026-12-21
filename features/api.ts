@@ -428,3 +428,60 @@ export async function fetchSuggestions(): Promise<SuggestionsDto> {
   if (!res.ok) throw new Error(await errorText(res));
   return (await res.json()) as SuggestionsDto;
 }
+
+// ---------------------------------------------------------------- 六图策略层（superdesk runtime）
+/** GET /gateway/policy：L0-L3 工具网关分级表 */
+export interface GatewayPolicyDto {
+  levels: Record<string, string>;
+  tools: Array<{ name: string; level: string }>;
+}
+
+/** GET /audit：append-only 行为记录（图 6/6 的「用户能看到 Agent 做过什么」） */
+export interface AuditDto {
+  events: Array<{
+    seq: number;
+    at: number;
+    traceId: string;
+    actor: "agent" | "human" | "system";
+    action: string;
+    decision: "allow" | "confirm" | "deny" | "record";
+    level?: string;
+    detail?: Record<string, unknown>;
+  }>;
+  onDisk: number;
+  count: number;
+  record: string;
+}
+
+/** GET /memory：记忆条目（分层 + 来源 + 可撤销） */
+export interface MemoryDto {
+  entries: Array<{
+    key: string;
+    value: string;
+    tier: "working" | "episodic" | "semantic" | "profile";
+    origin: "user" | "tool" | "web" | "inferred";
+    source: string;
+    at: number;
+    confidence: number;
+    revoked?: boolean;
+  }>;
+  count: number;
+}
+
+export async function fetchGatewayPolicy(): Promise<GatewayPolicyDto> {
+  const res = await fetch(`${API_BASE}/gateway/policy`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as GatewayPolicyDto;
+}
+
+export async function fetchAudit(): Promise<AuditDto> {
+  const res = await fetch(`${API_BASE}/audit`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as AuditDto;
+}
+
+export async function fetchMemory(): Promise<MemoryDto> {
+  const res = await fetch(`${API_BASE}/memory`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw new Error(await errorText(res));
+  return (await res.json()) as MemoryDto;
+}

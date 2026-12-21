@@ -20,6 +20,7 @@ import {
   focusSearch,
   openAutomations,
   openBotForm,
+  openGovernance,
   openHive,
   openMarket,
   openPalette,
@@ -119,6 +120,45 @@ function HiveEntry() {
           </Text>
         </View>
       </If>
+    </BaseButton>
+  );
+}
+
+/** 侧栏的「治理」入口：工具网关 / 记忆 / 行为记录——六图策略层的可观测面 */
+function GovernanceEntry() {
+  const selected = () => view() === "governance";
+  return (
+    <BaseButton
+      testID="nav-governance"
+      onPress={openGovernance}
+      class={`h-[40px] flex-row items-center gap-2.5 rounded-[12px] px-2.5 active:scale-[0.985] motion-reduce:active:scale-100 ${ROW} ${
+        selected() ? "bg-sidebar-active shadow-md" : "hover:bg-card/70 hover:shadow-sm active:bg-card"
+      }`}
+      style={selected() ? { boxShadow: INK_PILL_SHADOW } : undefined}
+    >
+      <View
+        class={`size-7 shrink-0 items-center justify-center rounded-[8px] transition-colors duration-200 ${
+          selected() ? "bg-sidebar-active-foreground/10" : "bg-foreground/[0.055]"
+        }`}
+      >
+        <Icon name="activity" class={`size-4 ${selected() ? "tint-signal" : "tint-sidebar-muted-foreground"}`} />
+      </View>
+      <View class="min-w-0 flex-1 flex-col gap-0.5">
+        <Text
+          class={`text-[12px] leading-none tracking-[-0.01em] ${
+            selected() ? "font-semibold text-sidebar-active-foreground" : "font-medium text-sidebar-foreground"
+          }`}
+        >
+          治理
+        </Text>
+        <Text
+          class={`truncate text-[10.5px] leading-none ${
+            selected() ? "text-sidebar-active-foreground/60" : "text-sidebar-muted-foreground"
+          }`}
+        >
+          工具分级 · 记忆 · 行为记录
+        </Text>
+      </View>
     </BaseButton>
   );
 }
@@ -339,6 +379,7 @@ export function Sidebar() {
         <View class="gap-1.5 px-3 pt-3">
           <HiveEntry />
           <AutomationEntry />
+          <GovernanceEntry />
         </View>
 
         <View class="px-3 pt-4">

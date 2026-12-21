@@ -6,6 +6,7 @@ import { AutomationsView } from "./features/automations";
 import { BotForm } from "./features/bot-form";
 import { installCommands } from "./features/commands";
 import { Composer } from "./features/composer";
+import { GovernancePanel } from "./features/governance";
 import { HiveView } from "./features/hive";
 import { Inspector } from "./features/inspector";
 import { MarketPanel } from "./features/market";
@@ -115,6 +116,9 @@ function ViewStage() {
       </If>
       <If when={view() === "automations"}>
         <AutomationsView />
+      </If>
+      <If when={view() === "governance"}>
+        <GovernancePanel />
       </If>
       <If when={view() === "tasks"}>
         <TasksWorkspace />

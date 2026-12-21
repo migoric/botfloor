@@ -282,6 +282,19 @@ v19 的风格方向保留，这一轮只修评审里扣分的三件事：**弱�
 - **动效收敛**：审批卡的 `wiggle` 只在审批对象（任务 id）变化时播一次，同任务轮询不再重播；去掉审批条 `animate-pulse` 的装饰性循环；深色选中行由 `bg-card` 改 `bg-raised`，抬高一级但仍保持「骨白 / 墨」的体系。
 - **验证**：`nsh check .` 0 错 0 warn；`nsh test .` **48/48**（1m 7s）；9 张 `screenshot-v20-*.png`（浅色 7 + 深色 2，`nsh.json` 临时 `"appearance": "dark"` 验完已还原，`git diff nsh.json` 为空）。
 
+## v21：治理面板 —— 六图策略层可视化
+
+v19/v20 把视觉做成了「墨与信号」；这一轮把 superdesk 新落地的**六图策略层**（常驻型个人 Agent）在 nsh 前端暴露出来。同一份 TSX 双端不变，沿用 v20 的全部视觉令牌（字号 6 档、圆角 4 档、signal-ink 语义），只加一个视图。
+
+- **侧栏新增「治理」入口**（`nav-governance`）：图标 `activity`，选中同样是墨药丸 + 信号橙图标；副标题「工具分级 · 记忆 · 行为记录」。
+- **治理面板**（`features/governance.tsx`）：三张卡——
+  - **工具网关**：L0–L3 分级（8 个工具按等级着色，`L0` 墨绿 / `L1` 琥珀 / `L2` 信号橙 / `L3` 砖红）+ 四级说明；
+  - **记忆系统**：分层（工作/情景/语义/画像）、来源、origin，`以后……` 规矩写成 profile 层记忆；
+  - **行为记录**：append-only 审计倒序展示，每条带序号、决策、trace_id、原因。
+- **数据链路**：`features/api.ts` 加 `fetchGatewayPolicy / fetchMemory / fetchAudit` 与 DTO；`store.ts` 加 `gatewayPolicy / memoryData / auditData` 三个旁路信号，跟 `/hive` 一样在 `refresh()` 里 `.catch(() => null)` 拉取——老服务没有这些端点时显示空态，不把整条连接判成 offline。
+- **视图装配**：`ViewId` 加 `"governance"`，`openGovernance()`；`App.tsx` 的 `ViewStage` 加一个 `GovernancePanel` 分支，复用 v19 的 360ms `SETTLE` 入场。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**（零回归）；治理面板逐屏截图见 `screenshot-v21-governance.png`（真实数据：2 条规矩 → 2 条 profile 记忆 + 2 条审计）。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v19（墨与信号）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
@@ -450,6 +463,8 @@ screenshot-v20-automations.png    自动化（v20）
 screenshot-v20-palette.png        命令面板（v20）：顶部改细发丝线 + 墨色刻度
 screenshot-v20-bot-new.png        新建 bot 表单（v20）
 screenshot-v20-session.png        会话模式（v20）
+screenshot-v21-governance.png    治理面板（v21）：工具网关 L0-L3 + 记忆分层 + append-only 行为记录（真实数据）
+screenshot-v21-main.png           桌面浅色（v21）：侧栏新增「治理」入口
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。
