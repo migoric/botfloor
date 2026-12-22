@@ -5,12 +5,13 @@ import { StatusBadge } from "../ui/badge";
 import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { surfaceAtmosphere, SETTLE } from "../ui/atmosphere";
+import { SETTLE } from "../ui/atmosphere";
 import { detailSpec, riseIn, waveDelay } from "../ui/motion";
 import { ProgressLine } from "../ui/progress";
 import {
   approve,
   botById,
+  cleanErrorText,
   botMood,
   composerRef,
   connection,
@@ -308,7 +309,7 @@ function PhoneDetail(props: { task: () => Task }) {
               <View class="gap-2">
                 <View class="h-px bg-border" />
                 <Text class="text-small font-medium text-destructive">失败原因</Text>
-                <Text class="text-body leading-relaxed text-foreground">{task().error}</Text>
+                <Text class="text-body leading-relaxed text-muted-foreground">{cleanErrorText(task().error) || "执行失败"}</Text>
               </View>
             </If>
           </View>
@@ -399,16 +400,15 @@ function PhoneHeader() {
   };
   return (
     <View class="h-12 flex-row items-center gap-2 px-4">
-      <BrandMark tone="adaptive" />
+      <BrandMark tone="adaptive" size={30} />
       <Text class="text-subhead font-semibold tracking-tight text-foreground">BotFloor</Text>
       <View class="flex-1" />
       <View
         testID="phone-quick"
         accessibilityLabel="快捷派活"
         onPress={() => openQuick()}
-        class="h-8 flex-row items-center gap-1.5 rounded-full bg-primary px-3 transition-colors duration-150 ease-out active:bg-primary/90"
+        class="h-8 flex-row items-center rounded-lg bg-primary px-2.5 transition-colors duration-150 ease-out active:bg-primary/90"
       >
-        <Icon name="zap" class="size-3.5 tint-primary-foreground" />
         <Text class="text-small font-medium text-primary-foreground">快捷派活</Text>
       </View>
       <View
@@ -460,17 +460,6 @@ export function PhoneApp() {
   const bottom = () => safeArea().bottom + keyboardFrame().height;
   return (
     <View class="relative flex-1 bg-background pt-[env(safe-area-inset-top)]" style={{ paddingBottom: bottom() }}>
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          pointerEvents: "none",
-          backgroundImage: surfaceAtmosphere(),
-        }}
-      />
       <PhoneBody />
       <If when={!inDetail()}>
         <PhoneComposer />

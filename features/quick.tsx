@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, Text, View } from "nsh";
+import { cleanup, createMotion, effect, platform, Text, View } from "nsh";
 import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -207,6 +207,8 @@ function RecentRow() {
   );
 }
 
+const ON_PHONE = platform.os === "ios" || platform.os === "android";
+
 export function QuickPanel() {
   const hasDraft = () => quickDraft().trim().length > 0;
   const sendLabel = () =>
@@ -252,7 +254,9 @@ export function QuickPanel() {
           <View class="min-w-0 flex-1 flex-col gap-0.5">
             <Text class="text-subhead font-semibold tracking-[-0.01em] text-foreground">快捷派活</Text>
           </View>
-          <Kbd label="Shift ⌘ Space" />
+          <If when={!ON_PHONE}>
+            <Kbd label="Shift ⌘ Space" />
+          </If>
           <BaseButton
             testID="quick-close"
             accessibilityLabel="关闭快捷派活"
@@ -308,7 +312,7 @@ export function QuickPanel() {
 
         <View class="h-9 flex-row items-center border-t border-border/50 bg-secondary/40 px-5">
           <Text class="min-w-0 flex-1 truncate text-caption text-faint">
-            ⏎ 派活 · 「以后……」记成规矩 · 「每天早上 9 点……」建自动化 · esc 关闭
+            {ON_PHONE ? "「以后……」记成规矩 · 「每天早上 9 点……」建自动化" : "⏎ 派活 · 「以后……」记成规矩 · 「每天早上 9 点……」建自动化 · esc 关闭"}
           </Text>
           <Text class="shrink-0 text-caption text-faint">superdesk</Text>
         </View>

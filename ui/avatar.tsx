@@ -38,12 +38,12 @@ import botWaiting from "../assets/avatars/bot-waiting.gif";
 import botFailed from "../assets/avatars/bot-failed.gif";
 
 /**
- * 专员角色头像（v33）：软陶玩偶风 Q 版角色 + 原生 GIF 微动画。
- * 不依赖 JS 逐帧驱动，也不套彩色方块底——玩偶直接站在纸面上：
- * - idle：缓慢呼吸起伏
- * - working：轻快忙碌小跳
- * - waiting：轻轻歪头等你拍板
- * - failed：摇头后安静停住
+ * 专员角色头像（v34）：参考 MeowSora 开源头像库 Bloub 的毛绒角色引擎渲染的原生 GIF。
+ * 绒毛贴图 + 奶油胶囊眼睛直接站在纸面上，不依赖 JS 逐帧驱动或彩色方块底：
+ * - idle：专属形状与配色（小幽灵 / 云朵 / 章鱼 / 鹅卵石 / 水滴 / 胶囊 / 水母）缓慢呼吸 + 随机眨眼
+ * - working：thinking 状态，目光上扬、头顶浮起角色同色的思考三点
+ * - waiting：wide 状态，睁大圆眼看着你等你拍板（右下角一枚琥珀小点）
+ * - failed：failed 状态，收紧的眼睛表达出错（右下角一枚红小点）
  */
 
 export type AvatarSize = "sm" | "md" | "lg";
@@ -51,7 +51,7 @@ export type AvatarSurface = "paper" | "ink";
 
 type RoleKey = "router" | "research" | "writer" | "ops" | "coder" | "translator" | "bot";
 
-const PX: Record<AvatarSize, number> = { sm: 32, md: 42, lg: 64 };
+const PX: Record<AvatarSize, number> = { sm: 34, md: 44, lg: 68 };
 
 const GIFS: Record<RoleKey, Record<BotMood, ImageAsset>> = {
   router: { idle: routerIdle, working: routerWorking, waiting: routerWaiting, failed: routerFailed },
@@ -90,13 +90,11 @@ export function BotAvatar(props: {
   const asset = () => GIFS[role()][mood()];
   const assetKey = () => `${role()}-${mood()}-${size()}`;
   const dot = () =>
-    props.mood === "working"
-      ? "bg-running"
-      : props.mood === "waiting"
-        ? "bg-approval"
-        : props.mood === "failed"
-          ? "bg-failed"
-          : "";
+    props.mood === "waiting"
+      ? "bg-approval"
+      : props.mood === "failed"
+        ? "bg-failed"
+        : "";
 
   return (
     <View class="relative shrink-0 items-center justify-center" style={{ width: px(), height: px() }}>

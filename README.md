@@ -362,6 +362,16 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **保留**：inspector 审批卡橙线（`bg-approval`）、session 失败红线（`bg-destructive`）——这两处是语义色竖线（标记「等你批准」/「失败」），不是选中轨。
 - **验证**：`nsh check` 0 错；`nsh test` **48/48**；`screenshot-v28-tasks.png`。
 
+## v34「Bloub 毛绒角色与移动端精修」—— 参考 MeowSora 官方头像引擎重做角色动画
+
+本机未找到 MeowSora 安装包，改用其 GitHub 官方开源库 **Bloub**（`meowsora/bloub`，MIT，`@meowsora/bloub@next` 3.0.0-rc.2）——MeowSora 自己的头像正是由它的 `PlushBot` 引擎驱动。v34 直接用官方 `PlushBot` 组件与绒毛贴图在无头 Chrome 中按 `frozenAt` 精确逐帧采样，紧凑裁切渲染成原生循环 GIF（160×160，透明背景，28 个状态共约 4.4 MB），在 NSH 里走原生 `<Image>` 逐帧播放，不依赖 JS 定时器或彩底方块：
+
+- **7 个专属毛绒角色**：小助 → 青碧小幽灵（`ghost`）、小研 → 蓝云朵（`cloud`）、小墨 → 珊瑚章鱼（`octopus`）、小操 → 琥珀鹅卵石（`pebble`）、小码 → 靛蓝水滴（`droplet`）、小翻 → 粉胶囊（`capsule`）、兜底 → 紫水母（`jellyfish`）；`BrandMark` 同步由青碧小幽灵出任门面。
+- **4 种原生情绪动画**：`idle` 缓慢呼吸 + 眨眼（2.4s）、`working` 对应 Bloub `thinking`（目光上扬、头顶浮起角色同色的三颗思考点，去掉了旧版重复的工作角标）、`waiting` 对应 `wide`（睁大圆眼等你拍板，右下角一枚琥珀小点）、`failed` 收紧的眼睛 + 红色小点。
+- **移动端同步精修**（iOS 模拟器浅 / 深色实机验收）：删掉手机端残留的 `surfaceAtmosphere()` 青蓝背景光晕；顶栏 BrandMark 缩至 30px、快捷派活去掉 `zap` 闪电图标并统一圆角；失败原因改用 `cleanErrorText` 提取真实错误信息，不再甩原始 JSON；快捷派活浮层在手机端隐藏 `Shift ⌘ Space` 与 `⏎ / esc` 键盘提示。
+- 素材与引擎遵循 Bloub 的 MIT License；截图验收 `nsh check` 0 错、`nsh test` 48/48 通过。
+- 截图：`screenshot-v34-tasks.png`（桌面浅色任务详情）、`screenshot-v34-hive.png`（桌面浅色专员名册）、`screenshot-v34-dark-hive.png`（桌面深色名册）、`screenshot-v34-mobile-light.png`（手机浅色列表）、`screenshot-v34-mobile-dark.png`（手机深色详情）。
+
 ## v33「手作玩偶感与去模板化」—— Q 版软陶玩偶角色原生微动画与暖纸排版收敛
 
 v32 骨架和动线顺了，但背景径向光晕、英文营销眉标、KPI 胶囊灰盒、彩色胶囊/图标方砖泛滥，一眼看仍有「AI 模板味」。v33 不改测试契约与功能动线，专门做**去模板化**与**有手作温度的角色系统**：
