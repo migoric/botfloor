@@ -174,3 +174,139 @@ struct DisplayTask: Identifiable {
         )
     }
 }
+
+// MARK: - 蜂巢投影（对齐 superdesk /hive）——字段完整，含 status/trust/stats
+
+struct HiveResponse: Decodable {
+    let summary: HiveSummary
+    let bots: [HiveBot]
+
+    struct HiveSummary: Decodable {
+        let total: Int
+        let inFlight: Int
+        let needsAction: Int
+        let tokensTotal: Double
+        let costTotal: Double
+        let working: Int
+        let waiting: Int
+        let idle: Int
+    }
+}
+
+struct HiveBot: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let role: String
+    let brief: String
+    let hue: Int
+    let kind: String          // router / text / ops / code
+    let builtin: Bool
+    let skills: [String]
+    let tools: [String]
+    let trust: String         // approval / auto / router
+    let agent: String
+    let effort: String
+    let quota: String
+    let workspace: String
+    let canCall: [String]
+    let rules: [BotRule]
+    let status: String        // working / waiting / idle
+    let currentTaskId: String?
+    let currentTitle: String?
+    let activeCount: Int
+    let stats: BotStats
+
+    struct BotRule: Decodable, Identifiable {
+        let id: String
+        let text: String
+        let createdAt: Int64
+    }
+
+    struct BotStats: Decodable {
+        let total: Int
+        let done: Int
+        let failed: Int
+        let tokens: Int
+        let cost: Double
+    }
+
+    var isRouter: Bool { kind == "router" }
+    var working: Bool { status == "working" }
+    var waiting: Bool { status == "waiting" }
+}
+
+// MARK: - 六图策略层只读端点
+
+struct GatewayPolicy: Decodable {
+    // levels 是 Record<string,string>，顺序不稳定 → 按 L0..L3 显式排序展示
+    let levels: [String: String]
+    let tools: [ToolRef]
+
+    struct ToolRef: Decodable, Identifiable {
+        let name: String
+        let level: String
+        var id: String { name }
+    }
+
+    var orderedLevels: [(level: String, why: String)] {
+        ["L0", "L1", "L2", "L3"].compactMap { key in
+            levels[key].map { (level: key, why: $0) }
+        }
+    }
+}
+
+struct MemoryData: Decodable {
+    let entries: [Entry]
+    let count: Int
+
+    struct Entry: Decodable, Identifiable {
+        let key: String
+        let value: String
+        let tier: String
+        let origin: String
+        let source: String
+        let at: Int64
+        let confidence: Double
+        var revoked: Bool?
+        var id: String { key }
+    }
+
+    var active: [Entry] { entries.filter { $0.revoked != true } }
+}
+
+struct AuditData: Decodable {
+    let events: [Event]
+    let onDisk: Int
+    let count: Int
+
+    struct Event: Decodable, Identifiable {
+        let seq: Int
+        let at: Int64
+        let traceId: String
+        let actor: String
+        let action: String
+        let decision: String
+        let level: String?
+        let detail: [String: AnyCodable]?
+
+        var id: Int { seq }
+        var reason: String? {
+            detail?["reason"]?.value as? String
+        }
+    }
+
+    var reversed: [Event] { events.reversed() }
+}
+
+/// 审计 detail 是 Record<string,unknown>，用 AnyCodable 兜住混合类型
+struct AnyCodable: Decodable {
+    let value: Any
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let s = try? c.decode(String.self) { value = s }
+        else if let i = try? c.decode(Int.self) { value = i }
+        else if let d = try? c.decode(Double.self) { value = d }
+        else if let b = try? c.decode(Bool.self) { value = b }
+        else { value = "" }
+    }
+}

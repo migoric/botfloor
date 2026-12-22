@@ -14,9 +14,9 @@ struct ContentView: View {
                 switch store.selectedView {
                 case .now: NowView()
                 case .tasks: TasksView()
-                case .hive: PlaceholderView(icon: "hexagon", title: "蜂巢", subtitle: "团队与协作")
+                case .hive: HiveView()
                 case .automate: PlaceholderView(icon: "clock", title: "自动化", subtitle: "定时与触发")
-                case .governance: PlaceholderView(icon: "shield.checkered", title: "治理与可观测", subtitle: "工具网关 · 记忆 · 审计")
+                case .governance: GovernanceView()
                 }
             }
             .frame(minWidth: 620)
