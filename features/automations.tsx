@@ -1,9 +1,11 @@
 import { effect, Scroll, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import { Input, Switch } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { MONO } from "../ui/type";
-import { riseIn } from "../ui/motion";
+import { CSS_SPRING, springRise } from "../ui/motion";
+import { SHADOW_CARD } from "../ui/atmosphere";
+import { Button as BaseButton } from "nsh/base";
 import {
   automationDraft,
   automationError,
@@ -20,12 +22,7 @@ import {
 import type { AutomationDto } from "./api";
 
 /**
- * 自动化（定时任务，对照 Mira 的「自动化」）—— 说一句「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」，
- * 就建一条自动化：到点 superdesk 自己派活（走和 /dispatch 同一条链路），结果照常落进任务列表。
- *
- * 这一页：顶部一句话建自动化（POST /automations，听不出时间会把服务端说明红字显示）；
- * 列表里每条能看到排期、交给谁（小助自动分工 / 点名某位专员）、上次跑的结果；
- * 可以立即跑一次、暂停 / 启用、删除。服务端每 30 秒看一次谁到点了。
+ * 定时时刻表（v32「清风」）：白瓷圆角时刻卡 + 浅青时间徽章 + 原生弹簧 Switch。
  */
 
 function formatWhen(ms: number): string {
@@ -36,70 +33,68 @@ function formatWhen(ms: number): string {
 
 function targetLabel(a: AutomationDto): string {
   if (!a.botId) return "小助自动分工";
-  return `点名交给 ${botById(a.botId)?.name ?? a.botId}`;
+  return `交给 ${botById(a.botId)?.name ?? a.botId}`;
 }
 
-function AutoCard(props: { item: () => AutomationDto; index: number }) {
+function ScheduleRow(props: { item: () => AutomationDto; index: number }) {
   const a = () => props.item();
-  const enter = riseIn({ delay: props.index * 40, distance: 6, duration: 320 });
+  const enter = springRise({ delay: Math.min(props.index, 6) * 32, distance: 10 });
+  const on = () => a().enabled;
   return (
     <View
       testID={`automation-${a().id}`}
-      class="gap-2 rounded-md border border-border bg-card p-3 transition-colors duration-200 ease-out hover:border-foreground/25"
-      style={enter.style}
+      class="flex-row items-center gap-4 rounded-[20px] border border-border/50 bg-card px-4 py-3.5"
+      style={{ ...enter.style, boxShadow: SHADOW_CARD }}
     >
-      <View class="flex-row items-start gap-2.5">
-        <View
-          class={`size-8 shrink-0 items-center justify-center rounded-md ${a().enabled ? "bg-primary" : "bg-foreground/5"}`}
-          style={a().enabled ? { boxShadow: "inset 0 1px 0 rgba(255,255,255,0.12)" } : undefined}
-        >
-          <Icon name="clock" class={`size-4 ${a().enabled ? "tint-signal-ink" : "tint-faint"}`} />
-        </View>
-        <View class="min-w-0 flex-1 gap-0.5">
-          <Text class="text-small font-medium leading-snug text-foreground">{a().title}</Text>
-          <View class="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Text
-              class={`text-small font-semibold tabular-nums ${a().enabled ? "text-foreground" : "text-faint"}`}
-              style={{ fontFamily: MONO }}
-            >
-              {a().human}
-            </Text>
-            <Text class="text-caption text-faint">·</Text>
-            <Text class="text-small text-muted-foreground">{targetLabel(a())}</Text>
-            <Text class="text-caption text-faint">·</Text>
-            <Text class="text-small text-muted-foreground">
-              {a().enabled ? `下次 ${formatWhen(a().nextRunAt)}` : "已暂停"}
-            </Text>
-          </View>
+      <View class={`w-[112px] shrink-0 items-center rounded-2xl px-3 py-2.5 ${on() ? "bg-accent/70" : "bg-secondary/60"}`}>
+        <Icon name="breeze-clock" class={`mb-1 size-4 ${on() ? "tint-signal-ink" : "tint-muted-foreground"}`} />
+        <Text class={`text-small font-semibold leading-5 ${on() ? "text-signal-ink" : "text-faint"}`} style={{ fontFamily: MONO }}>
+          {a().human}
+        </Text>
+      </View>
+
+      <View class="min-w-0 flex-1 gap-1.5">
+        <Text class={`truncate text-body font-semibold leading-5 ${on() ? "text-foreground" : "text-muted-foreground"}`} style={{ numberOfLines: 1 }}>
+          {a().title}
+        </Text>
+        <View class="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          <Text class="text-caption text-muted-foreground">{targetLabel(a())}</Text>
+          <Text class="text-caption text-faint">·</Text>
+          <Text class={`text-caption tabular-nums ${on() ? "text-muted-foreground" : "text-approval"}`}>
+            {on() ? `下次 ${formatWhen(a().nextRunAt)}` : "已暂停"}
+          </Text>
           <If when={a().lastRunAt !== null}>
-            <Text class="text-caption text-faint">{`上次 ${formatWhen(a().lastRunAt ?? 0)} 跑过`}</Text>
+            <Text class="text-caption text-faint">{`· 上次 ${formatWhen(a().lastRunAt ?? 0)}`}</Text>
           </If>
         </View>
       </View>
 
-      <View class="flex-row items-center gap-1.5 border-t border-border/70 pt-2">
-        <BaseButton
+      <View class="shrink-0 flex-row items-center gap-3">
+        <Button
           testID={`automation-run-${a().id}`}
+          label="立即跑一次"
+          variant="secondary"
+          size="sm"
           onPress={() => void runAutomationNow(a().id)}
-          class="h-7 flex-row items-center gap-1.5 rounded-sm bg-primary px-2.5 transition-colors duration-150 ease-out hover:bg-primary/90"
-        >
-          <Icon name="zap" class="size-3 tint-signal" />
-          <Text class="text-small font-medium text-primary-foreground">立即跑一次</Text>
-        </BaseButton>
-        <View class="flex-1" />
-        <BaseButton
+        />
+        <Switch
           testID={`automation-toggle-${a().id}`}
-          onPress={() => void toggleAutomation(a().id, !a().enabled)}
-          class="h-7 flex-row items-center rounded-md px-2 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
-        >
-          <Text class="text-small text-muted-foreground">{a().enabled ? "暂停" : "启用"}</Text>
-        </BaseButton>
+          checked={on()}
+          accessibilityLabel={on() ? "暂停" : "启用"}
+          onChange={(e) => void toggleAutomation(a().id, e.checked)}
+          class="shrink-0"
+          trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+          thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+          thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+        />
         <BaseButton
           testID={`automation-delete-${a().id}`}
+          accessibilityLabel="删除"
           onPress={() => void removeAutomation(a().id)}
-          class="h-7 flex-row items-center rounded-md px-2 transition-colors duration-150 hover:bg-destructive/10 active:bg-destructive/15"
+          class="size-8 items-center justify-center rounded-full transition-transform hover:bg-destructive/10"
+          style={{ transitionTimingFunction: CSS_SPRING.press }}
         >
-          <Text class="text-small text-destructive">删除</Text>
+          <Icon name="breeze-x" class="size-3.5 tint-faint" />
         </BaseButton>
       </View>
     </View>
@@ -108,101 +103,96 @@ function AutoCard(props: { item: () => AutomationDto; index: number }) {
 
 export function AutomationsView() {
   const list = () => automations();
-  // 草稿变了就向 /route 要一次自动化预判（store 里 200ms 防抖 + 防旧结果回写），听出时间就在输入框下面自动填好
   effect(() => {
     previewAutomationSoon(automationDraft());
   });
   return (
-    <View class="min-h-0 flex-1 flex-col">
-      <View class="shrink-0 gap-4 px-8 pb-4 pt-7">
-        <View class="gap-1.5">
-          <View class="flex-row items-center gap-1.5">
-            <View class="size-[6px] shrink-0 rounded-[1.5px] bg-foreground/25" />
-            <Text class="text-caption font-semibold tracking-[0.02em] text-faint">AUTOMATIONS · 定时任务</Text>
-          </View>
-          <Text class="text-hero font-semibold leading-8 tracking-[-0.03em] text-foreground">
-            自动化
+    <View class="min-h-0 flex-1 flex-col bg-transparent">
+      <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
+        <View class="mx-auto w-full max-w-[920px] px-8 pb-16 pt-5">
+          <Text class="text-caption font-medium tracking-[0.04em] text-signal-ink">AUTOMATIONS · 定时任务</Text>
+          <Text class="mt-1.5 text-hero font-semibold tracking-[-0.03em] text-foreground">时刻表</Text>
+          <Text class="mt-2 max-w-[620px] text-body leading-relaxed text-muted-foreground">
+            说一句「每天早上 9 点，……」，到点 superdesk 自己派活，结果落回任务列表。
           </Text>
-          <Text class="max-w-[560px] text-small leading-relaxed text-muted-foreground">
-            说一句「每天早上 9 点，……」，到点小助自己开工——结果照常落进任务列表。不用记 cron，像派活一样说就行。
-          </Text>
-        </View>
 
-        <View class="max-w-[640px] gap-1.5">
-          <View class="flex-row items-center gap-2 overflow-hidden rounded-md border border-border bg-card ps-3.5 pe-2 transition-colors duration-200 hover:border-foreground/25 focus-within:border-ring">
-            <Text class="shrink-0 text-subhead font-semibold leading-none text-signal-ink" style={{ fontFamily: MONO }}>
-              ›
-            </Text>
-            <Input
-              testID="automation-input"
-              value={automationDraft()}
-              onChange={({ value }) => automationDraft.set(value)}
-              onSubmit={() => {
-                void createAutomation();
-              }}
-              submitBehavior="submit"
-              returnKeyType="send"
-              placeholder="比如：每天早上 9 点，把昨天的工作区改动汇总成几句话发给我"
-              class="h-11 min-w-0 flex-1 bg-transparent px-0 text-small text-foreground placeholder:text-faint"
-            />
-            <Button
-              testID="automation-create"
-              label={automationSaving() ? "创建中…" : "建自动化"}
-              size="sm"
-              disabled={automationDraft().trim().length === 0 || automationSaving()}
-              onPress={() => void createAutomation()}
-            />
-          </View>
-          <If when={automationError() !== null}>
-            <Text testID="automation-error" class="px-1 text-small text-destructive">{automationError() ?? ""}</Text>
-          </If>
-          {/* 建前预览（对照 Mira：一句话说清楚 → 名称 / 运行时间 / 交给谁 自动填好，核对再建） */}
-          <If when={automationPreview() !== null}>
-            <View
-              testID="automation-preview"
-              class="flex-row flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border/70 bg-card/70 px-3 py-2"
-            >
-              <View class="min-w-0 flex-row items-center gap-1.5">
-                <Text class="shrink-0 text-caption text-faint">做什么</Text>
-                <Text class="max-w-[260px] truncate text-small font-medium text-foreground">
-                  {automationPreview()?.task ?? ""}
-                </Text>
+          <View
+            class="mt-6 gap-3 rounded-[22px] border border-border/50 bg-card p-4"
+            style={{ boxShadow: SHADOW_CARD }}
+          >
+            <View class="flex-row items-center gap-3">
+              <View class="size-8 items-center justify-center rounded-xl bg-accent/80">
+                <Icon name="breeze-clock" class="size-4 tint-signal-ink" />
               </View>
-              <View class="flex-row items-center gap-1.5">
-                <Text class="text-caption text-faint">运行时间</Text>
-                <Text class="text-small font-semibold tabular-nums text-foreground">{automationPreview()?.human ?? ""}</Text>
-              </View>
-              <View class="flex-row items-center gap-1.5">
-                <Text class="text-caption text-faint">交给谁</Text>
-                <Text class="text-small text-muted-foreground">小助自动分工</Text>
-              </View>
+              <Input
+                testID="automation-input"
+                value={automationDraft()}
+                onChange={({ value }) => automationDraft.set(value)}
+                onSubmit={() => {
+                  void createAutomation();
+                }}
+                submitBehavior="submit"
+                returnKeyType="send"
+                placeholder="比如：每天早上 9 点，把昨天的工作区改动汇总成几句话发给我"
+                class="h-10 min-w-0 flex-1 rounded-xl bg-secondary/50 px-3 text-body text-foreground placeholder:text-faint"
+              />
+              <Button
+                testID="automation-create"
+                label={automationSaving() ? "创建中…" : "建自动化"}
+                size="sm"
+                disabled={automationDraft().trim().length === 0 || automationSaving()}
+                onPress={() => void createAutomation()}
+              />
             </View>
-          </If>
-        </View>
-      </View>
 
-      <Scroll class="min-h-0 flex-1 px-8 pb-8" fadingEdgeLength={16}>
-        <View class="max-w-[640px] gap-2">
+            <If when={automationPreview() !== null}>
+              <View
+                testID="automation-preview"
+                class="flex-row flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-accent/45 px-3.5 py-2.5"
+              >
+                <View class="min-w-0 flex-row items-center gap-2">
+                  <Text class="text-caption text-muted-foreground">做什么</Text>
+                  <Text class="max-w-[300px] truncate text-small font-medium text-foreground">{automationPreview()?.task ?? ""}</Text>
+                </View>
+                <View class="flex-row items-center gap-2">
+                  <Text class="text-caption text-muted-foreground">运行时间</Text>
+                  <Text class="text-small font-semibold tabular-nums text-signal-ink">{automationPreview()?.human ?? ""}</Text>
+                </View>
+                <View class="flex-row items-center gap-2">
+                  <Text class="text-caption text-muted-foreground">交给谁</Text>
+                  <Text class="text-small text-muted-foreground">小助自动分工</Text>
+                </View>
+              </View>
+            </If>
+
+            <If when={automationError() !== null}>
+              <Text testID="automation-error" class="text-small text-destructive">{automationError() ?? ""}</Text>
+            </If>
+          </View>
+
           <If
             when={list().length > 0}
             else={
-              <View testID="automation-empty" class="items-center gap-2 rounded-lg border border-dashed border-border bg-card/60 px-6 py-10">
-                <View
-                  class="mb-1 size-11 items-center justify-center rounded-lg bg-primary"
-                  style={{ boxShadow: "0 10px 24px -12px rgba(14,14,16,0.45), inset 0 1px 0 rgba(255,255,255,0.12)" }}
-                >
-                  <Icon name="clock" class="size-[18px] tint-signal-ink" />
+              <View testID="automation-empty" class="mt-6 items-center rounded-[22px] border border-border/40 bg-card/70 px-8 py-14">
+                <View class="size-11 items-center justify-center rounded-2xl bg-accent/70">
+                  <Icon name="breeze-clock" class="size-5 tint-signal-ink" />
                 </View>
-                <Text class="text-small font-medium text-foreground">还没有自动化</Text>
-                <Text class="max-w-[360px] text-center text-small leading-relaxed text-muted-foreground">
-                  在上面说一句「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」，或者在快捷派活里直接说——听出时间就会建一条。
+                <Text class="mt-3 text-subhead font-semibold text-foreground">时刻表还是空的</Text>
+                <Text class="mt-1.5 max-w-[420px] text-center text-small leading-relaxed text-muted-foreground">
+                  在上面说一句「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」，听出时间就会建一条。
                 </Text>
               </View>
             }
           >
-            <Each of={list()} key={(a) => a.id}>
-              {(item, i) => <AutoCard item={item} index={i()} />}
-            </Each>
+            <View class="mt-6 flex-row items-center justify-between px-1 pb-3">
+              <Text class="text-small font-semibold text-muted-foreground">定时班次</Text>
+              <Text class="text-caption tabular-nums text-faint">{`${list().length} 条`}</Text>
+            </View>
+            <View class="gap-2.5">
+              <Each of={list()} key={(a) => a.id}>
+                {(item, i) => <ScheduleRow item={item} index={i()} />}
+              </Each>
+            </View>
           </If>
         </View>
       </Scroll>

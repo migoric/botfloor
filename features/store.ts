@@ -1344,6 +1344,32 @@ function squash(s: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+/** 把「Anthropic 请求失败: {"error":{...}}」里的 message 提出来，不在界面上甩原始 JSON */
+export function cleanErrorText(raw: string | null): string {
+  if (!raw) return "";
+  const s = squash(raw);
+  const brace = s.indexOf("{");
+  if (brace >= 0) {
+    const head = s.slice(0, brace).replace(/[:：\s]+$/, "");
+    try {
+      const parsed = JSON.parse(s.slice(brace)) as {
+        error?: { message?: string } | string;
+        message?: string;
+      };
+      const inner =
+        typeof parsed.error === "object" && parsed.error
+          ? parsed.error.message
+          : typeof parsed.error === "string"
+            ? parsed.error
+            : parsed.message;
+      if (inner) return head ? `${head} · ${inner}` : inner;
+    } catch {
+      // 截断过的非完整 JSON 则退回压缩后的单行
+    }
+  }
+  return s;
+}
+
 /** 列表行第二行：这条任务在干什么 / 干成了什么 / 为什么卡住，一眼扫完 */
 export function summaryOf(task: Task): string {
   if (task.state === "needs_approval") return task.pending[0]?.action ?? "等你批准";
@@ -1352,7 +1378,7 @@ export function summaryOf(task: Task): string {
     const cur = [...task.steps].reverse().find((s) => s.state === "running" || s.state === "blocked");
     return cur ? cur.label : "正在执行";
   }
-  if (task.state === "failed") return squash(task.error ?? "") || "执行失败";
+  if (task.state === "failed") return cleanErrorText(task.error) || "执行失败";
   return squash(task.resultText ?? "") || "已完成";
 }
 

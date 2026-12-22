@@ -3,7 +3,8 @@ import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SETTLE, SNAP } from "../ui/atmosphere";
+import { SHADOW_FLOAT } from "../ui/atmosphere";
+import { SPRING } from "../ui/motion";
 import {
   botDraftAgent,
   botDraftBrief,
@@ -36,15 +37,15 @@ import {
  */
 
 const HUES: { hue: number; dot: string }[] = [
-  { hue: 1, dot: "bg-chart-1" },
-  { hue: 2, dot: "bg-chart-2" },
-  { hue: 3, dot: "bg-chart-3" },
-  { hue: 4, dot: "bg-chart-4" },
-  { hue: 5, dot: "bg-chart-5" },
+  { hue: 1, dot: "bg-tone-blue-ink" },
+  { hue: 2, dot: "bg-tone-apricot-ink" },
+  { hue: 3, dot: "bg-tone-rose-ink" },
+  { hue: 4, dot: "bg-tone-lilac-ink" },
+  { hue: 5, dot: "bg-tone-sage-ink" },
 ];
 
 const FIELD =
-  "h-9 w-full rounded-md border border-border bg-background px-3 text-small text-foreground transition-[border-color,box-shadow] duration-200 ease-out placeholder:text-faint focus:border-ring focus:shadow-sm";
+  "h-9 w-full rounded-xl border border-border/70 bg-secondary/45 px-3 text-small text-foreground transition-colors duration-200 placeholder:text-faint focus:border-signal/40 focus:bg-card";
 
 const BARE =
   "w-full bg-transparent px-0 text-foreground placeholder:text-faint";
@@ -60,7 +61,7 @@ function TextField(props: {
   return (
     <View class="gap-1.5">
       <View class="flex-row items-baseline gap-1.5">
-        <Text class="text-xs font-medium text-foreground">{props.label}</Text>
+        <Text class="text-small font-medium text-foreground">{props.label}</Text>
         <If when={props.hint !== undefined}>
           <Text class="text-small text-faint">{props.hint ?? ""}</Text>
         </If>
@@ -119,11 +120,11 @@ function ChipRow(props: {
               <BaseButton
                 testID={`${props.testPrefix}-${opt().id}`}
                 onPress={() => props.onPick(opt().id)}
-                class={`h-7 flex-row items-center rounded-full border px-2.5 transition-[background-color,border-color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
-                  on() ? "border-primary bg-primary shadow-sm" : "border-border bg-background hover:border-foreground/20 hover:bg-accent"
+                class={`h-7 flex-row items-center rounded-full px-3 transition-colors duration-150 ${
+                  on() ? "bg-primary" : "border border-border/60 bg-secondary/40 hover:bg-secondary"
                 }`}
               >
-                <Text class={`text-small ${on() ? "font-medium text-primary-foreground" : "text-foreground"}`}>{opt().label}</Text>
+                <Text class={`text-small ${on() ? "font-medium text-primary-foreground" : "text-muted-foreground"}`}>{opt().label}</Text>
               </BaseButton>
             );
           }}
@@ -163,10 +164,10 @@ export function BotForm() {
   const editing = () => botEditingId() !== null;
   const pop = createMotion({
     enter: {
-      duration: 340,
+      spring: SPRING.breeze,
       keyframes: [
-        { opacity: 0, translateY: 12, scale: 0.955, easing: SNAP },
-        { opacity: 1, translateY: 0, scale: 1 },
+        { opacity: 0, translateY: 16 },
+        { opacity: 1, translateY: 0 },
       ],
     },
   });
@@ -178,13 +179,13 @@ export function BotForm() {
       onOpenChange={(e) => {
         if (!e.open) closeBotForm();
       }}
-      backdropClass="bg-black/25 backdrop-blur-[3px]"
+      backdropClass="bg-black/20 backdrop-blur-[6px]"
       accessibilityLabel={editing() ? "编辑专员" : "新建 bot"}
       class="relative m-auto w-[560px] max-w-[94%]"
     >
       <View
-        class="w-full gap-4 rounded-lg border border-border bg-popover p-5 shadow-lg"
-        style={{ ...pop.style, boxShadow: "0 2px 4px rgba(16,16,18,0.06), 0 28px 60px -24px rgba(16,16,18,0.4)" }}
+        class="w-full gap-4 rounded-[26px] border border-border/60 bg-popover p-6"
+        style={{ ...pop.style, boxShadow: SHADOW_FLOAT }}
       >
         <View class="absolute end-3 top-3">
           <IconButton icon="x" label="关闭" size="sm" onPress={closeBotForm} />
@@ -194,7 +195,7 @@ export function BotForm() {
           <Text class="text-title font-semibold tracking-[-0.025em] text-popover-foreground">
             {editing() ? "编辑专员" : "新建 bot"}
           </Text>
-          <Text class="text-xs leading-relaxed text-muted-foreground">
+          <Text class="text-small leading-relaxed text-muted-foreground">
             {editing()
               ? "改它的职责、本事、智能体和推理强度——保存后 Router 与蜂巢立刻按新设置来。"
               : "一句话就够，建好直接用。以后跟它说「以后……」，它会自己记成规矩。"}
@@ -202,9 +203,9 @@ export function BotForm() {
         </View>
 
         {/* 身份卡：大头像 + 名字 / 角色 + 身份色；下半是「它帮你做什么」（对照 Mira 的第一张卡） */}
-        <View class="gap-3 rounded-lg border border-border bg-card p-3.5">
+        <View class="gap-3 rounded-2xl border border-border/60 bg-card p-4">
           <View class="flex-row items-center gap-3">
-            <BotAvatar hue={botDraftHue()} mood="idle" name={botDraftName()} size="lg" />
+            <BotAvatar hue={botDraftHue()} mood="idle" name={botDraftName().trim() || "助"} size="lg" />
             <View class="min-w-0 flex-1 gap-0.5">
               <Input
                 testID="bot-name"
@@ -227,10 +228,10 @@ export function BotForm() {
             </View>
             <HuePicker />
           </View>
-          <View class="h-px bg-border/70" />
+          <View class="h-px bg-border/50" />
           <View class="gap-1.5">
             <View class="flex-row items-baseline gap-1.5">
-              <Text class="text-xs font-medium text-foreground">它帮你做什么</Text>
+              <Text class="text-small font-medium text-foreground">它帮你做什么</Text>
               <Text class="text-small text-faint">一句话，会写进它的职责</Text>
             </View>
             <Input
@@ -247,7 +248,7 @@ export function BotForm() {
 
         {/* 两列设置卡：左 智能体 / 推理强度 / 额度来源，右 工作区（对照 Mira 的第二排卡片） */}
         <View class="flex-row items-stretch gap-3">
-          <View class="min-w-0 flex-1 gap-3 rounded-lg border border-border bg-card p-3.5">
+          <View class="min-w-0 flex-1 gap-3 rounded-2xl border border-border/60 bg-card p-4">
             <ChipRow
               label="智能体"
               hint="谁在背后干"
@@ -256,7 +257,7 @@ export function BotForm() {
               value={botDraftAgent}
               onPick={(id) => botDraftAgent.set(id)}
             />
-            <View class="h-px bg-border/70" />
+            <View class="h-px bg-border/50" />
             <ChipRow
               label="推理强度"
               testPrefix="bot-effort"
@@ -264,7 +265,7 @@ export function BotForm() {
               value={botDraftEffort}
               onPick={(id) => botDraftEffort.set(id)}
             />
-            <View class="h-px bg-border/70" />
+            <View class="h-px bg-border/50" />
             <ChipRow
               label="额度来源"
               hint="花哪份额度"
@@ -274,7 +275,7 @@ export function BotForm() {
               onPick={(id) => botDraftQuota.set(id)}
             />
           </View>
-          <View class="w-[184px] shrink-0 gap-1.5 rounded-lg border border-border bg-card p-3.5">
+          <View class="w-[184px] shrink-0 gap-1.5 rounded-2xl border border-border/60 bg-card p-4">
             <Text class="text-small font-medium text-foreground">工作区</Text>
             <Input
               testID="bot-workspace"
@@ -283,7 +284,7 @@ export function BotForm() {
               onSubmit={() => void submitBot()}
               submitBehavior="submit"
               placeholder="/Users/me/work/blog"
-              class="h-8 w-full rounded-md border border-border bg-background px-2 text-small text-foreground transition-[border-color] duration-200 ease-out placeholder:text-faint focus:border-ring"
+              class="h-8 w-full rounded-xl border border-border/70 bg-secondary/45 px-2 text-small text-foreground transition-[border-color] duration-200 ease-out placeholder:text-faint focus:border-ring"
             />
             <Text class="text-caption leading-relaxed text-faint">没指明位置的活在哪个文件夹里跑；留空 = 跟随任务</Text>
           </View>
@@ -299,7 +300,7 @@ export function BotForm() {
         />
 
         <If when={botFormError() !== null}>
-          <Text class="text-xs text-destructive" testID="bot-error">
+          <Text class="text-small text-destructive" testID="bot-error">
             {botFormError() ?? ""}
           </Text>
         </If>
@@ -315,8 +316,8 @@ export function BotForm() {
                 }}
                 class="h-6 flex-row items-center gap-1 rounded-sm px-1 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
               >
-                <Icon name="store" class="size-3 tint-signal-ink" />
-                <Text class="text-small font-medium text-foreground">去助手市场挑现成的</Text>
+                <Icon name="breeze-store" class="size-3.5 tint-signal-ink" />
+                <Text class="text-small font-medium text-signal-ink">去助手市场挑现成的</Text>
               </BaseButton>
             </View>
             <Text class="text-caption text-faint">自建 bot 只做纯文本；写代码交给内置的小码</Text>

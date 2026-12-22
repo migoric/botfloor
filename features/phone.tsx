@@ -408,7 +408,7 @@ function PhoneHeader() {
         onPress={() => openQuick()}
         class="h-8 flex-row items-center gap-1.5 rounded-full bg-primary px-3 transition-colors duration-150 ease-out active:bg-primary/90"
       >
-        <Icon name="zap" class="size-3.5 tint-signal" />
+        <Icon name="zap" class="size-3.5 tint-primary-foreground" />
         <Text class="text-small font-medium text-primary-foreground">快捷派活</Text>
       </View>
       <View

@@ -1,11 +1,11 @@
-import { createMotion, Scroll, Text, View } from "nsh";
+import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton, ContextMenu, MenuItem, MenuSeparator } from "nsh/base";
-import { Icon, type IconName } from "../ui/icon";
-import { Spinner } from "../ui/progress";
-import { enterSpec, riseIn, waveDelay } from "../ui/motion";
+import { BotAvatar } from "../ui/avatar";
+import { springRise, waveDelay } from "../ui/motion";
 import {
   approve,
   botById,
+  botMood,
   connection,
   elapsed,
   query,
@@ -14,114 +14,93 @@ import {
   selectedId,
   selectedTask,
   summaryOf,
-  taskCode,
   tasks,
+  view,
   visibleTasks,
   type Task,
-  type TaskState,
 } from "./store";
-import { MONO } from "../ui/type";
 
 /**
- * 任务列表（v22）：一列干净的行，坐在中性纸面上，没有卡片、没有描边、没有阴影。
- * 每条双行：状态（进行中是转圈，其余是图标）｜标题 / 助手（身份色点 + 名字 · 摘要），末尾用时与编号。
- * 行与行之间只有一条极淡的分隔线；悬停是整行一层几乎看不出的灰；选中是左侧 2px 墨轨 + 淡灰底。
- * 分组标题是「小标签 + 细线 + 计数」。
- * 列表像一波水纹进来：每行淡入上浮 6pt，相隔 34ms、最多等 8 行；之后轮询刷新不会重播。
- * 右键任何一行都能批准 / 拒绝 / 查看详情，菜单从左上角长出来（150ms）。
+ * 任务流水（v32「清风」）：软圆角白瓷行 + 莫兰迪角色图标头像。
+ * 选中行是一整块淡青薄雾色（无边框黑线），右侧用状态圆点或「待批」琥珀胶囊提示。
  */
 
 const SECTIONS: { id: string; title: string; match: (t: Task) => boolean }[] = [
-  { id: "approval", title: "待批准", match: (t) => t.state === "needs_approval" },
-  { id: "running", title: "进行中", match: (t) => t.state === "running" || t.state === "queued" },
+  { id: "approval", title: "待你拍板", match: (t) => t.state === "needs_approval" },
+  { id: "running", title: "正在执行", match: (t) => t.state === "running" || t.state === "queued" },
   { id: "ended", title: "已结束", match: (t) => t.state === "done" || t.state === "failed" },
 ];
 
-const STATE_ICON: Record<TaskState, IconName> = {
-  queued: "clock",
-  running: "activity",
-  needs_approval: "alert",
-  done: "check-circle",
-  failed: "circle-x",
-};
-
-const STATE_TINT: Record<TaskState, string> = {
-  queued: "tint-faint",
-  running: "tint-running",
-  needs_approval: "tint-approval",
-  done: "tint-faint",
-  failed: "tint-failed",
-};
-
-/** 助手身份色的 6px 小圆点，和头像同一套 5 色 */
-const HUE_DOT: Record<number, string> = {
-  1: "bg-chart-1",
-  2: "bg-chart-2",
-  3: "bg-chart-3",
-  4: "bg-chart-4",
-  5: "bg-chart-5",
-};
-
 const MENU_POPUP =
-  "min-w-[168px] origin-top-left rounded-md border border-border bg-popover p-1 shadow-lg transition-[opacity,transform] duration-150 ease-out";
-const MENU_START = "opacity-0 -translate-y-1 scale-[0.97]";
-const MENU_END = "opacity-0 scale-[0.97]";
+  "min-w-[168px] origin-top-left rounded-2xl border border-border/70 bg-popover p-1.5 shadow-xl transition-[opacity,transform] duration-150 ease-out";
+const MENU_START = "opacity-0 -translate-y-1 scale-[0.98]";
+const MENU_END = "opacity-0 scale-[0.98]";
 const MENU_ITEM =
-  "h-7 flex-row items-center rounded-sm px-2 text-small text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
-
-function StateIcon(props: { state: TaskState }) {
-  if (props.state === "running") {
-    return (
-      <View class="mt-[3px] size-4 shrink-0 items-center justify-center">
-        <Spinner size={13} />
-      </View>
-    );
-  }
-  return <Icon name={STATE_ICON[props.state]} class={`mt-[2px] size-4 ${STATE_TINT[props.state]}`} />;
-}
+  "h-8 flex-row items-center rounded-xl px-2.5 text-small text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
 
 function TaskRow(props: { task: () => Task; index: number }) {
   const task = () => props.task();
-  const selected = () => selectedTask()?.id === task().id;
+  const selected = () => view() === "tasks" && selectedTask()?.id === task().id;
+  const waiting = () => task().state === "needs_approval";
   const bot = () => botById(task().botId);
-  const emphasize = () => selected() || task().state === "needs_approval";
-  const enter = createMotion({ enter: enterSpec(waveDelay(props.index), 6, 380) });
+  const enter = springRise({ delay: waveDelay(props.index, 24), distance: 8 });
 
   const row = (
-    <BaseButton
-      testID={`task-${task().id}`}
-      selected={selected()}
-      onPress={() => selectedId.set(task().id)}
-      style={enter.style}
-      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-md px-3 py-2.5 transition-colors duration-200 ease-out ${
-        selected() ? "bg-foreground/[0.055]" : "hover:bg-foreground/[0.035] active:bg-foreground/[0.06]"
-      }`}
-    >
-      <StateIcon state={task().state} />
-      <View class="min-w-0 flex-1 flex-col gap-1">
-        <Text class={`truncate text-body leading-[1.4] text-foreground ${emphasize() ? "font-semibold" : ""}`}>
-          {task().title}
-        </Text>
-        <View class="flex-row items-center gap-1.5">
-          <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-          <Text class="shrink-0 text-small leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
-          <Text class="shrink-0 text-small leading-4 text-faint">·</Text>
+    <View class="px-2.5 pb-1" style={enter.style}>
+      <BaseButton
+        testID={`task-${task().id}`}
+        onPress={() => selectedId.set(task().id)}
+        class={`w-full flex-row items-center gap-2.5 rounded-2xl px-2.5 py-2.5 text-left transition-all duration-200 ${
+          selected() ? "bg-selected" : "hover:bg-secondary/55 active:bg-accent/60"
+        }`}
+      >
+        <BotAvatar
+          hue={bot()?.hue ?? 1}
+          mood={botMood(task().botId)}
+          name={bot()?.name}
+          size="sm"
+        />
+        <View class="min-w-0 flex-1 gap-1">
           <Text
-            class={`min-w-0 flex-1 truncate text-small leading-4 ${
-              task().state === "failed" ? "text-destructive" : "text-muted-foreground"
-            }`}
+            class={`truncate text-body leading-5 ${selected() ? "font-semibold" : "font-medium"} text-foreground`}
+            style={{ numberOfLines: 1 }}
           >
-            {summaryOf(task())}
+            {task().title}
           </Text>
+          <View class="flex-row items-center gap-1.5">
+            <Text class="shrink-0 text-caption leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
+            <Text class="shrink-0 text-caption leading-4 text-faint">·</Text>
+            <Text
+              class={`min-w-0 flex-1 truncate text-caption leading-4 ${task().state === "failed" ? "text-failed" : "text-faint"}`}
+              style={{ numberOfLines: 1 }}
+            >
+              {summaryOf(task())}
+            </Text>
+          </View>
         </View>
-      </View>
-      <View class="shrink-0 items-end gap-1 pt-px">
-        <Text class="text-caption leading-[1.4] tabular-nums text-faint">{elapsed(task())}</Text>
-        <Text class="text-caption leading-none text-faint" style={{ fontFamily: MONO }}>
-          {taskCode(task().id)}
-        </Text>
-      </View>
-    </BaseButton>
+
+        <View class="shrink-0 flex-row items-center gap-1.5">
+          <If
+            when={waiting()}
+            else={
+              <View class="flex-row items-center gap-1.5">
+                <If when={task().state === "running"}>
+                  <View class="size-1.5 rounded-full bg-signal animate-pulse" />
+                </If>
+                <If when={task().state === "failed"}>
+                  <View class="size-1.5 rounded-full bg-failed" />
+                </If>
+                <Text class="text-caption tabular-nums leading-4 text-faint">{elapsed(task())}</Text>
+              </View>
+            }
+          >
+            <View class="rounded-full bg-approval/10 px-2 py-0.5">
+              <Text class="text-[10px] font-semibold leading-4 text-approval">待批</Text>
+            </View>
+          </If>
+        </View>
+      </BaseButton>
+    </View>
   );
 
   return (
@@ -139,13 +118,13 @@ function TaskRow(props: { task: () => Task; index: number }) {
         <MenuItem class={MENU_ITEM} onSelect={() => reject(task().id)}>
           <Text>拒绝</Text>
         </MenuItem>
-        <MenuSeparator class="mx-1 my-1 h-px bg-border" />
+        <MenuSeparator class="mx-2 my-1 h-px bg-border/70" />
       </If>
       <If when={task().state === "failed"}>
         <MenuItem class={MENU_ITEM} onSelect={() => void redispatch(task().id)}>
           <Text>再派一次</Text>
         </MenuItem>
-        <MenuSeparator class="mx-1 my-1 h-px bg-border" />
+        <MenuSeparator class="mx-2 my-1 h-px bg-border/70" />
       </If>
       <MenuItem class={MENU_ITEM} onSelect={() => selectedId.set(task().id)}>
         <Text>查看详情</Text>
@@ -159,20 +138,23 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
   const amber = () => props.id === "approval";
   return (
     <If when={rows().length > 0}>
-      <View class="gap-0.5 pt-4">
-        <View class="h-7 flex-row items-center gap-2 px-3">
-          <View class={`size-[5px] shrink-0 rounded-[1px] ${amber() ? "bg-signal" : "bg-foreground/30"}`} />
-          <Text class={`shrink-0 text-caption font-semibold tracking-[0.01em] ${amber() ? "text-approval" : "text-muted-foreground"}`}>
+      <View class="pt-3">
+        <View class="h-6 flex-row items-center gap-2 px-5 pb-1">
+          <If when={amber()}>
+            <View class="size-1.5 rounded-full bg-approval" />
+          </If>
+          <Text class={`shrink-0 text-caption font-semibold ${amber() ? "text-approval" : "text-muted-foreground"}`}>
             {props.title}
           </Text>
-          <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border"}`} />
-          <Text class={`shrink-0 text-caption tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
+          <Text class={`shrink-0 text-caption tabular-nums ${amber() ? "text-approval" : "text-faint"}`}>
             {rows().length}
           </Text>
         </View>
-        <Each of={rows()} key={(t) => t.id}>
-          {(task, index) => <TaskRow task={task} index={index()} />}
-        </Each>
+        <View>
+          <Each of={rows()} key={(t) => t.id}>
+            {(task, index) => <TaskRow task={task} index={index()} />}
+          </Each>
+        </View>
       </View>
     </If>
   );
@@ -181,18 +163,14 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
 function Skeleton() {
   return (
     <If when={connection() === "connecting" && tasks().length === 0}>
-      <View class="gap-1 px-2.5 pt-8">
+      <View class="gap-2.5 px-5 pt-5">
         <Each of={[0, 1, 2]} key={(n) => String(n)}>
           {(n) => (
-            <View class="flex-row items-start gap-2.5 py-2.5">
-              <View class="mt-0.5 size-4 shrink-0 animate-pulse rounded-full bg-muted" />
+            <View class="flex-row items-center gap-3 rounded-2xl bg-secondary/35 p-3">
+              <View class="size-[26px] shrink-0 rounded-[9px] bg-secondary animate-pulse" />
               <View class="min-w-0 flex-1 flex-col gap-2">
-                <View
-                  class={`h-3 animate-pulse rounded bg-muted ${
-                    n() === 0 ? "w-48" : n() === 1 ? "w-36" : "w-56"
-                  }`}
-                />
-                <View class="h-2.5 w-28 animate-pulse rounded bg-muted" />
+                <View class={`h-3 rounded-full bg-secondary animate-pulse ${n() === 0 ? "w-40" : n() === 1 ? "w-32" : "w-44"}`} />
+                <View class="h-2.5 w-24 rounded-full bg-secondary animate-pulse" />
               </View>
             </View>
           )}
@@ -204,19 +182,15 @@ function Skeleton() {
 
 function Empty() {
   const searching = () => query().trim().length > 0;
-  const enter = riseIn({ distance: 6, duration: 340 });
+  const enter = springRise({ distance: 6 });
   return (
     <If when={visibleTasks().length === 0 && connection() !== "connecting"}>
-      <View class="items-center gap-1.5 px-6 pt-20" style={enter.style}>
-        <View
-          class="mb-2 size-11 items-center justify-center rounded-lg bg-primary"
-        >
-          <Icon name="inbox" class="size-[18px] tint-signal" />
+      <View class="items-center px-6 py-14" style={enter.style}>
+        <View class="size-11 items-center justify-center rounded-2xl bg-secondary/70">
+          <Text class="text-subhead text-muted-foreground">∅</Text>
         </View>
-        <Text class="text-body font-medium text-foreground">
-          {searching() ? "没有匹配的任务" : "这里还没有任务"}
-        </Text>
-        <Text class="text-center text-body leading-relaxed text-muted-foreground">
+        <Text class="mt-3 text-body font-semibold text-foreground">{searching() ? "没有匹配的任务" : "这里还没有任务"}</Text>
+        <Text class="mt-1 text-center text-small leading-relaxed text-muted-foreground">
           {searching() ? "换个关键词，或者清空搜索" : "在上面的输入框派一个活，它会出现在这里"}
         </Text>
       </View>
@@ -226,8 +200,8 @@ function Empty() {
 
 export function TaskList() {
   return (
-    <Scroll class="min-h-0 flex-1" fadingEdgeLength={14}>
-      <View class="px-2.5 pb-10 pt-1">
+    <Scroll class="min-h-0 flex-1" fadingEdgeLength={10}>
+      <View class="pb-5">
         <Skeleton />
         <Each of={SECTIONS} key={(s) => s.id}>
           {(section) => <Section id={section().id} title={section().title} match={section().match} />}

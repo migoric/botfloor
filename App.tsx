@@ -1,5 +1,6 @@
 import { cleanup, createMotion, effect, mount, platform, Text, View } from "nsh";
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
+import { Button as BaseButton, TitleBar } from "nsh/base";
 import hexagonIcon from "./assets/icons/hexagon.svg";
 import { API_BASE } from "./features/api";
 import { AutomationsView } from "./features/automations";
@@ -14,19 +15,23 @@ import { NowView } from "./features/now";
 import { Palette } from "./features/palette";
 import { PhoneApp } from "./features/phone";
 import { QuickPanel } from "./features/quick";
-import { Sidebar } from "./features/sidebar";
+import { Rail } from "./features/rail";
 import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
-import { Icon } from "./ui/icon";
-import { SETTLE, glassAtmosphere } from "./ui/atmosphere";
-import { dropIn } from "./ui/motion";
+import { Icon, type IconName } from "./ui/icon";
+import { surfaceAtmosphere, SHADOW_CARD } from "./ui/atmosphere";
+import { CSS_SPRING, SPRING } from "./ui/motion";
 import {
+  botFilter,
   botFormOpen,
+  bots,
+  coderHint,
   connection,
   counts,
   marketOpen,
   openBotForm,
+  openMarket,
   openQuick,
   paletteOpen,
   quickOpen,
@@ -38,27 +43,19 @@ import {
 /**
  * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
- * 桌面：左侧通透浅灰侧栏（任务视图 + 蜂巢入口 + 助手名册 + 连接），右侧近白工作区。
- * 工作区三种视图：
- * - 任务：列表列（派活卡 + 任务行）｜详情页（时间线 / 会话 / 审批 / 结果）；
- * - 蜂巢（Hive）：一群专员的六边形蜂窝 + 此刻的蜂巢 / 专员档案侧栏；
- * - 自动化：定时任务（说一句「每天早上 9 点……」就建，到点自己开工）。
- * 桌面壳体：菜单栏托盘（待批数直接写在托盘标题上）+ 全局快捷键 ⇧⌘Space 唤起快捷派活；
- * 关掉窗口不退出，藏在菜单栏里，随时一键回来。
- * 手机：一列（标题 + 标签 + 任务行 + 底部派活栏），头部有快捷派活入口，详情是整页。
- * 两端共用同一个 store：每 1.5 秒拉一次 superdesk 的接口，派活与批准都打真实端点。
+ * 桌面（v32「清风」）：薄雾青白底 + 晨雾环境光晕，左侧 84px 磨砂 Rail（弹簧白瓷导航胶囊），
+ * 右侧上方是轻量上下文栏，主体任务工作台是两张浮起的白瓷板（左派活与任务流，右详情画布）。
+ * 专员页是莫兰迪角色卡画廊，定时是时刻表卡，此刻是指挥台；全站以可中断弹簧物理做动效。
  */
 
 function OfflineBanner() {
-  const drop = dropIn({ distance: 10, duration: 320 });
   return (
     <View
       testID="offline-banner"
-      class="h-9 shrink-0 flex-row items-center gap-2 border-b border-destructive/20 bg-destructive/10 ps-5 pe-3"
-      style={drop.style}
+      class="mx-5 mb-2 h-9 shrink-0 flex-row items-center gap-2.5 rounded-xl border border-destructive/20 bg-destructive/[0.07] ps-3.5 pe-2"
     >
-      <Icon name="wifi-off" class="size-4 tint-failed" />
-      <Text class="min-w-0 flex-1 truncate text-xs text-destructive">{`未连接 superdesk（${API_BASE}）`}</Text>
+      <View class="size-2 rounded-full bg-failed" />
+      <Text class="min-w-0 flex-1 truncate text-small text-destructive">{`未连接 superdesk（${API_BASE}）`}</Text>
       <Button label="重试" variant="ghost" size="sm" onPress={() => void refresh()} />
     </View>
   );
@@ -71,34 +68,133 @@ function showMain() {
   w.focus();
 }
 
-/**
- * 任务工作区（v23）：产品核心是「与 agent 协作」，不是「管理任务」。
- * 左栏是任务流（保持全部派活/筛选能力），右侧主舞台默认是「此刻」时间线——
- * 团队正在发生什么、需要你拍板的事就地浮现、一句话常驻输入。
- * 点某条任务才钻进详情（Inspector），点「此刻」返回。详情是二级视图，不再是首页。
- */
-function TasksWorkspace() {
+const SECTION_NAME: Record<string, string> = {
+  tasks: "任务工作台",
+  now: "此刻",
+  hive: "专员团队",
+  automations: "定时任务",
+  governance: "准则",
+};
+
+function ContextAction(props: {
+  testID: string;
+  label: string;
+  icon: IconName;
+  onPress: () => void;
+  primary?: boolean;
+}) {
   return (
-    <View class="min-h-0 flex-1 flex-row">
-      <View class="w-[368px] shrink-0 flex-col">
-        <Toolbar />
-        <Composer />
-        <TaskList />
+    <BaseButton
+      testID={props.testID}
+      onPress={props.onPress}
+      class={`h-9 flex-row items-center gap-1.5 rounded-full px-3.5 transition-all ${
+        props.primary
+          ? "bg-primary/10 hover:bg-primary/15"
+          : "border border-border/60 bg-card/80 hover:bg-card"
+      }`}
+      style={{
+        transitionTimingFunction: CSS_SPRING.press,
+        boxShadow: props.primary ? undefined : "0 1px 2px rgba(13,52,43,0.04)",
+      }}
+    >
+      <Icon name={props.icon} class={`size-4 ${props.primary ? "tint-signal-ink" : "tint-muted-foreground"}`} />
+      <Text class={`text-small font-medium ${props.primary ? "text-signal-ink" : "text-foreground"}`}>
+        {props.label}
+      </Text>
+    </BaseButton>
+  );
+}
+
+function ContextBar() {
+  const section = () => SECTION_NAME[view()] ?? "任务工作台";
+  return (
+    <TitleBar class="h-14 shrink-0 flex-row items-center gap-3 px-5" style={{ backgroundColor: "transparent" }}>
+      <View class="min-w-0 flex-1 flex-row items-baseline gap-2">
+        <Text class="text-subhead font-semibold tracking-[-0.01em] text-foreground">{section()}</Text>
+        <Text class="text-caption text-faint">·</Text>
+        <Text class="truncate text-small text-muted-foreground">
+          {view() === "tasks"
+            ? "一句话交给小助，自动分给合适的专员"
+            : view() === "hive"
+              ? "每位专员独立上下文，各司其职"
+              : view() === "automations"
+                ? "到点自己开工，结果落回任务列表"
+                : view() === "now"
+                  ? "团队正在推进的事与等你拍板的决定"
+                  : "工具分级、记忆分层、行为可追溯"}
+        </Text>
       </View>
-      <Inspector />
+
+      <ContextAction testID="market-open" label="助手市场" icon="breeze-store" onPress={() => openMarket()} />
+      <ContextAction testID="bot-new" label="新专员" icon="breeze-plus" onPress={() => openBotForm()} />
+      <ContextAction
+        testID="quick-open-top"
+        label="快捷派活"
+        icon="breeze-send"
+        primary
+        onPress={() => openQuick()}
+      />
+    </TitleBar>
+  );
+}
+
+/** 任务工作区：左浮板（派活 + 筛选 + 软任务流 + 专员筛选脚），右浮板（详情画布） */
+function TasksWorkspace() {
+  const roster = () => bots().filter((b) => b.kind !== "router").slice(0, 6);
+  return (
+    <View class="min-h-0 flex-1 flex-row gap-4 px-5 pb-5 pt-1">
+      <View
+        class="w-[352px] shrink-0 flex-col overflow-hidden rounded-[22px] border border-border/50 bg-card"
+        style={{ boxShadow: SHADOW_CARD }}
+      >
+        <Composer />
+        <Toolbar />
+        <TaskList />
+        <View class="shrink-0 gap-2 rounded-b-[22px] bg-secondary/35 px-4 py-2.5">
+          <View class="flex-row flex-wrap items-center gap-1.5">
+            <Each of={roster()} key={(b) => b.id}>
+              {(b) => {
+                const active = () => botFilter() === b().id;
+                return (
+                  <BaseButton
+                    testID={`roster-filter-${b().id}`}
+                    onPress={() => botFilter.set(active() ? null : b().id)}
+                    class={`h-6 flex-row items-center rounded-full px-2.5 transition-all ${
+                      active()
+                        ? "bg-primary"
+                        : "bg-card/80 border border-border/60 hover:bg-accent/60"
+                    }`}
+                    style={{ transitionTimingFunction: CSS_SPRING.press }}
+                  >
+                    <Text class={`text-caption leading-4 ${active() ? "font-medium text-primary-foreground" : "text-muted-foreground"}`}>
+                      {b().name}
+                    </Text>
+                  </BaseButton>
+                );
+              }}
+            </Each>
+          </View>
+          <If when={coderHint() !== null}>
+            <Text testID="coder-hint" class="text-caption leading-4 text-approval">{coderHint() ?? ""}</Text>
+          </If>
+        </View>
+      </View>
+
+      <View
+        class="min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/50 bg-card"
+        style={{ boxShadow: SHADOW_CARD }}
+      >
+        <Inspector />
+      </View>
     </View>
   );
 }
 
-/**
- * 视图舞台（v23）：视图切换用 materialize——从 10pt 下方、0.99 缩放处"凝"出来，
- * 配可中断弹簧（stiffness 480 / damping 32），中途切换保留动量接着走，不重播。
- * 高频操作（轮询刷新、选行、命令面板高亮）零动画：只在 view() 真的变了才 play。
- */
+/** 视图舞台：切换时用可中断弹簧从下方轻轻浮起，轮询刷新不重播 */
 function ViewStage() {
   const enter = createMotion({
-    initial: { opacity: 0, translateY: 10, scale: 0.99 },
-    spring: { stiffness: 480, damping: 32 },
+    initial: { opacity: 0, translateY: 12 },
+    spring: SPRING.breeze,
   });
   let last = "";
   effect(() => {
@@ -106,16 +202,11 @@ function ViewStage() {
     if (cur === last) return;
     const mounted = last !== "";
     last = cur;
-    if (!mounted) {
-      void enter.play({ duration: 240, easing: SETTLE, keyframes: [{ opacity: 1, translateY: 0, scale: 1 }] });
-      return;
-    }
     void enter.play({
-      duration: 360,
-      easing: SETTLE,
+      spring: SPRING.breeze,
       keyframes: [
-        { opacity: 0, translateY: 12, scale: 0.994 },
-        { opacity: 1, translateY: 0, scale: 1 },
+        { opacity: mounted ? 0 : 0.6, translateY: mounted ? 12 : 6 },
+        { opacity: 1, translateY: 0 },
       ],
     });
   });
@@ -143,7 +234,6 @@ function ViewStage() {
 function DesktopApp() {
   installCommands();
 
-  // 桌面壳体：关窗不退出（藏进菜单栏，可从托盘或 ⇧⌘Space 回来）
   effect(() => {
     Application.setQuitMode("explicit");
     void GlobalShortcut.register("shift+mod+space", () => {
@@ -156,7 +246,6 @@ function DesktopApp() {
     });
   });
 
-  // 菜单栏托盘：蜂巢图标 + 此刻的待批 / 在飞数量 + 一只手就能点的菜单
   effect(() => {
     const c = counts();
     Tray.set({
@@ -189,28 +278,17 @@ function DesktopApp() {
 
   return (
     <View class="relative flex-1 flex-row bg-background">
-      <View class="w-[232px] shrink-0 flex-col">
-        <Sidebar />
-      </View>
-
-      <View class="relative min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        {/* 内容面的环境光：极淡冷暖光晕 + 中性顶光，铺在最底下一层，给玻璃提供可折射的色相，不接指针 */}
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 0,
-            pointerEvents: "none",
-            backgroundImage: glassAtmosphere(),
-          }}
-        />
-
+      {/* 环境晨雾光晕：铺在最底层，让白瓷卡有空气感 */}
+      <View
+        class="absolute inset-0"
+        style={{ backgroundImage: surfaceAtmosphere(), pointerEvents: "none" }}
+      />
+      <Rail />
+      <View class="relative min-w-0 flex-1 flex-col">
+        <ContextBar />
         <If when={connection() === "offline"}>
           <OfflineBanner />
         </If>
-
         <ViewStage />
       </View>
 

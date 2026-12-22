@@ -23,10 +23,36 @@ import terminal from "../assets/icons/terminal.svg";
 import wifiOff from "../assets/icons/wifi-off.svg";
 import x from "../assets/icons/x.svg";
 import zap from "../assets/icons/zap.svg";
+import breeze_grid from "../assets/icons/breeze-grid.svg";
+import breeze_spark from "../assets/icons/breeze-spark.svg";
+import breeze_orbit from "../assets/icons/breeze-orbit.svg";
+import breeze_clock from "../assets/icons/breeze-clock.svg";
+import breeze_shield from "../assets/icons/breeze-shield.svg";
+import breeze_plus from "../assets/icons/breeze-plus.svg";
+import breeze_send from "../assets/icons/breeze-send.svg";
+import breeze_search from "../assets/icons/breeze-search.svg";
+import breeze_refresh from "../assets/icons/breeze-refresh.svg";
+import breeze_store from "../assets/icons/breeze-store.svg";
+import breeze_check from "../assets/icons/breeze-check.svg";
+import breeze_check_circle from "../assets/icons/breeze-check-circle.svg";
+import breeze_chevron_left from "../assets/icons/breeze-chevron-left.svg";
+import breeze_chevron_right from "../assets/icons/breeze-chevron-right.svg";
+import breeze_chevron_down from "../assets/icons/breeze-chevron-down.svg";
+import breeze_copy from "../assets/icons/breeze-copy.svg";
+import breeze_x from "../assets/icons/breeze-x.svg";
+import breeze_alert from "../assets/icons/breeze-alert.svg";
+import breeze_command from "../assets/icons/breeze-command.svg";
+import role_router from "../assets/icons/role-router.svg";
+import role_research from "../assets/icons/role-research.svg";
+import role_writer from "../assets/icons/role-writer.svg";
+import role_ops from "../assets/icons/role-ops.svg";
+import role_coder from "../assets/icons/role-coder.svg";
+import role_translator from "../assets/icons/role-translator.svg";
+import role_bot from "../assets/icons/role-bot.svg";
 
 /**
- * 一套单色 SVG 图标（24 网格、1.75 描边），和界面同一套墨色。
- * 图标永远用 tint-* 从主题取色，不写死颜色；尺寸由调用方给。
+ * 图标库：v32 起新增 breeze-*（界面圆润几何图标）与 role-*（专员角色徽标），
+ * 自绘 24 网格、1.8 圆头描边，不再是通用 Lucide 模板。旧名称保留兼容手机端。
  */
 
 const ICONS = {
@@ -54,6 +80,32 @@ const ICONS = {
   "wifi-off": wifiOff,
   x,
   zap,
+  "breeze-grid": breeze_grid,
+  "breeze-spark": breeze_spark,
+  "breeze-orbit": breeze_orbit,
+  "breeze-clock": breeze_clock,
+  "breeze-shield": breeze_shield,
+  "breeze-plus": breeze_plus,
+  "breeze-send": breeze_send,
+  "breeze-search": breeze_search,
+  "breeze-refresh": breeze_refresh,
+  "breeze-store": breeze_store,
+  "breeze-check": breeze_check,
+  "breeze-check-circle": breeze_check_circle,
+  "breeze-chevron-left": breeze_chevron_left,
+  "breeze-chevron-right": breeze_chevron_right,
+  "breeze-chevron-down": breeze_chevron_down,
+  "breeze-copy": breeze_copy,
+  "breeze-x": breeze_x,
+  "breeze-alert": breeze_alert,
+  "breeze-command": breeze_command,
+  "role-router": role_router,
+  "role-research": role_research,
+  "role-writer": role_writer,
+  "role-ops": role_ops,
+  "role-coder": role_coder,
+  "role-translator": role_translator,
+  "role-bot": role_bot,
 } as const;
 
 export type IconName = keyof typeof ICONS;

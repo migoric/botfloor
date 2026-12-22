@@ -5,19 +5,8 @@
   "build": 1,
   "theme": "theme.json",
   "tailwind": {
-    "fontSize": {
-      "caption": [11, 1.36],
-      "small": [12, 1.42],
-      "body": [13, 1.38],
-      "subhead": [15, 1.4],
-      "title": [22, 1.27],
-      "hero": [26, 1.23]
-    },
-    "radius": {
-      "sm": 6,
-      "md": 8,
-      "lg": 12
-    }
+    "fontSize": { "caption": [11, 1.4], "small": [12, 1.45], "body": [13, 1.5], "subhead": [15, 1.4], "title": [22, 1.25], "hero": [30, 1.15] },
+    "radius": { "sm": 8, "md": 12, "lg": 16 }
   },
   "window": {
     "title": "BotFloor",

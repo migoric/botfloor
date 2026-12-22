@@ -2,16 +2,30 @@ import { Text, View } from "nsh";
 import { STATE_META, type TaskState } from "../features/store";
 
 /**
- * 状态（v26）：一个 6px 色点 + 一句中性文字，托在清透玻璃胶囊里。
- * liquid-glass 的 GlassBadge 动词（flow）：文字穿过玻璃，颜色只负责一眼分辨，
- * 意思永远由文字说。玻璃底极淡（card/40），不抢文字。
+ * 状态软胶囊（v32）：低饱和柔色底 + 圆点 + 同色文字；进行中圆点带柔和呼吸。
  */
+const PILL: Record<TaskState, string> = {
+  queued: "bg-secondary text-muted-foreground",
+  running: "bg-signal/10 text-signal-ink",
+  needs_approval: "bg-approval/10 text-approval",
+  done: "bg-secondary text-muted-foreground",
+  failed: "bg-destructive/10 text-destructive",
+};
+const DOT: Record<TaskState, string> = {
+  queued: "bg-faint",
+  running: "bg-signal",
+  needs_approval: "bg-approval",
+  done: "bg-done",
+  failed: "bg-failed",
+};
+
 export function StatusBadge(props: { state: TaskState; pulse?: boolean }) {
   const meta = () => STATE_META[props.state];
+  const live = () => props.pulse || props.state === "running";
   return (
-    <View class="glass backdrop-blur-xl shrink-0 flex-row items-center gap-1.5 rounded-full border border-foreground/10 bg-card/40 px-2 py-0.5">
-      <View class={`size-1.5 rounded-full ${meta().dot} ${props.pulse ? "animate-pulse" : ""}`} />
-      <Text class="text-small font-medium text-muted-foreground">{meta().label}</Text>
+    <View class={`shrink-0 flex-row items-center gap-1.5 rounded-full px-2.5 py-[3px] ${PILL[props.state]}`}>
+      <View class={`size-1.5 rounded-full ${DOT[props.state]} ${live() ? "animate-pulse" : ""}`} />
+      <Text class={`text-caption leading-4 font-medium ${PILL[props.state].split(" ").pop() ?? ""}`}>{meta().label}</Text>
     </View>
   );
 }

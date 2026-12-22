@@ -1,38 +1,43 @@
-import { createMotion, effect, Text, View } from "nsh";
+import { colorScheme, createMotion, effect, Image, View } from "nsh";
 import type { BotMood } from "../features/store";
+import research from "../assets/icons/role-research.svg";
+import writer from "../assets/icons/role-writer.svg";
+import ops from "../assets/icons/role-ops.svg";
+import coder from "../assets/icons/role-coder.svg";
+import translator from "../assets/icons/role-translator.svg";
+import router from "../assets/icons/role-router.svg";
+import botMark from "../assets/icons/role-bot.svg";
 
 /**
- * bot 头像（v25）：圆形 monogram，对齐 macOS 联系人头像的原生形态。
- *
- * 圆脸 + 五官是整套界面里最「消费级 / AI 玩具」的一处，和克制专业的目标冲突。
- * v22 先用方章取代彩色圆脸；v25 把方章进一步收成圆形——方形字标是 Web 社交头像的惯例，
- * 圆形 monogram 才是 macOS Contacts / Mail 的原生语言。中性底 + 名字末字（研 / 墨 / 操…）
- * + 右下角一枚 3px 身份色点；身份色只在那一个点上，状态靠极轻的呼吸 / 摇头表达，不叠色。
+ * 专员角色徽标（v32）：低饱和莫兰迪柔色圆角块 + 按职责定制的角色图标，
+ * 既不是彩虹圆头像，也不是生硬的单字方章。
  */
 
 export type AvatarSize = "sm" | "md" | "lg";
 export type AvatarSurface = "paper" | "ink";
 
-const BOX: Record<AvatarSize, string> = { sm: "size-[22px]", md: "size-[26px]", lg: "size-[32px]" };
-const GLYPH: Record<AvatarSize, string> = { sm: "text-caption", md: "text-small", lg: "text-body" };
-const DOT: Record<AvatarSize, string> = { sm: "size-[3px]", md: "size-[3.5px]", lg: "size-[4px]" };
+const PX: Record<AvatarSize, number> = { sm: 26, md: 32, lg: 46 };
+const GLYPH: Record<AvatarSize, number> = { sm: 15, md: 18, lg: 25 };
+const RADIUS: Record<AvatarSize, string> = { sm: "rounded-[9px]", md: "rounded-[11px]", lg: "rounded-[15px]" };
 
-/** 身份色点：只有这一枚点带色，用来在名册里一眼分人 */
-const HUE_DOT: Record<number, string> = {
-  1: "bg-chart-1",
-  2: "bg-chart-2",
-  3: "bg-chart-3",
-  4: "bg-chart-4",
-  5: "bg-chart-5",
-};
+const TONES = [
+  { bg: "bg-tone-teal-bg", light: "#0d7a64", dark: "#5fe0c2" },
+  { bg: "bg-tone-blue-bg", light: "#2f6aa8", dark: "#8cc0fa" },
+  { bg: "bg-tone-apricot-bg", light: "#9c5a13", dark: "#f5b66d" },
+  { bg: "bg-tone-rose-bg", light: "#a84362", dark: "#f39ab4" },
+  { bg: "bg-tone-lilac-bg", light: "#6351a8", dark: "#b8a7f5" },
+  { bg: "bg-tone-sage-bg", light: "#4a782b", dark: "#a9d77e" },
+];
 
-/** 取名字的末字作字标：「小研」→「研」，「Bot」→「t」→ 大写 T */
-function glyph(name: string | undefined): string {
-  if (!name) return "∙";
-  const chars = Array.from(name.trim());
-  if (chars.length === 0) return "∙";
-  const last = chars[chars.length - 1] ?? "∙";
-  return /[a-z]/.test(last) ? last.toUpperCase() : last;
+function roleIcon(name: string | undefined) {
+  const n = name ?? "";
+  if (n.includes("助")) return router;
+  if (n.includes("研") || n.includes("核") || n.includes("查")) return research;
+  if (n.includes("墨") || n.includes("写") || n.includes("润")) return writer;
+  if (n.includes("操")) return ops;
+  if (n.includes("码")) return coder;
+  if (n.includes("翻") || n.includes("译") || n.includes("审") || n.includes("术")) return translator;
+  return botMark;
 }
 
 export function BotAvatar(props: {
@@ -43,32 +48,31 @@ export function BotAvatar(props: {
   surface?: AvatarSurface;
 }) {
   const size = () => props.size ?? "md";
-  const onInk = () => props.surface === "ink";
-  const motion = createMotion({});
+  const px = () => PX[size()];
+  const tone = () => {
+    const h = Math.abs(Math.round(props.hue || 0)) % TONES.length;
+    return TONES[h] ?? TONES[0];
+  };
 
+  const motion = createMotion({});
   effect(() => {
     const mood = props.mood;
     motion.reset();
-    if (mood === "working") motion.play("breathe", { iterations: Infinity });
-    else if (mood === "failed") motion.play("headShake");
+    if (mood === "failed") motion.play("headShake");
   });
 
   return (
-    <View class="relative shrink-0" style={motion.style}>
-      <View
-        class={`items-center justify-center rounded-full border ${BOX[size()]} ${
-          onInk() ? "border-foreground/10 bg-background" : "border-border bg-secondary"
-        }`}
-      >
-        <Text class={`${GLYPH[size()]} font-semibold leading-none tracking-[-0.02em] text-muted-foreground`}>
-          {glyph(props.name)}
-        </Text>
-      </View>
-      {/* 身份色点：压在右下角，跨出字标方块半步 */}
-      <View
-        class={`absolute -bottom-px -end-px rounded-full ring-1 ring-background ${DOT[size()]} ${
-          HUE_DOT[props.hue] ?? HUE_DOT[1]
-        }`}
+    <View
+      class={`shrink-0 items-center justify-center border border-black/[0.04] ${RADIUS[size()]} ${tone().bg}`}
+      style={{ ...motion.style, width: px(), height: px() }}
+    >
+      <Image
+        src={roleIcon(props.name)}
+        style={{
+          width: GLYPH[size()],
+          height: GLYPH[size()],
+          tintColor: colorScheme() === "dark" ? tone().dark : tone().light,
+        }}
       />
     </View>
   );

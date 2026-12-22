@@ -1,24 +1,17 @@
 import { Text, View } from "nsh";
 
-/**
- * 键帽：快捷键提示（⌘F、⏎、⌘⏎、⌘K）。
- * 浅色面上是白底细边 + 一道 1px 底沿；tone="ink" 给骨白侧栏用（半透明白键，压在灰面上有实体感）。
- */
+/** 键帽（v32）：圆角浅雾键帽，轻提示不抢戏。 */
 export function Kbd(props: { label: string; tone?: "paper" | "ink" | "solid"; class?: string }) {
   const tone = () =>
     props.tone === "solid"
-      ? "border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground"
-      : props.tone === "ink"
-        ? "border-sidebar-border bg-card/75 text-sidebar-muted-foreground"
-        : "border-border bg-card text-faint";
-  const ink = () => (props.tone === "ink" ? "text-sidebar-muted-foreground" : props.tone === "solid" ? "text-primary-foreground" : "text-faint");
+      ? "bg-white/15 border-white/20"
+      : "bg-secondary/80 border-border/70";
+  const ink = () => (props.tone === "solid" ? "text-primary-foreground" : "text-faint");
   return (
     <View
-      class={`h-[19px] min-w-[19px] shrink-0 flex-row items-center justify-center rounded-sm border px-1.5 ${tone()} ${props.class ?? ""}`}
-      >
-      <Text class={`text-caption font-medium leading-none ${ink()}`}>
-        {props.label}
-      </Text>
+      class={`h-[19px] min-w-[19px] shrink-0 flex-row items-center justify-center rounded-md border px-1.5 ${tone()} ${props.class ?? ""}`}
+    >
+      <Text class={`text-caption leading-none ${ink()}`}>{props.label}</Text>
     </View>
   );
 }

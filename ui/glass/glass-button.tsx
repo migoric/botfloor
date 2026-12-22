@@ -4,31 +4,26 @@ import { Icon, type IconName } from "../icon";
 import { GLASS_SIZE, SPRING } from "./tokens";
 
 /**
- * press —— 按下去膨胀的玻璃按钮（liquid-glass 的 GlassButton 动词）。
- *
- * 与 Web 版的区别：NSH 在 macOS 26+ 用 NSGlassEffectView 真折射，Web 版用 shader 模拟。
- * 这里复刻的是它的交互语法——press 时玻璃体向外膨胀（scale 1.06）再弹回，
- * 用 spring(620,36) 而非 CSS ease；焦点环仍是信号橙，保留原生语义。
- *
- * primary 保持墨底作为视觉锚点（Liquid Glass HIG 里 prominent 按钮也是实色），
- * secondary / ghost 才露出玻璃材质——玻璃只给需要的控件，不等于把所有东西都变透明。
+ * 按钮体系（v32「清风」）：
+ * - primary：青碧实色圆角按钮，带一抹同色系柔光；
+ * - secondary：白瓷细边，hover 染一点薄荷雾；
+ * - ghost：无边无底，hover 才浮出淡青灰；
+ * - danger：柔和珊瑚红。
+ * 按压与悬停统一走原生弹簧曲线（spring(380, 26)），松手自然回弹。
  */
 
 export type GlassVariant = "primary" | "secondary" | "ghost" | "danger";
 export type GlassSize = "xs" | "sm" | "md" | "lg";
 
 const SURFACE: Record<GlassVariant, string> = {
-  primary:
-    "bg-primary text-primary-foreground border border-transparent hover:bg-primary/90",
-  secondary:
-    "glass backdrop-blur-xl border border-foreground/10 bg-card/40 text-foreground hover:bg-card/70",
-  ghost:
-    "text-muted-foreground hover:glass hover:backdrop-blur-xl hover:bg-card/40 hover:text-foreground",
+  primary: "bg-primary hover:opacity-95",
+  secondary: "border border-border/80 bg-card hover:bg-secondary/60",
+  ghost: "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
   danger: "text-destructive hover:bg-destructive/10",
 };
 
 const PRESS =
-  "transition-[background-color,border-color,color,transform] duration-200 active:scale-[1.06] motion-reduce:active:scale-100";
+  "transition-all duration-200 active:scale-[0.96] hover:-translate-y-[0.5px] active:translate-y-0 motion-reduce:transition-none";
 
 export function GlassButton(props: {
   label: string;
@@ -38,29 +33,48 @@ export function GlassButton(props: {
   disabled?: boolean;
   testID?: string;
   accessibilityLabel?: string;
-  /** 布局由调用方给：宽度、对齐、外边距 */
   class?: string;
 }) {
   const variant = () => props.variant ?? "primary";
   const size = () => props.size ?? "md";
+  const disabled = () => props.disabled ?? false;
+  const shadow = () => {
+    if (disabled()) return "none";
+    if (variant() === "primary") return "0 4px 12px -3px rgba(11, 127, 107, 0.28), inset 0 1px 0 rgba(255,255,255,0.16)";
+    if (variant() === "secondary") return "0 1px 2px rgba(13, 52, 43, 0.04)";
+    return "none";
+  };
   return (
     <BaseButton
       testID={props.testID}
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}
-      class={`flex-row items-center justify-center font-medium tracking-[-0.01em] focus-visible:border-ring disabled:opacity-40 ${PRESS} ${SURFACE[variant()]} ${GLASS_SIZE[size()]} ${props.class ?? ""}`}
-      style={{ transitionTimingFunction: SPRING.press }}
+      class={`flex-row items-center justify-center font-medium tracking-[-0.01em] focus-visible:border-ring ${PRESS} ${
+        disabled() ? "bg-secondary text-muted-foreground" : SURFACE[variant()]
+      } ${GLASS_SIZE[size()]} ${props.class ?? ""}`}
+      style={{ transitionTimingFunction: SPRING.press, boxShadow: shadow() }}
     >
-      <Text>{props.label}</Text>
+      <Text
+        class={`${disabled() ? "text-muted-foreground" : variant() === "primary" ? "text-primary-foreground" : variant() === "danger" ? "text-destructive" : variant() === "secondary" ? "text-foreground" : "text-muted-foreground"}`}
+      >
+        {props.label}
+      </Text>
     </BaseButton>
   );
 }
 
-/**
- * 图标按钮：glass 只在 hover / active 时浮出，静止时是安静的图标。
- * 避免满屏玻璃叠加——liquid-glass 的 layout 规则同样是「玻璃给控件，面板用普通元素」。
- */
+const ICON_ALIAS: Partial<Record<IconName, IconName>> = {
+  x: "breeze-x",
+  plus: "breeze-plus",
+  search: "breeze-search",
+  refresh: "breeze-refresh",
+  store: "breeze-store",
+  copy: "breeze-copy",
+  "chevron-left": "breeze-chevron-left",
+  "chevron-right": "breeze-chevron-right",
+};
+
 export function GlassIconButton(props: {
   icon: IconName;
   label: string;
@@ -70,19 +84,16 @@ export function GlassIconButton(props: {
   iconClass?: string;
   class?: string;
 }) {
-  const box = () => (props.size === "sm" ? "size-6" : "size-7");
+  const box = () => (props.size === "sm" ? "size-8" : "size-9");
   return (
     <BaseButton
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class={`group shrink-0 flex-row items-center justify-center rounded-md transition-[transform,background-color] duration-200 hover:glass hover:backdrop-blur-xl hover:bg-card/50 active:scale-[1.08] active:bg-card/70 motion-reduce:active:scale-100 ${box()} ${props.class ?? ""}`}
+      class={`shrink-0 flex-row items-center justify-center rounded-full transition-transform duration-200 hover:bg-foreground/[0.05] active:scale-90 ${box()} ${props.class ?? ""}`}
       style={{ transitionTimingFunction: SPRING.press }}
     >
-      <Icon
-        name={props.icon}
-        class={`size-4 transition-transform duration-200 group-hover:scale-110 ${props.iconClass ?? "tint-muted-foreground"}`}
-      />
+      <Icon name={ICON_ALIAS[props.icon] ?? props.icon} class={`size-[17px] ${props.iconClass ?? "tint-muted-foreground"}`} />
     </BaseButton>
   );
 }

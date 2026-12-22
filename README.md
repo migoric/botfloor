@@ -362,6 +362,39 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **保留**：inspector 审批卡橙线（`bg-approval`）、session 失败红线（`bg-destructive`）——这两处是语义色竖线（标记「等你批准」/「失败」），不是选中轨。
 - **验证**：`nsh check` 0 错；`nsh test` **48/48**；`screenshot-v28-tasks.png`。
 
+## v32「清风工作台 · Breeze」—— 重排产品动线与空气感弹簧动效
+
+v31 的浓墨暖纸、硬网格与纯字符符号太「重」也太像账簿，缺少清新感与呼吸感。v32 不在 v31 上修边，而是把**产品动线、交互 UI、材质色彩、动效体系**四位一体重做：
+
+- **色彩与材质令牌**（`theme.json`、`ui/atmosphere.ts`）：薄雾青白底 `#eef4f2` + 极淡晨雾青/天青 radial 环境光晕（只铺在最底层背景，不进卡片），浮起白瓷卡 `#ffffff` 圆角 20–22px + 多层柔青调弥散阴影；主色青碧 Celadon `signal #0b7f6b`（深色 `#35c9ac`），文字/背景对比度全部 ≥ 4.5:1。深色是深松绿 `#0e1615` / `#15211e`，不是纯黑反转。
+- **左侧磨砂 Rail + 轻上下文栏**（新增 `features/rail.tsx` 取代 `masthead.tsx`）：84px 半透磨砂 Rail（`bg-sidebar/60` + backdrop blur），顶部 52px 留给红黄绿灯且可拖窗；中间 5 个视图（任务 / 此刻 / 专员 / 定时 / 准则）用原生 `Tabs` + `Tab` 的 `spring_move` 弹簧白瓷指示器滑动；底部青碧快捷派活圆钮 + 命令面板入口 + 连接呼吸点。右侧顶部用原生 `TitleBar`（自动避开窗口灯、支持拖窗与双击放大）放当前分区标题与胶囊动作（助手市场 / 新专员 / 快捷派活）。
+- **定制图标与莫兰迪角色徽标**（`assets/icons/breeze-*.svg`、`role-*.svg`、`ui/icon.tsx`、`ui/avatar.tsx`）：自绘 26 枚 24 网格、1.8 圆头描边几何图标（星芒、轨道、纸飞机、手提袋、盾牌等）与 7 枚角色职责图标（四芒星、放大镜、羽毛笔、鼠标指针、代码括号、对话气泡等），取代通用 Lucide 和 `›`/`×` 字符；头像改为 6 组低饱和莫兰迪柔色圆角块（青/蓝/杏/粉/紫/鼠尾草，深浅双色板）+ 按职责映射的定制角色图标（显式 hex `tintColor` 保证发色准确）。
+- **任务工作台动线重排**（`App.tsx`、`composer.tsx`、`toolbar.tsx`、`task-list.tsx`、`inspector.tsx`、`session.tsx`）：左侧 352px 白瓷浮板装「派活柔雾输入槽 + 弹簧分段筛选 + 圆角搜索 + 角色图标软任务流 + 底部专员筛选胶囊」，右侧白瓷详情画布。详情动线改为「归属与标题 → 4 枚软色指标胶囊 + 6px 青碧流光进度条 → **审批前置卡**（奶油杏柔底，最先看见）→ 圆润节点步骤时间线 → 浅青结果卡」。派活分工预览（RouteBar）用原生 `Collapsible reveal` 弹簧高度展开，分工步骤是白瓷小胶囊流，筛选分段是原生 `Tabs` 弹簧滑块。
+- **专员画廊与其余页面、浮层**：蜂巢名册表格改为莫兰迪角色卡画廊（`BotCard`，选中淡青描边与柔光），右侧档案 `slideIn` 弹簧滑入（软色本事胶囊、设置软卡、规矩行 Icon 删除）；「此刻」改白瓷推进卡 + 就地审批 + 三张自适应起手式卡；「定时」改时间徽章白瓷卡 + 原生弹簧 `Switch`（`checked:` 轨道/拇指过渡）；「准则」改 3 张圆角策略卡。快捷派活、命令面板、助手市场、新建/编辑专员统一改 `rounded-[26px]` 白瓷浮层 + 柔雾模糊遮罩 + 圆角胶囊 chips 与图标。
+- **弹簧物理而非统一 easing**（`ui/motion.ts`）：`SPRING.gentle / snappy / breeze` 三组阻尼比近临界的可中断弹簧参数，原生 `Tabs` `spring_move`、`Collapsible reveal`、`Switch` 拇指过渡、`createMotion` `spring` keyframes、CSS `spring(380, 26)` 按压曲线并用。**容器级入场去掉 scale 缩放、只留 opacity + translate**，避免 NSH 文字层在缩放动画后位图重采样发虚，保证字体始终原生锐度。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**（含手机端 8 项，未改动任何测试断言）；浅 / 深色实机逐屏截图验收：`screenshot-v32-tasks.png`、`screenshot-v32-flow.png`、`screenshot-v32-hive.png`、`screenshot-v32-now.png`、`screenshot-v32-quick.png`、`screenshot-v32-dark-tasks.png`、`screenshot-v32-dark-hive.png`。
+
+## v31「指挥台 · Dispatch Desk」—— 跳出三栏后台形态：暖纸、墨色与朱印
+
+v30 把玻璃和紫底撤干净了，但骨架仍是「左侧大树状导航栏 + 圆角白卡 + 蓝紫强调 + 彩虹圆头像 + Lucide 图标」，依旧像通用 SaaS 后台模板。v31 不再修补侧栏，直接换一套产品形态与视觉语言（取代 v30 的冷蓝方向）。
+
+- **色彩与材质令牌**（`theme.json`、`nsh.json`）：暖纸底 `#f4f2ed`、纸面 `#faf9f6`、墨色文字 `#1d1c19`、唯一信号朱橙 `signal #bc3d1b`（深色 `#ec7350`），彻底退出蓝紫；选中态用暖石色 `selected #e7e3d9` + 墨色短缘线，主按钮扁平墨底无投影、次按钮细线透明/纸面。深色为墨纸 `#171614` / `#201f1c` / `#f0ede6`。全部文字对比度 ≥ 4.5:1；圆角收敛到 4/6/10px，字号阶梯改为 11/12/13/15/22/30。
+- **骨架重构**：删除左侧大树状侧栏（`features/sidebar.tsx` 移除），改为 54px 顶部报头 `features/masthead.tsx`（避开红黄绿窗口灯，纯文字标签主导航：任务 / 此刻 / 名册 / 定时 / 准则，选中为底部 2px 墨线，右侧连接方点 + 命令 + 助手市场 + 墨底「+ 新建」）。任务工作区改为「400px 派活与索引列 + 弹性纸面文档」。
+- **图标与头像去 AI 味**：彩虹圆头像改为统一纸底细边**方章字标**（名字末字）；状态胶囊改为 5–6px 小方色点 + 文字；主界面、快捷派活、命令面板、市场浮层基本停用 Lucide 图标，改用 `›`、`×`、`→`、`↻` 与几何小方点；进度条压成 2px 方头线；开关改为方角工业拨块。
+- **详情像一份简报**（`features/inspector.tsx`）：27px 标题 + 上下发丝线夹住的四列指标带（用时 / 进度 / Tokens / 费用）+ 2px 朱线；步骤改为 `01 / 02` 编号行；审批与失败改为左边线方角块（去抖动与圆角粉盒），命令预览为墨色终端块；结果去卡片盒直接排版；失败摘要用 `cleanErrorText` 提取接口 message，不再把原始 JSON 甩进列表。
+- **名册取代蜂窝**（`features/hive.tsx`）：删掉六边形几何，改瑞士网格名册（编号 / 方章与名字角色 / 职责 / 状态 / 经手数），右侧固定 336px 专员档案或实时动态；长期规矩按编号排布，灰底圆角设置盒改为发丝线分节。定时任务改为「时刻表」（左列等宽时间 + 方形拨块开关），准则页改 01/02/03 编号文档节，「此刻」改编辑版面编号起手式 + 最近结果索引。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**；浅 / 深色实机截图验收：`screenshot-v31-tasks.png`、`screenshot-v31-roster.png`、`screenshot-v31-now.png`、`screenshot-v31-dark-tasks.png`、`screenshot-v31-dark-roster.png`。
+
+## v30「干净原生感」—— 撤掉玻璃叠玻璃与装饰噪点，修齐蜂窝几何
+
+实机逐屏截图复盘 v26–v28 后的一次视觉收敛：玻璃叠玻璃发灰、紫橙氛围底像壁纸、头像掉到第二行、每行 5px 方块刻度与 `BF-xxxx` 短号噪音太多、蜂窝斜边错位互压、按压膨胀像果冻。
+
+- **令牌与材质**（`theme.json`、`ui/atmosphere.ts`、`ui/glass/tokens.ts`）：浅 `#ffffff` 内容 / `#f3f4f6` 侧栏 / `#f6f7f9` 规格带，深 `#141417` / `#1a1a1e` / `#1d1d21` 实色分层；单一蓝色强调 `signal`（浅 `#0071e3` / 深 `#3395ff`），墨底主按钮 `primary`（深色自动反转白底墨字）；去掉紫橙光晕与内容卡玻璃，状态语义收敛为蓝=进行中、琥珀=审批、绿=完成、红=失败。
+- **基础组件**：`BotAvatar` 显式宽高修复换行错位（柔和身份色淡底 + 首字，去掉右下角小点与 `ring-1`）；`GlassButton` 改实色 + `active:scale-[0.97]`，禁用态改 `bg-secondary text-muted-foreground`（不再深灰底白字）；`StatusBadge` 改淡色胶囊 + 同色点 + 显式文字色；`Kbd`、`ProgressLine`（3px 蓝填充）同步精简。
+- **各视图**：侧栏单行导航 + 淡蓝选中（`bg-selected` + 蓝图标），去掉 `BaseButton` 的 `selected` 属性消除高亮残留；任务列表状态图标固定 18px 槽对齐、行尾只留用时；详情规格带收进圆角浅灰块，审批卡改琥珀淡底 + 右对齐「拒绝 / 批准」；「此刻」活跃区只放 `needs_approval / running / queued`（失败任务不再混进「在推进」，改入下方「最近结果」）；蜂巢、自动化、治理、快捷派活、命令面板、新建表单、助手市场统一实色卡片与蓝强调。
+- **蜂巢几何修复**（`features/hive.tsx`）：原先固定宽 `TOTAL_W` 的行容器在 `items-center` 父级里再加 `marginLeft`，margin 被计入居中导致实际水平偏移折半（41pt 而非 82pt），相邻六边形内部互叠 41pt、后画的格子盖住小助蓝框；改为「固定宽外层 + 内层 marginLeft」后行心严格落在上一行缝隙中点，六边形只共享边不再重叠。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**；浅 / 深色实机逐屏截图验收：`screenshot-v30-tasks.png`、`screenshot-v30-hive.png`、`screenshot-v30-now.png`、`screenshot-v30-dark-tasks.png`、`screenshot-v30-dark-hive.png`。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v23（此刻工作台：协作时间线 + Liquid Glass 导航层 + 可中断弹簧）**；交互表与动效清单仍在用，v18 节保留为上一版记录。

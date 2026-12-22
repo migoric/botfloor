@@ -1,20 +1,20 @@
-import { Text, View } from "nsh";
+import { Image, View } from "nsh";
+import spark from "../assets/icons/breeze-spark.svg";
 
-/**
- * 品牌章（v22）：一枚纯墨圆角方章 + 骨白 B。v19 的渐变和内高光落影让图标像一枚
- * 拟物徽章，和「白纸与秩序」的克制冲突。v22 只留一块干净的墨色，右上角一颗信号点。
- * tone="adaptive"（手机顶栏）：随主题翻转成 bg-foreground / text-background。
- */
-export function BrandMark(props?: { tone?: "seal" | "adaptive" }) {
-  const adaptive = () => props?.tone === "adaptive";
+/** 品牌标记（v32）：青碧渐变圆角方块 + 白色星芒，清透有辨识度。 */
+export function BrandMark(props?: { tone?: "seal" | "adaptive"; size?: number }) {
+  const px = () => props?.size ?? 34;
   return (
     <View
-      class={`relative size-[24px] shrink-0 items-center justify-center rounded-sm bg-foreground ${
-        adaptive() ? "" : ""
-      }`}
+      class="shrink-0 items-center justify-center rounded-[11px]"
+      style={{
+        width: px(),
+        height: px(),
+        backgroundImage: "linear-gradient(135deg, #18bfa2 0%, #0b8c75 100%)",
+        boxShadow: "0 6px 14px -4px rgba(11, 127, 107, 0.32), inset 0 1px 0 rgba(255,255,255,0.28)",
+      }}
     >
-      <Text class="text-small font-bold leading-none tracking-[-0.02em] text-background">B</Text>
-      <View class="absolute right-[3px] top-[3px] size-[4px] rounded-full bg-signal" />
+      <Image src={spark} style={{ width: px() * 0.58, height: px() * 0.58, tintColor: "#ffffff" }} />
     </View>
   );
 }

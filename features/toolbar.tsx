@@ -1,135 +1,119 @@
-import { createMotion, effect, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import { createMotion, Text, View } from "nsh";
+import { Button as BaseButton, Input, Tab, Tabs } from "nsh/base";
 import { Icon } from "../ui/icon";
-import { IconButton } from "../ui/button";
-import { Kbd } from "../ui/kbd";
-import { SETTLE } from "../ui/atmosphere";
-import {
-  botById,
-  botFilter,
-  connection,
-  filter,
-  query,
-  refresh,
-  searchRef,
-  visibleTasks,
-  type FilterId,
-} from "./store";
+import { CSS_SPRING } from "../ui/motion";
+import { SHADOW_CARD } from "../ui/atmosphere";
+import { botById, botFilter, filter, query, refresh, searchRef, setFilter, visibleTasks, type FilterId } from "./store";
 
 /**
- * 列表列的列头（v19）：22pt 紧排标题 + 一枚等宽计数，右边是安静的搜索和刷新。
- * 切视图 / 换助手时标题会轻轻上浮换字（280ms，只动 transform/opacity）；
- * 搜索框平时是骨白面上的灰胶囊，聚焦后浮成白卡 + 信号橙描边；空着时挂 ⌘F 键帽，有字时换清空。
- * 刷新按钮按下时图标自己转一圈（480ms），转完再刷新——动作有回应。
+ * 筛选与搜索（v32「清风」）：原生 Tabs 弹簧滑动的白瓷分段胶囊 + 柔雾圆角搜索框。
  */
 
-const TITLE: Record<FilterId, string> = {
-  all: "全部任务",
-  approval: "待批准",
-  running: "进行中",
-  done: "已结束",
-};
-
-const HUE_DOT: Record<number, string> = {
-  1: "bg-chart-1",
-  2: "bg-chart-2",
-  3: "bg-chart-3",
-  4: "bg-chart-4",
-  5: "bg-chart-5",
-};
+const FILTERS: { id: FilterId; label: string }[] = [
+  { id: "all", label: "全部" },
+  { id: "approval", label: "待批" },
+  { id: "running", label: "进行" },
+  { id: "done", label: "结束" },
+];
 
 export function Toolbar() {
-  const title = () => {
-    const b = botFilter();
-    return b ? `只看 ${botById(b)?.name ?? "Bot"}` : TITLE[filter()];
-  };
   const count = () => {
     const n = visibleTasks().length;
     return query().trim() ? `${n} 个结果` : `${n} 个任务`;
   };
-
-  // 刷新按钮：按一下转一圈
   const spin = createMotion({});
 
-  // 标题只在文字真的变了的时候重播一次入场；轮询刷新（bots 名单回来）不会让它反复动
-  const titleM = createMotion({});
-  let lastTitle = "";
-  effect(() => {
-    const t = title();
-    if (t === lastTitle) return;
-    const mounted = lastTitle !== "";
-    lastTitle = t;
-    if (!mounted) return;
-    void titleM.play({
-      duration: 280,
-      easing: SETTLE,
-      keyframes: [
-        { opacity: 0, translateY: 5 },
-        { opacity: 1, translateY: 0 },
-      ],
-    });
-  });
-
   return (
-    <View class="shrink-0 gap-2 px-5 pb-2 pt-4">
-      <View class="h-8 flex-row items-center gap-2">
-        <View class="min-w-0 shrink-0 flex-row items-baseline gap-2" style={titleM.style}>
-          <Text class="shrink-0 text-title font-semibold leading-none tracking-[-0.035em] text-foreground">
-            {title()}
-          </Text>
-          <Text class="shrink-0 text-small font-medium tabular-nums text-faint">{count()}</Text>
-        </View>
+    <View class="shrink-0 px-4 pb-2.5">
+      <View class="flex-row items-center gap-2">
+        <Tabs
+          orientation="horizontal"
+          accessibilityLabel="任务筛选"
+          class="h-9 min-w-0 flex-1 flex-row items-center rounded-xl bg-secondary/70 p-1"
+          indicatorClass="inset-y-1 rounded-lg bg-card"
+          indicatorStyle={{ boxShadow: SHADOW_CARD }}
+        >
+          <Each of={FILTERS} key={(f) => f.id}>
+            {(f) => {
+              const on = () => filter() === f().id && botFilter() === null;
+              return (
+                <Tab
+                  testID={`filter-${f().id}`}
+                  selected={on()}
+                  onPress={() => {
+                    botFilter.set(null);
+                    setFilter(f().id);
+                  }}
+                  class="h-7 flex-1 flex-row items-center justify-center rounded-lg"
+                  style={{ transitionTimingFunction: CSS_SPRING.press }}
+                >
+                  <Text class={`text-small leading-4 ${on() ? "font-semibold text-signal-ink" : "text-muted-foreground"}`}>
+                    {f().label}
+                  </Text>
+                </Tab>
+              );
+            }}
+          </Each>
+        </Tabs>
 
-        <If when={botFilter() !== null}>
+        <BaseButton
+          testID="refresh"
+          accessibilityLabel="刷新看板"
+          onPress={() => {
+            void spin.play({ duration: 420, keyframes: { rotate: [0, 360] } });
+            void refresh();
+          }}
+          class="size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-secondary/40 transition-transform hover:bg-secondary"
+        >
+          <View style={spin.style}>
+            <Icon name="breeze-refresh" class="size-4 tint-muted-foreground" />
+          </View>
+        </BaseButton>
+      </View>
+
+      <View class="mt-2 flex-row items-center justify-between px-1">
+        <Text class="text-caption tabular-nums text-faint">{count()}</Text>
+        <If when={filter() !== "all" || botFilter() !== null}>
+          <Text class="text-caption text-signal-ink">已筛选</Text>
+        </If>
+      </View>
+
+      <View class="mt-1.5 h-9 w-full flex-row items-center gap-2 rounded-xl bg-secondary/45 px-3 transition-colors duration-150 focus-within:bg-secondary">
+        <Icon name="breeze-search" class="size-3.5 shrink-0 tint-muted-foreground" />
+        <Input
+          ref={searchRef}
+          testID="search"
+          value={query()}
+          onChange={({ value }) => query.set(value)}
+          placeholder="搜索标题或内容"
+          class="h-9 min-w-0 flex-1 bg-transparent px-0 text-small text-foreground placeholder:text-faint"
+        />
+        <If when={query().length > 0}>
+          <BaseButton
+            testID="search-clear"
+            accessibilityLabel="清空搜索"
+            onPress={() => query.set("")}
+            class="size-5 shrink-0 items-center justify-center rounded-full hover:bg-foreground/10"
+          >
+            <Icon name="breeze-x" class="size-3 tint-muted-foreground" />
+          </BaseButton>
+        </If>
+      </View>
+
+      <If when={botFilter() !== null}>
+        <View class="flex-row items-center gap-2 pt-2">
+          <Text class="text-caption text-muted-foreground">只看专员</Text>
+          <Text class="text-caption font-semibold text-signal-ink">{botById(botFilter() ?? "")?.name ?? ""}</Text>
           <BaseButton
             testID="clear-bot-filter"
             accessibilityLabel="清除助手筛选"
             onPress={() => botFilter.set(null)}
-            class="ms-1 h-6 shrink-0 flex-row items-center gap-1.5 rounded-full border border-border bg-card ps-2 pe-1.5 transition-colors duration-150 ease-out hover:bg-accent active:bg-selected"
+            class="size-5 items-center justify-center rounded-full hover:bg-foreground/10"
           >
-            <View class={`size-1.5 rounded-full ${HUE_DOT[botById(botFilter() ?? "")?.hue ?? 1] ?? HUE_DOT[1]}`} />
-            <Text class="text-small text-foreground">{botById(botFilter() ?? "")?.name ?? ""}</Text>
-            <Icon name="x" class="size-3 tint-muted-foreground" />
+            <Icon name="breeze-x" class="size-3 tint-muted-foreground" />
           </BaseButton>
-        </If>
-
-        <View class="flex-1" />
-
-        <View class="h-7 w-[168px] shrink-0 flex-row items-center gap-1.5 rounded-sm border border-border/70 bg-transparent px-2 transition-[border-color,background-color] duration-200 ease-out hover:bg-foreground/[0.04] focus-within:border-ring focus-within:bg-card">
-          <Icon name="search" class="size-3.5 tint-faint" />
-          <Input
-            ref={searchRef}
-            testID="search"
-            value={query()}
-            onChange={({ value }) => query.set(value)}
-            placeholder="搜索任务"
-            class="h-7 min-w-0 flex-1 bg-transparent px-0 text-small text-foreground placeholder:text-faint"
-          />
-          <If when={query().length > 0} else={<Kbd label="⌘F" />}>
-            <BaseButton
-              testID="search-clear"
-              accessibilityLabel="清空搜索"
-              onPress={() => query.set("")}
-              class="size-4 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-foreground/10 active:bg-selected"
-            >
-              <Icon name="x" class="size-3 tint-muted-foreground" />
-            </BaseButton>
-          </If>
         </View>
-
-        <View style={spin.style}>
-          <IconButton
-            testID="refresh"
-            icon="refresh"
-            label="刷新看板"
-            iconClass={connection() === "offline" ? "tint-failed" : "tint-muted-foreground"}
-            onPress={() => {
-              void spin.play({ duration: 480, easing: SETTLE, keyframes: { rotate: [0, 360] } });
-              void refresh();
-            }}
-          />
-        </View>
-      </View>
+      </If>
     </View>
   );
 }

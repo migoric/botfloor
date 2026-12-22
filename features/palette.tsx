@@ -2,7 +2,8 @@ import { cleanup, createMotion, effect, Scroll, Text, View } from "nsh";
 import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { Icon, type IconName } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
-import { SNAP } from "../ui/atmosphere";
+import { SHADOW_FLOAT } from "../ui/atmosphere";
+import { SPRING } from "../ui/motion";
 import {
   botFilter,
   bots,
@@ -59,10 +60,10 @@ const HUE_DOT: Record<number, string> = {
 };
 
 const VIEWS: { id: FilterId; label: string; icon: IconName; hint: string }[] = [
-  { id: "all", label: "全部任务", icon: "inbox", hint: "⌘1" },
-  { id: "approval", label: "待批准", icon: "alert", hint: "⌘2" },
-  { id: "running", label: "进行中", icon: "activity", hint: "⌘3" },
-  { id: "done", label: "已结束", icon: "check-circle", hint: "⌘4" },
+  { id: "all", label: "全部任务", icon: "breeze-grid", hint: "⌘1" },
+  { id: "approval", label: "待批准", icon: "breeze-alert", hint: "⌘2" },
+  { id: "running", label: "进行中", icon: "breeze-orbit", hint: "⌘3" },
+  { id: "done", label: "已结束", icon: "breeze-check-circle", hint: "⌘4" },
 ];
 
 const GROUP_ORDER: Cmd["group"][] = ["动作", "视图", "助手"];
@@ -74,8 +75,8 @@ function buildCommands(): Cmd[] {
     id: "quick",
     group: "动作",
     label: "快捷派活…",
-    icon: "zap",
-    hint: "⇧⌘Space",
+    icon: "breeze-send",
+    hint: "⇧ ⌘ Space",
     run: () => {
       closePalette();
       openQuick();
@@ -85,8 +86,8 @@ function buildCommands(): Cmd[] {
     id: "dispatch",
     group: "动作",
     label: "派活…",
-    icon: "sparkles",
-    hint: "⇧⌘K",
+    icon: "breeze-spark",
+    hint: "⇧ ⌘ K",
     run: () => {
       closePalette();
       focusComposer();
@@ -96,7 +97,7 @@ function buildCommands(): Cmd[] {
     id: "search",
     group: "动作",
     label: "搜索任务…",
-    icon: "search",
+    icon: "breeze-search",
     hint: "⌘F",
     run: () => {
       closePalette();
@@ -107,7 +108,7 @@ function buildCommands(): Cmd[] {
     id: "new-bot",
     group: "动作",
     label: "新建 bot…",
-    icon: "plus",
+    icon: "breeze-plus",
     run: () => {
       closePalette();
       openBotForm();
@@ -117,7 +118,7 @@ function buildCommands(): Cmd[] {
     id: "market",
     group: "动作",
     label: "助手市场…",
-    icon: "store",
+    icon: "breeze-store",
     hint: "助手团",
     run: () => {
       closePalette();
@@ -132,7 +133,7 @@ function buildCommands(): Cmd[] {
       id: "redispatch",
       group: "动作",
       label: `再派一次「${cur.title}」`,
-      icon: "refresh",
+      icon: "breeze-refresh",
       run: () => {
         closePalette();
         void redispatch(cur.id);
@@ -144,7 +145,7 @@ function buildCommands(): Cmd[] {
     id: "view-hive",
     group: "视图",
     label: "蜂巢",
-    icon: "hexagon",
+    icon: "breeze-orbit",
     hint: "专员蜂窝",
     run: () => {
       closePalette();
@@ -155,7 +156,7 @@ function buildCommands(): Cmd[] {
     id: "view-automations",
     group: "视图",
     label: "自动化",
-    icon: "clock",
+    icon: "breeze-clock",
     count: automations().length,
     hint: "定时任务",
     run: () => {
@@ -231,13 +232,13 @@ function PaletteRow(props: { cmd: () => Cmd }) {
     <BaseButton
       testID={`palette-${cmd().id}`}
       onPress={() => cmd().run()}
-      class="h-9 w-full flex-row items-center gap-2.5 rounded-md px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-selected motion-reduce:active:scale-100"
+      class="h-10 w-full flex-row items-center gap-2.5 rounded-xl px-2.5 transition-colors duration-100 hover:bg-secondary active:bg-selected"
     >
       <If
         when={cmd().dot !== undefined}
-        else={<Icon name={cmd().icon ?? "sparkles"} class="size-4 tint-muted-foreground" />}
+        else={<View class="w-4 shrink-0 items-center"><Icon name={cmd().icon ?? "breeze-chevron-right"} class="size-4 tint-muted-foreground" /></View>}
       >
-        <View class={`size-2 shrink-0 rounded-full ${cmd().dot ?? ""}`} />
+        <View class="w-4 shrink-0 items-center"><View class={`size-2 rounded-full ${cmd().dot ?? ""}`} /></View>
       </If>
       <Text class="min-w-0 flex-1 truncate text-small text-foreground">{cmd().label}</Text>
       <If when={cmd().count !== undefined}>
@@ -260,10 +261,10 @@ export function Palette() {
 
   const pop = createMotion({
     enter: {
-      duration: 340,
+      spring: SPRING.breeze,
       keyframes: [
-        { opacity: 0, translateY: -12, scale: 0.965, easing: SNAP },
-        { opacity: 1, translateY: 0, scale: 1 },
+        { opacity: 0, translateY: -14 },
+        { opacity: 1, translateY: 0 },
       ],
     },
   });
@@ -275,14 +276,14 @@ export function Palette() {
       onOpenChange={(e) => {
         if (!e.open) closePalette();
       }}
-      backdropClass="bg-black/25 backdrop-blur-[3px]"
+      backdropClass="bg-black/20 backdrop-blur-[6px]"
       accessibilityLabel="命令面板"
-      class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-lg border border-border bg-popover shadow-lg"
+      class="relative mx-auto mt-[92px] w-[540px] overflow-hidden rounded-[26px] border border-border/60 bg-popover"
     >
-      <View class="w-full flex-col" style={pop.style}>
-        <View class="h-px w-full bg-foreground/10" />
-        <View class="h-12 flex-row items-center gap-2.5 border-b border-border px-4">
-          <Icon name="search" class="size-4 tint-muted-foreground" />
+      <View class="w-full flex-col" style={{ ...pop.style, boxShadow: SHADOW_FLOAT }}>
+
+        <View class="h-14 flex-row items-center gap-3 border-b border-border/60 px-4">
+          <Icon name="breeze-command" class="size-4 tint-signal-ink" />
           <Input
             ref={paletteRef}
             testID="palette-input"
@@ -301,9 +302,8 @@ export function Palette() {
             <Each of={filteredGroups()} key={(g) => g.group}>
               {(group) => (
                 <View class="gap-0.5 pb-1.5">
-                  <View class="h-7 flex-row items-center gap-1.5 px-2.5">
-                    <View class="size-[5px] shrink-0 rounded-[1px] bg-foreground/25" />
-                    <Text class="text-caption font-semibold tracking-[0.02em] text-faint">{group().group}</Text>
+                  <View class="h-7 flex-row items-center px-2.5 pt-1">
+                    <Text class="text-caption font-semibold text-faint">{group().group}</Text>
                   </View>
                   <Each of={group().items} key={(c) => c.id}>
                     {(cmd) => <PaletteRow cmd={cmd} />}
@@ -321,7 +321,7 @@ export function Palette() {
           </View>
         </Scroll>
 
-        <View class="h-9 flex-row items-center gap-3 border-t border-border px-4">
+        <View class="h-9 flex-row items-center gap-3 border-t border-border/50 bg-secondary/40 px-4">
           <Text class="min-w-0 flex-1 truncate text-caption text-faint">输入筛选 · ⏎ 执行第一项 · esc 关闭</Text>
           <If when={filter() !== "all" || botFilter() !== null}>
             <Text class="shrink-0 text-caption text-faint">当前视图有筛选</Text>

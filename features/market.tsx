@@ -3,8 +3,8 @@ import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button, IconButton } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SETTLE } from "../ui/atmosphere";
-import { riseIn } from "../ui/motion";
+import { SETTLE, SHADOW_CARD, SHADOW_FLOAT } from "../ui/atmosphere";
+import { riseIn, SPRING } from "../ui/motion";
 import {
   closeMarket,
   installMarketItem,
@@ -35,14 +35,14 @@ function Tab(props: { id: "team" | "single"; label: string; count: number }) {
     <BaseButton
       testID={`market-tab-${props.id}`}
       onPress={() => marketTab.set(props.id)}
-      class={`h-7 flex-row items-center gap-1.5 rounded-md px-3 transition-[background-color,color,transform] duration-200 ease-out active:scale-[0.97] motion-reduce:active:scale-100 ${
-        on() ? "bg-primary" : "hover:bg-foreground/5"
+      class={`h-8 flex-row items-center gap-1.5 rounded-full px-3.5 transition-colors duration-150 ${
+        on() ? "bg-card" : "hover:bg-foreground/5"
       }`}
     >
-      <Text class={`text-small ${on() ? "font-medium text-primary-foreground" : "text-muted-foreground"}`}>
+      <Text class={`text-small ${on() ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
         {props.label}
       </Text>
-      <Text class={`text-caption tabular-nums ${on() ? "text-primary-foreground/60" : "text-faint"}`}>
+      <Text class={`text-caption tabular-nums ${on() ? "text-muted-foreground" : "text-faint"}`}>
         {String(props.count)}
       </Text>
     </BaseButton>
@@ -69,14 +69,14 @@ function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
   return (
     <View
       testID={`market-team-${t().id}`}
-      class={`${CARD_W} gap-2.5 rounded-md border border-border bg-card p-3.5 transition-colors duration-200 ease-out hover:border-foreground/25`}
+      class={`${CARD_W} gap-2.5 rounded-[20px] border border-border/50 bg-card p-4 transition-colors duration-150 hover:border-signal/30`}
       style={enter.style}
     >
       <View class="flex-row items-center gap-2">
         <Text class="min-w-0 flex-1 truncate text-body font-semibold text-foreground">
           {t().name}
         </Text>
-        <Text class="shrink-0 rounded-full bg-foreground/5 px-2 py-0.5 text-caption text-muted-foreground">
+        <Text class="shrink-0 text-caption tabular-nums text-faint">
           {`${t().bots.length} 个助手`}
         </Text>
       </View>
@@ -90,7 +90,7 @@ function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
               <View class="w-[64px] shrink-0 flex-row items-center gap-1">
                 <Text class="min-w-0 truncate text-small font-medium text-foreground">{b().name}</Text>
                 <If when={i() === 0}>
-                  <Text class="shrink-0 rounded-full bg-signal/10 px-1 text-caption font-medium text-foreground">组长</Text>
+                  <Text class="shrink-0 rounded-full bg-accent px-1.5 text-[10px] leading-4 font-semibold text-signal-ink">组长</Text>
                 </If>
               </View>
               <Text class="min-w-0 flex-1 truncate text-small text-muted-foreground">{b().brief || b().role}</Text>
@@ -99,7 +99,7 @@ function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
         </Each>
       </View>
 
-      <View class="flex-row items-center gap-2 border-t border-border/70 pt-2.5">
+      <View class="flex-row items-center gap-2 border-t border-border/50 pt-2.5">
         <Text class="min-w-0 flex-1 text-small text-faint">小助带队分活</Text>
         <If when={t().installed}>
           <Text class="shrink-0 text-small font-medium text-done">已在蜂巢</Text>
@@ -125,7 +125,7 @@ function SingleCard(props: { single: () => MarketSingleDto; index?: number }) {
   return (
     <View
       testID={`market-single-${s().id}`}
-      class={`${CARD_W} gap-2.5 rounded-md border border-border bg-card p-3.5 transition-colors duration-200 ease-out hover:border-foreground/25`}
+      class={`${CARD_W} gap-2.5 rounded-[20px] border border-border/50 bg-card p-4 transition-colors duration-150 hover:border-signal/30`}
       style={enter.style}
     >
       <View class="flex-row items-center gap-2.5">
@@ -138,22 +138,19 @@ function SingleCard(props: { single: () => MarketSingleDto; index?: number }) {
           <Text class="truncate text-small text-muted-foreground">{s().tagline}</Text>
         </View>
       </View>
-      <View class="flex-row items-center gap-2 border-t border-border/70 pt-2.5">
+      <View class="flex-row items-center gap-2 border-t border-border/50 pt-2.5">
         <Text class="min-w-0 flex-1 truncate text-small text-faint">独立专员 · 点一下长进蜂巢</Text>
         <If when={s().installed}>
           <Text class="shrink-0 text-small font-medium text-done">已在蜂巢</Text>
         </If>
         <If when={!s().installed}>
-          <BaseButton
+          <Button
             testID={`market-install-${s().id}`}
+            label={busy() === `single:${s().id}` ? "添加中…" : "添加"}
+            size="sm"
             disabled={busy() !== null}
             onPress={() => void installMarketItem("single", s().id)}
-            class="h-7 shrink-0 flex-row items-center rounded-md border border-border bg-card px-2.5 transition-[background-color,transform] duration-150 ease-out hover:border-signal/60 hover:bg-accent active:scale-[0.97] motion-reduce:active:scale-100"
-          >
-            <Text class="text-small font-medium text-foreground">
-              {busy() === `single:${s().id}` ? "添加中…" : "添加"}
-            </Text>
-          </BaseButton>
+          />
         </If>
       </View>
     </View>
@@ -164,10 +161,10 @@ export function MarketPanel() {
   const data = () => marketData();
   const pop = createMotion({
     enter: {
-      duration: 280,
+      spring: SPRING.breeze,
       keyframes: [
-        { opacity: 0, translateY: 6, scale: 0.97, easing: SETTLE },
-        { opacity: 1, translateY: 0, scale: 1 },
+        { opacity: 0, translateY: 14 },
+        { opacity: 1, translateY: 0 },
       ],
     },
   });
@@ -183,18 +180,18 @@ export function MarketPanel() {
       onOpenChange={(e) => {
         if (!e.open) closeMarket();
       }}
-      backdropClass="bg-black/25 backdrop-blur-[3px]"
+      backdropClass="bg-black/20 backdrop-blur-[6px]"
       accessibilityLabel="助手市场"
       class="relative m-auto w-[760px] max-w-[94%]"
     >
-      <View class="w-full gap-4 rounded-lg border border-border bg-popover p-5 shadow-lg" style={pop.style}>
+      <View class="w-full gap-4 rounded-[26px] border border-border/60 bg-popover p-5" style={{ ...pop.style, boxShadow: SHADOW_FLOAT }}>
         <View class="flex-row items-start gap-3">
           <View class="min-w-0 flex-1 gap-1">
-            <Text class="text-small font-semibold text-faint">MARKET · 助手市场</Text>
-            <Text class="text-subhead font-semibold tracking-[-0.02em] text-popover-foreground">
+            <Text class="text-caption font-semibold tracking-[0.02em] text-faint">MARKET · 助手市场</Text>
+            <Text class="text-title font-semibold tracking-[-0.025em] text-popover-foreground">
               助手市场
             </Text>
-            <Text class="text-xs leading-relaxed text-muted-foreground">
+            <Text class="text-small leading-relaxed text-muted-foreground">
               一类工作配好的几个助手（助手团，小助带队分活），或者单个助手。点一下添加，直接长进蜂巢——之后可以改设置、记规矩、点名派活。
             </Text>
           </View>
@@ -202,13 +199,13 @@ export function MarketPanel() {
         </View>
 
         <View class="flex-row items-center gap-2">
-          <View class="flex-row items-center gap-0.5 rounded-md bg-secondary p-0.5">
+          <View class="flex-row items-center gap-0.5 rounded-full bg-secondary/75 p-1">
             <Tab id="team" label="助手团" count={(data()?.teams ?? []).length} />
             <Tab id="single" label="单个助手" count={(data()?.singles ?? []).length} />
           </View>
           <View class="flex-1" />
-          <View class="h-8 w-[200px] flex-row items-center gap-1.5 rounded-md border border-transparent bg-secondary px-2.5 transition-[border-color,background-color,box-shadow] duration-150 focus-within:bg-card focus-within:shadow-sm">
-            <Icon name="search" class="size-3.5 shrink-0 tint-faint" />
+          <View class="h-9 w-[210px] flex-row items-center gap-2 rounded-full bg-secondary/60 px-3.5 transition-colors duration-150 focus-within:bg-secondary">
+            <Icon name="breeze-search" class="size-3.5 shrink-0 tint-muted-foreground" />
             <Input
               testID="market-search"
               value={marketQuery()}
@@ -220,14 +217,14 @@ export function MarketPanel() {
         </View>
 
         <Scroll class="max-h-[430px]" fadingEdgeLength={12}>
-          <If when={data() !== null} else={<Text class="py-6 text-center text-xs text-faint">正在看看市场里有什么…</Text>}>
+          <If when={data() !== null} else={<Text class="py-6 text-center text-small text-faint">正在看看市场里有什么…</Text>}>
             <View class="flex-row flex-wrap gap-3">
               <If when={marketTab() === "team"}>
                 <Each of={teams()} key={(t) => t.id}>
                   {(team, i) => <TeamCard team={team} index={i()} />}
                 </Each>
                 <If when={teams().length === 0 && q().length > 0}>
-                  <Text class="w-full py-8 text-center text-xs text-faint">
+                  <Text class="w-full py-8 text-center text-small text-faint">
                     {`助手团里没找到「${marketQuery().trim()}」——换个词，或者自己建一个。`}
                   </Text>
                 </If>
@@ -237,7 +234,7 @@ export function MarketPanel() {
                   {(single, i) => <SingleCard single={single} index={i()} />}
                 </Each>
                 <If when={singles().length === 0 && q().length > 0}>
-                  <Text class="w-full py-8 text-center text-xs text-faint">
+                  <Text class="w-full py-8 text-center text-small text-faint">
                     {`单个助手里没找到「${marketQuery().trim()}」——换个词，或者自己建一个。`}
                   </Text>
                 </If>
@@ -247,11 +244,10 @@ export function MarketPanel() {
         </Scroll>
 
         <If when={marketError() !== null}>
-          <Text testID="market-error" class="text-xs text-destructive">{marketError() ?? ""}</Text>
+          <Text testID="market-error" class="text-small text-destructive">{marketError() ?? ""}</Text>
         </If>
 
         <View class="flex-row items-center gap-2 border-t border-border pt-3">
-          <Icon name="hexagon" class="size-3.5 shrink-0 tint-faint" />
           <Text class="min-w-0 flex-1 text-small leading-relaxed text-faint">
             {total() > 0 ? "添加后就是普通专员：蜂巢里多一格，档案里能改设置、记长期规矩、直接点名派活" : "添加后就是普通专员：蜂巢里多一格"}
           </Text>
@@ -261,7 +257,7 @@ export function MarketPanel() {
               closeMarket();
               openBotForm();
             }}
-            class="h-7 shrink-0 flex-row items-center rounded-md px-2 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
+            class="h-8 shrink-0 flex-row items-center rounded-full px-3 transition-colors duration-150 hover:bg-secondary active:bg-selected"
           >
             <Text class="text-small font-medium text-foreground">没找到想要的？自己建一个</Text>
           </BaseButton>

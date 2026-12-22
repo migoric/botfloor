@@ -1,11 +1,9 @@
 import { createMotion, effect, signal, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import { Button as BaseButton, Collapsible, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
-import { MONO } from "../ui/type";
-import { SETTLE } from "../ui/atmosphere";
-import { riseIn } from "../ui/motion";
+import { SPRING } from "../ui/motion";
 import {
   botById,
   bots,
@@ -24,40 +22,20 @@ import {
 import type { RouteStepDto } from "./api";
 
 /**
- * 派活卡（v19）：列表列里唯一长期抬起的白卡，像一张压在骨白画布上的指令纸。
- * 平时只有一行：信号橙的等宽 `›` 提示符 + 输入 + ⏎ 键帽；聚焦时描边转信号橙、投影加深一档；
- * 有草稿时键帽换成主色「派活」，卡片底部滑出一条细分隔线：
- * - 一句话被预判交给一位专员：「大概交给 X · 需批准 · 角色」；
- * - 一句话会拆给多位（顺次 / 并行）：摊开 /route 的分工「预计分工 小研 → 小墨 · 顺次 · 需 0 次批准」；
- * - 以「以后……」开头：收成一行「记成 小翻 的长期规矩 · 以后每次开工都带上」；
- * - 以「每天 / 每周X + 时间……」开头：收成一行「定时自动化 · 每天 09:00 · 到点自己开工」；
- * - 和正在跑的任务很像：多一行琥珀色的「可能重复开工」；
- * - 右侧「点名」可以绕开预判，直接把活交给某位专员（也可以随时取消，回到让小助自己分）；文本里 @ 某位专员也算点名。
+ * 派活盒（v32「清风」）：白瓷浮板顶部的柔雾输入槽，回车或点青碧按钮派出。
+ * 有草稿或点名时，下方的 RouteBar 用原生 Collapsible reveal 弹簧展开：
+ * 展示「大概交给 X / 预计分工 / 记成长期规矩 / 定时自动化」，以及点名胶囊与专员选择。
  */
 
-const HUE_DOT: Record<number, string> = {
-  1: "bg-chart-1",
-  2: "bg-chart-2",
-  3: "bg-chart-3",
-  4: "bg-chart-4",
-  5: "bg-chart-5",
-};
-
-function hueOf(botId: string): number {
-  return botById(botId)?.hue ?? 1;
-}
-
-/** 特殊句子（规矩 / 自动化）收成一行：和「预计分工」共用同一条位置，不另起一套布局 */
 function SpecialLine() {
   const plan = () => routePlan();
   const isRule = () => plan()?.intent === "rule";
   return (
-    <View testID="composer-special" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
-      <Icon name={isRule() ? "hexagon" : "clock"} class="size-3.5 tint-signal-ink" />
+    <View testID="composer-special" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
       <Text class="text-small font-medium text-foreground">
         {isRule() ? `记成 ${plan()?.rule?.name ?? ""} 的长期规矩` : `定时自动化 · ${plan()?.automation?.human ?? ""}`}
       </Text>
-      <Text class="min-w-0 flex-1 truncate text-caption text-faint">
+      <Text class="min-w-0 flex-1 truncate text-caption text-muted-foreground">
         {isRule() ? "以后每次开工都带上" : `${plan()?.automation?.task ?? ""} · 到点自己开工`}
       </Text>
     </View>
@@ -66,23 +44,21 @@ function SpecialLine() {
 
 function StepChip(props: { step: () => RouteStepDto; arrow: () => boolean }) {
   return (
-    <View class="flex-row items-center gap-1">
-      <View class="h-5 flex-row items-center gap-1 rounded-full bg-foreground/[0.05] px-1.5">
-        <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[hueOf(props.step().botId)] ?? HUE_DOT[1]}`} />
-        <Text class="text-small text-foreground">{props.step().name}</Text>
+    <View class="flex-row items-center gap-1.5">
+      <View class="h-6 flex-row items-center gap-1 rounded-full border border-border/60 bg-card px-2">
+        <Text class="text-small font-medium leading-4 text-foreground">{props.step().name}</Text>
         <If when={props.step().needsApproval}>
-          <View class="size-1 rounded-full bg-approval" />
+          <View class="size-1.5 rounded-full bg-approval" />
         </If>
       </View>
       <If when={props.arrow()}>
-        <Icon name="chevron-right" class="size-3 tint-faint" />
+        <Text class="text-caption text-muted-foreground">→</Text>
       </If>
     </View>
   );
 }
 
 function RouteBar() {
-  const enter = riseIn({ distance: 4, duration: 260 });
   const pick = signal(false);
   const target = () => {
     const id = targetBotId();
@@ -103,22 +79,21 @@ function RouteBar() {
   };
 
   return (
-    <View class="gap-2 border-t border-border/70 px-3 py-2" style={enter.style}>
+    <View class="mt-2.5 gap-2 rounded-2xl bg-secondary/55 p-2.5">
       <View class="flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
         <If when={target() !== undefined}>
           <View
             testID="composer-target-chip"
-            class="h-5 shrink-0 flex-row items-center gap-1 rounded-full bg-signal/10 ps-1.5 pe-1"
+            class="h-6 shrink-0 flex-row items-center gap-1 rounded-full bg-accent ps-2.5 pe-1"
           >
-            <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[target()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-            <Text class="text-small font-medium text-foreground">{`点名交给 ${target()?.name ?? ""}`}</Text>
+            <Text class="text-small font-medium text-signal-ink">{`点名交给 ${target()?.name ?? ""}`}</Text>
             <BaseButton
               testID="composer-target-clear"
               accessibilityLabel="取消点名"
               onPress={() => setTargetBot(null)}
-              class="size-3.5 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-signal/20 active:bg-signal/25"
+              class="size-4 shrink-0 items-center justify-center rounded-full hover:bg-signal/15"
             >
-              <Icon name="x" class="size-2.5 tint-signal-ink" />
+              <Icon name="breeze-x" class="size-3 tint-signal-ink" />
             </BaseButton>
           </View>
         </If>
@@ -132,12 +107,12 @@ function RouteBar() {
                 <Each of={rows()} key={(r) => String(r.i)}>
                   {(row) => <StepChip step={() => row().step} arrow={() => row().arrow} />}
                 </Each>
-                <Text class="ms-1 shrink-0 text-caption text-faint">{parallel() ? "并行" : "顺次"}</Text>
+                <Text class="ms-1 shrink-0 text-caption text-muted-foreground">{parallel() ? "并行" : "顺次"}</Text>
                 <If
                   when={approvals() > 0}
-                  else={<Text class="shrink-0 text-caption font-medium text-done">无需批准</Text>}
+                  else={<Text class="ms-1 shrink-0 text-caption font-medium text-done">无需批准</Text>}
                 >
-                  <Text class="shrink-0 text-caption font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
+                  <Text class="ms-1 shrink-0 text-caption font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
                 </If>
               </View>
             </If>
@@ -152,24 +127,23 @@ function RouteBar() {
           testID="composer-target"
           accessibilityLabel="点名交给某位专员"
           onPress={() => pick.update((v) => !v)}
-          class={`h-5 shrink-0 flex-row items-center gap-1 rounded-full px-1.5 transition-colors duration-150 active:scale-[0.96] motion-reduce:active:scale-100 ${
-            pick() ? "bg-foreground/10" : "hover:bg-foreground/5 active:bg-foreground/10"
+          class={`h-6 shrink-0 flex-row items-center rounded-full px-2 transition-colors duration-150 ${
+            pick() ? "bg-accent" : "hover:bg-card/80"
           }`}
         >
-          <Icon name="hexagon" class="size-3 tint-muted-foreground" />
-          <Text class="text-caption text-muted-foreground">{target() !== undefined ? "换人" : "点名"}</Text>
+          <Text class="text-caption font-medium text-muted-foreground">{target() !== undefined ? "换人" : "点名"}</Text>
         </BaseButton>
       </View>
 
       <If when={raw()?.duplicateOf !== undefined}>
-        <View testID="composer-dup" class="flex-row items-center gap-1.5">
-          <Icon name="alert" class="size-3 shrink-0 tint-approval" />
+        <View testID="composer-dup" class="flex-row items-center gap-1.5 px-0.5">
+          <View class="size-1.5 shrink-0 rounded-full bg-approval" />
           <Text class="min-w-0 flex-1 text-small leading-snug text-approval">{`和正在跑的「${dupTitle()}」很像 · 可能重复开工`}</Text>
         </View>
       </If>
 
       <If when={pick()}>
-        <View testID="composer-picker" class="flex-row flex-wrap gap-1.5">
+        <View testID="composer-picker" class="flex-row flex-wrap gap-1.5 pt-0.5">
           <Each of={bots()} key={(b) => b.id}>
             {(b) => (
               <BaseButton
@@ -178,15 +152,15 @@ function RouteBar() {
                   setTargetBot(b().id);
                   pick.set(false);
                 }}
-                class={`h-6 flex-row items-center gap-1.5 rounded-full border px-2 transition-colors duration-150 active:scale-[0.97] motion-reduce:active:scale-100 ${
+                class={`h-7 flex-row items-center rounded-full px-2.5 transition-all ${
                   targetBotId() === b().id
-                    ? "border-signal/60 bg-signal/10"
-                    : "border-border bg-card hover:bg-accent active:bg-selected"
+                    ? "bg-primary"
+                    : "border border-border/70 bg-card hover:bg-accent/50"
                 }`}
               >
-                <View class={`size-2 shrink-0 rounded-full ${HUE_DOT[b().hue] ?? HUE_DOT[1]}`} />
-                <Text class="text-small text-foreground">{b().name}</Text>
-                <Text class="text-caption text-faint">{b().role}</Text>
+                <Text class={`text-small ${targetBotId() === b().id ? "font-medium text-primary-foreground" : "text-foreground"}`}>
+                  {b().name}
+                </Text>
               </BaseButton>
             )}
           </Each>
@@ -196,7 +170,7 @@ function RouteBar() {
               setTargetBot(null);
               pick.set(false);
             }}
-            class="h-6 flex-row items-center rounded-full px-2 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
+            class="h-7 flex-row items-center rounded-full px-2 transition-colors duration-150 hover:bg-card/80"
           >
             <Text class="text-small text-muted-foreground">让小助自己分</Text>
           </BaseButton>
@@ -206,10 +180,10 @@ function RouteBar() {
   );
 }
 
+
 function SingleLine(props: { fallback: () => Bot | null; hasTarget: () => boolean }) {
   const bot = () => props.fallback();
-  const enter = riseIn({ distance: 4, duration: 260 });
-  // 预判的 bot 变了（“写周报”→“修 bug”）：这一行轻轻换一次字
+  const enter = createMotion({});
   let lastId = "";
   effect(() => {
     const b = bot();
@@ -218,17 +192,15 @@ function SingleLine(props: { fallback: () => Bot | null; hasTarget: () => boolea
     lastId = id;
     if (!id) return;
     void enter.play({
-      duration: 240,
-      easing: SETTLE,
+      spring: SPRING.snappy,
       keyframes: [
-        { opacity: 0, translateY: 3 },
+        { opacity: 0.4, translateY: 3 },
         { opacity: 1, translateY: 0 },
       ],
     });
   });
   return (
     <View class="flex-row items-center gap-1.5" style={enter.style}>
-      <View class={`size-2 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
       <Text class="text-small text-muted-foreground">
         {props.hasTarget() ? `按点名的来：${bot()?.name ?? ""}` : `大概交给 ${bot()?.name ?? ""}`}
       </Text>
@@ -240,25 +212,19 @@ function SingleLine(props: { fallback: () => Bot | null; hasTarget: () => boolea
   );
 }
 
-/** 第一笔落下时，⏎ 键帽换成主色「派活」按钮：从 92% 弹到 100%（220ms，不弹跳） */
 function SendButton(props: { sending: () => boolean; label: () => string; onPress: () => void }) {
   const pop = createMotion({
     enter: {
-      duration: 220,
+      spring: SPRING.snappy,
       keyframes: [
-        { opacity: 0, scale: 0.92, translateY: 2, easing: SETTLE },
-        { opacity: 1, scale: 1, translateY: 0 },
+        { opacity: 0, scale: 0.86 },
+        { opacity: 1, scale: 1 },
       ],
     },
   });
   return (
     <View style={pop.style}>
-      <Button
-        label={props.label()}
-        onPress={props.onPress}
-        disabled={props.sending()}
-        size="sm"
-      />
+      <Button label={props.label()} onPress={props.onPress} disabled={props.sending()} size="sm" class="h-8 rounded-xl px-3" />
     </View>
   );
 }
@@ -266,46 +232,48 @@ function SendButton(props: { sending: () => boolean; label: () => string; onPres
 export function Composer() {
   const target = () => targetBotId();
   const hasDraft = () => draft().trim().length > 0;
+  const open = () => hasDraft() || target() !== null;
   const sendLabel = () =>
     sending() ? "派活中…" : routePlan()?.intent === "rule" ? "记下" : routePlan()?.intent === "automate" ? "建自动化" : "派活";
-  // 草稿或点名变了就重新向 /route 要一次分工预判（store 里 180ms 防抖 + 防旧结果回写）
   effect(() => {
     previewRouteSoon(draft(), target());
   });
   return (
-    <View class="shrink-0 px-5 pb-3 pt-1">
-      <View class="overflow-hidden rounded-md border border-border bg-card transition-colors duration-200 ease-out hover:border-foreground/20 focus-within:border-ring">
-        <View class="h-11 flex-row items-center gap-2.5 ps-3.5 pe-2">
-          <Text
-            class="shrink-0 text-subhead font-semibold leading-none text-signal-ink"
-            style={{ fontFamily: MONO }}
-          >
-            ›
-          </Text>
-
-          <Input
-            ref={composerRef}
-            testID="dispatch"
-            value={draft()}
-            onChange={({ value }) => draft.set(value)}
-            onSubmit={() => {
-              void dispatch();
-            }}
-            submitBehavior="submit"
-            returnKeyType="send"
-            placeholder="派一个活…"
-            class="h-10 min-w-0 flex-1 bg-transparent px-0 text-body text-foreground placeholder:text-faint"
-          />
-
-          <If when={hasDraft()} else={<Kbd label="⏎" class="me-1" />}>
-            <SendButton sending={sending} label={sendLabel} onPress={() => void dispatch()} />
-          </If>
+    <View class="shrink-0 px-4 pb-2.5 pt-3.5">
+      <View class="flex-row items-center justify-between pb-2">
+        <View class="flex-row items-center gap-1.5">
+          <Icon name="breeze-spark" class="size-3.5 tint-signal-ink" />
+          <Text class="text-small font-semibold text-foreground">派个新活</Text>
         </View>
+        <Text class="text-caption text-faint">回车派出</Text>
+      </View>
 
-        <If when={hasDraft() || target() !== null}>
-          <RouteBar />
+      <View class="flex-row items-center gap-2 rounded-2xl border border-border/60 bg-secondary/60 px-3 py-1.5 transition-colors duration-150 focus-within:border-signal/40 focus-within:bg-secondary">
+        <Icon name="breeze-send" class="size-4 shrink-0 tint-signal-ink" />
+        <Input
+          ref={composerRef}
+          testID="dispatch"
+          value={draft()}
+          onChange={({ value }) => draft.set(value)}
+          onSubmit={() => {
+            void dispatch();
+          }}
+          submitBehavior="submit"
+          returnKeyType="send"
+          placeholder="说一句话，交给你的团队…"
+          class="h-9 min-w-0 flex-1 bg-transparent px-0 text-body text-foreground placeholder:text-faint"
+        />
+        <If when={hasDraft()} else={<Kbd label="↵" />}>
+          <SendButton sending={sending} label={sendLabel} onPress={() => void dispatch()} />
         </If>
       </View>
+
+      <Collapsible
+        open={open()}
+        reveal
+        revealSpring={{ stiffness: 320, damping: 30 }}
+        content={<RouteBar />}
+      />
     </View>
   );
 }
