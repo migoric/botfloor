@@ -354,6 +354,14 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **验证**：`nsh check` 0 错 0 unknown class；`nsh test` **48/48**（零回归）；无 `invalid value for style` warning；6 张截图（`screenshot-v26-*` 纯色底 / `screenshot-v27-*` 氛围底，浅任务+此刻、深此刻；`nsh.json` 临时 dark 验完已还原，`git diff nsh.json` 为空）。
 - **苹果 UI 专家复评**：**8.5/10**——加了氛围底后玻璃「透光可见」（对比 v26 纯色底有真实材质层次），深色氛围底解决了 v25/v26「近纯黑显扁平」的短板；上轮「零视觉收益」结论撤回。氛围底克制、浅色达可感知上限不宜再加浓、深色收益最大。建议**保留全量提交不回退**（氛围底已提供材质语境，局部回退反造成割裂），后续仅两项微调：浅色 alpha .09→.06、玻璃面板补极轻内高光。
 
+## v28「去选中轨」——移除「AI 工具味」的 2px 竖线（分支 `experiment/liquid-glass`）
+
+用户反馈「选中的左侧竖线是不是太 AI 了」。判断：2px 选中轨是 Linear / Cursor / Vercel 那套 AI 工具侧栏的符号，macOS 原生侧栏（Finder / Mail / Settings）从不用；且 v24 加了玻璃底后，竖线成了第二重强调、用力过猛。
+
+- **移除**：侧栏 6 处 `SELECT_RAIL`（`absolute start-0 w-[2px] bg-foreground`）+ 任务列表 1 处同类 `scale-y` 竖线。选中态改由玻璃底 / 淡灰底 + 边框 + 加粗字重表达——macOS 原生语义。
+- **保留**：inspector 审批卡橙线（`bg-approval`）、session 失败红线（`bg-destructive`）——这两处是语义色竖线（标记「等你批准」/「失败」），不是选中轨。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**；`screenshot-v28-tasks.png`。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v23（此刻工作台：协作时间线 + Liquid Glass 导航层 + 可中断弹簧）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
@@ -546,6 +554,7 @@ screenshot-v26-dark-now.png      此刻（深色，v26）：纯色底玻璃
 screenshot-v27-tasks.png         任务工作区（v27）：可折射氛围底 + 玻璃，材质层次可辨
 screenshot-v27-now.png           此刻（v27）：冷暖光晕让玻璃透光可见
 screenshot-v27-dark-now.png      此刻（深色，v27）：深色氛围底解决扁平感
+screenshot-v28-tasks.png         任务工作区（v28）：去选中轨，玻璃底+字重表达选中
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。

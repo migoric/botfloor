@@ -46,9 +46,6 @@ const ROW = "w-full flex-row items-center transition-all duration-200 ease-out";
 
 const SECTION_LABEL = "text-caption font-semibold tracking-[0.02em] text-sidebar-muted-foreground";
 
-/** 选中行的左侧墨轨：2px 竖线，从上下各内缩 8pt，安静地标出「你在这里」 */
-const SELECT_RAIL = "absolute start-0 top-2 bottom-2 w-[2px] rounded-full bg-foreground";
-
 /**
  * 「此刻」入口（v23 产品核心）：排在最前，它是打开应用该先看到的——团队正在发生什么，
  * 而不是一张任务清单。在飞 / 待批的数量直接写在副标题里，不用点进去才知道忙不忙。
@@ -65,9 +62,6 @@ function NowEntry() {
         selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
-      <If when={selected()}>
-        <View class={SELECT_RAIL} />
-      </If>
       <View
         class={`size-8 shrink-0 items-center justify-center rounded-sm transition-colors duration-200 ${
           selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
@@ -107,9 +101,6 @@ function HiveEntry() {
         selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
-      <If when={selected()}>
-        <View class={SELECT_RAIL} />
-      </If>
       <View
         class={`size-8 shrink-0 items-center justify-center rounded-sm transition-colors duration-200 ${
           selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
@@ -168,9 +159,6 @@ function GovernanceEntry() {
         selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
-      <If when={selected()}>
-        <View class={SELECT_RAIL} />
-      </If>
       <View
         class={`size-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-200 ${
           selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
@@ -210,9 +198,6 @@ function AutomationEntry() {
         selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
-      <If when={selected()}>
-        <View class={SELECT_RAIL} />
-      </If>
       <View
         class={`size-7 shrink-0 items-center justify-center rounded-sm transition-colors duration-200 ${
           selected() ? "bg-foreground/[0.07]" : "bg-foreground/[0.04]"
@@ -261,9 +246,6 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
         selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
-      <If when={selected()}>
-        <View class={SELECT_RAIL} />
-      </If>
       <Icon
         name={props.icon}
         class={`size-4 transition-colors duration-200 ${
@@ -329,9 +311,6 @@ function BotRow(props: { bot: () => Bot }) {
         selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
-      <If when={selected()}>
-        <View class={SELECT_RAIL} />
-      </If>
       <BotAvatar hue={bot().hue} mood={mood()} name={bot().name} size="md" surface="ink" />
       <View class="min-w-0 flex-1 flex-col gap-1">
         <Text

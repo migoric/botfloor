@@ -97,13 +97,6 @@ function TaskRow(props: { task: () => Task; index: number }) {
         selected() ? "bg-foreground/[0.055]" : "hover:bg-foreground/[0.035] active:bg-foreground/[0.06]"
       }`}
     >
-      {/* 选中的墨轨：安静的 2px 竖线，不是橙色高亮 */}
-      <View
-        class={`absolute start-0 top-2 bottom-2 w-[2px] rounded-full bg-foreground transition-transform duration-300 ease-out ${
-          selected() ? "scale-y-100" : "scale-y-0"
-        }`}
-        style={{ transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)" }}
-      />
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
         <Text class={`truncate text-body leading-[1.4] text-foreground ${emphasize() ? "font-semibold" : ""}`}>
