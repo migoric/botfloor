@@ -40,8 +40,8 @@ export function GlassButton(props: {
   const disabled = () => props.disabled ?? false;
   const shadow = () => {
     if (disabled()) return "none";
-    if (variant() === "primary") return "0 4px 12px -3px rgba(11, 127, 107, 0.28), inset 0 1px 0 rgba(255,255,255,0.16)";
-    if (variant() === "secondary") return "0 1px 2px rgba(13, 52, 43, 0.04)";
+    if (variant() === "primary") return "0 1px 2px rgba(15, 35, 28, 0.14), inset 0 1px 0 rgba(255,255,255,0.14)";
+    if (variant() === "secondary") return "0 1px 2px rgba(22, 28, 25, 0.04)";
     return "none";
   };
   return (

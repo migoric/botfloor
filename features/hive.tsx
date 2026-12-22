@@ -78,39 +78,40 @@ function BotCard(props: { bot: () => HiveBotDto; index: number }) {
         testID={`hive-cell-${bot().id}`}
         accessibilityLabel={`${bot().name} ${bot().role}`}
         onPress={() => focusHiveBot(selected() ? null : bot().id)}
-        class={`w-[216px] flex-col items-stretch gap-2.5 rounded-[20px] border p-3.5 text-left transition-all ${
+        class={`w-[218px] flex-col items-stretch gap-2.5 rounded-[18px] border p-4 text-left transition-all ${
           selected()
-            ? "border-signal/45 bg-accent/55"
-            : "border-border/50 bg-card hover:border-signal/25"
+            ? "border-foreground/20 bg-card"
+            : "border-border/70 bg-card hover:border-border"
         }`}
         style={{
           transitionTimingFunction: CSS_SPRING.hover,
           boxShadow: selected()
-            ? "0 8px 24px -8px rgba(11,127,107,0.18)"
+            ? "0 8px 22px -8px rgba(22, 28, 25, 0.14)"
             : SHADOW_CARD,
         }}
       >
-        <View class="flex-row items-center gap-2.5">
-          <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size="md" />
-          <View class="min-w-0 flex-1 gap-0.5">
-            <Text class="truncate text-body font-semibold leading-5 text-foreground" style={{ numberOfLines: 1 }}>
-              {bot().name}
-            </Text>
-            <Text class="truncate text-caption leading-4 text-muted-foreground" style={{ numberOfLines: 1 }}>
-              {bot().role}
-            </Text>
+        <View class="flex-row items-start justify-between">
+          <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size="lg" />
+          <View class="flex-row items-center gap-1 pt-1">
+            <View class={`size-1.5 rounded-full ${bot().status === "idle" ? "bg-faint/50" : STATUS_DOT[bot().status]}`} />
+            <Text class={`text-caption ${bot().status === "idle" ? "text-faint" : STATUS_TEXT[bot().status]}`}>{statusLabel()}</Text>
           </View>
         </View>
 
-        <Text class="h-[34px] text-small leading-[17px] text-muted-foreground" style={{ numberOfLines: 2 }}>
-          {bot().brief || bot().role}
-        </Text>
-
-        <View class="flex-row items-center justify-between pt-0.5">
-          <View class="flex-row items-center gap-1.5">
-            <View class={`size-1.5 rounded-full ${bot().status === "idle" ? "bg-faint/50" : STATUS_DOT[bot().status]}`} />
-            <Text class={`text-caption ${STATUS_TEXT[bot().status]}`}>{statusLabel()}</Text>
+        <View class="gap-0.5">
+          <View class="flex-row items-baseline gap-1.5">
+            <Text class="text-body font-semibold leading-5 text-foreground">{bot().name}</Text>
+            <Text class="min-w-0 truncate text-caption leading-4 text-muted-foreground" style={{ numberOfLines: 1 }}>
+              {bot().role}
+            </Text>
           </View>
+          <Text class="h-[34px] text-small leading-[17px] text-muted-foreground" style={{ numberOfLines: 2 }}>
+            {bot().brief || bot().role}
+          </Text>
+        </View>
+
+        <View class="flex-row items-center justify-between border-t border-border/60 pt-2">
+          <Text class="text-caption text-faint">独立上下文</Text>
           <Text class="text-caption tabular-nums text-faint">{`经手 ${bot().stats.total}`}</Text>
         </View>
       </BaseButton>
@@ -124,7 +125,7 @@ function HiveHeader() {
     <View class="shrink-0 px-6 pb-4 pt-4">
       <View class="flex-row items-center gap-4">
         <View class="min-w-0 flex-1 gap-1">
-          <Text class="text-caption font-medium tracking-[0.04em] text-signal-ink">HIVE · 蜂巢调度台</Text>
+          <Text class="text-caption text-faint">HIVE · 蜂巢调度台</Text>
           <View class="flex-row items-baseline gap-3">
             <Text class="text-[26px] font-semibold leading-8 tracking-[-0.025em] text-foreground">专员名册</Text>
             <Text class="text-small text-muted-foreground">
@@ -136,17 +137,17 @@ function HiveHeader() {
         <BaseButton
           testID="hive-new-bot"
           onPress={() => openBotForm()}
-          class="h-9 flex-row items-center gap-1.5 rounded-full border border-border/60 bg-card px-3.5 transition-transform hover:bg-secondary/50"
-          style={{ transitionTimingFunction: CSS_SPRING.press, boxShadow: SHADOW_CARD }}
+          class="h-8 flex-row items-center gap-1 rounded-lg border border-border bg-card px-3 transition-colors hover:bg-secondary/60"
+          style={{ transitionTimingFunction: CSS_SPRING.press }}
         >
-          <Icon name="breeze-plus" class="size-3.5 tint-signal-ink" />
+          <Icon name="breeze-plus" class="size-3.5 tint-muted-foreground" />
           <Text class="text-small font-medium text-foreground">新建专员</Text>
         </BaseButton>
 
         <BaseButton
           testID="quick-open-hive"
           onPress={() => openQuick()}
-          class="h-9 flex-row items-center rounded-full bg-primary px-4 transition-transform"
+          class="h-8 flex-row items-center rounded-lg bg-primary px-3.5 transition-transform"
           style={{ transitionTimingFunction: CSS_SPRING.press }}
         >
           <Text class="text-small font-medium text-primary-foreground">快捷派活</Text>
@@ -164,7 +165,7 @@ function TaskLine(props: { task: () => Task; showBot?: boolean }) {
     <BaseButton
       testID={`hive-task-${t().id}`}
       onPress={() => openTaskFromHive(t().id)}
-      class="w-full flex-row items-center gap-2.5 rounded-2xl bg-secondary/35 px-3 py-2.5 transition-colors duration-150 hover:bg-secondary/70 active:bg-selected"
+      class="w-full flex-row items-center gap-2.5 rounded-xl border border-border/50 bg-background/50 px-3 py-2 transition-colors duration-150 hover:bg-secondary/60 active:bg-selected"
     >
       <If when={props.showBot !== false}>
         <BotAvatar hue={bot()?.hue ?? 1} mood={waiting() ? "waiting" : "idle"} name={bot()?.name} size="sm" />
@@ -221,7 +222,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         </BaseButton>
       </View>
 
-      <View class="flex-row items-center gap-3 rounded-2xl bg-secondary/40 p-3.5">
+      <View class="flex-row items-center gap-3 py-1">
         <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size="lg" />
         <View class="min-w-0 flex-1 gap-1">
           <Text class="truncate text-title font-semibold leading-7 tracking-[-0.02em] text-foreground">
@@ -245,7 +246,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         <View class="flex-row flex-wrap gap-1.5">
           <Each of={bot().skills.length > 0 ? bot().skills : ["通用文本"]} key={(s) => s}>
             {(skill) => (
-              <Text class="rounded-full bg-accent/70 px-2.5 py-0.5 text-caption font-medium text-signal-ink">
+              <Text class="rounded-md border border-border/70 bg-card px-2 py-0.5 text-caption font-medium text-foreground">
                 {skill()}
               </Text>
             )}
@@ -269,14 +270,14 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         </View>
       </View>
 
-      <View class="flex-row items-center gap-2 rounded-xl bg-done/10 px-3 py-2">
+      <View class="flex-row items-center gap-2 py-0.5">
         <View class={`size-1.5 shrink-0 rounded-full ${bot().trust === "approval" ? "bg-approval" : "bg-done"}`} />
         <Text class="min-w-0 flex-1 text-small leading-relaxed text-muted-foreground">{trustText()}</Text>
       </View>
 
-      <View class="gap-2">
+      <View class="gap-2 border-t border-border/60 pt-4">
         <Text class="text-small font-semibold text-muted-foreground">助手设置</Text>
-        <View class="gap-2 rounded-2xl bg-secondary/35 px-3.5 py-3">
+        <View class="gap-2.5">
           <View class="flex-row items-center gap-2">
             <Text class="w-[52px] shrink-0 text-caption text-faint">智能体</Text>
             <Text class="min-w-0 flex-1 truncate text-small text-foreground">{`${AGENT_LABEL[bot().agent] ?? bot().agent} · 推理${EFFORT_LABEL[bot().effort] ?? bot().effort}`}</Text>
@@ -348,18 +349,18 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         </If>
       </View>
 
-      <View class="flex-row gap-2">
-        <View class="min-w-0 flex-1 gap-0.5 rounded-2xl bg-secondary/40 px-3 py-2.5">
-          <Text class="text-caption text-faint">经手任务</Text>
-          <Text class="text-subhead font-semibold tabular-nums text-foreground">{bot().stats.total}</Text>
+      <View class="flex-row gap-6 border-y border-border/60 py-3">
+        <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+          <Text class="text-caption text-faint">经手</Text>
+          <Text class="text-small font-semibold tabular-nums text-foreground">{bot().stats.total}</Text>
         </View>
-        <View class="min-w-0 flex-1 gap-0.5 rounded-2xl bg-secondary/40 px-3 py-2.5">
+        <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
           <Text class="text-caption text-faint">完成</Text>
-          <Text class="text-subhead font-semibold tabular-nums text-foreground">{bot().stats.done}</Text>
+          <Text class="text-small font-semibold tabular-nums text-foreground">{bot().stats.done}</Text>
         </View>
-        <View class="min-w-0 flex-1 gap-0.5 rounded-2xl bg-secondary/40 px-3 py-2.5">
+        <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
           <Text class="text-caption text-faint">tokens</Text>
-          <Text class="text-subhead font-semibold tabular-nums text-foreground">{formatTokens(bot().stats.tokens)}</Text>
+          <Text class="text-small font-semibold tabular-nums text-foreground">{formatTokens(bot().stats.tokens)}</Text>
         </View>
       </View>
 
@@ -399,13 +400,12 @@ function HiveAside() {
     list().find((b) => b.id === hiveFocus()) ?? (list()[0] as HiveBotDto);
 
   return (
-    <View class="w-[328px] shrink-0 border-s border-border/45 bg-card/65 backdrop-blur-xl">
+    <View class="w-[328px] shrink-0 border-s border-border/70 bg-card">
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={14}>
         <View class="px-5 pb-10 pt-4">
           <If when={hiveFocus() !== null} else={
             <View testID="hive-live" class="gap-5">
               <View class="gap-1">
-                <Text class="text-caption font-medium tracking-[0.04em] text-signal-ink">ACTIVITY</Text>
                 <Text class="text-title font-semibold tracking-[-0.02em] text-foreground">此刻的动态</Text>
               </View>
 

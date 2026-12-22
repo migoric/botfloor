@@ -76,7 +76,7 @@ function buildCommands(): Cmd[] {
     group: "动作",
     label: "快捷派活…",
     icon: "breeze-send",
-    hint: "⇧ ⌘ Space",
+    hint: "Shift ⌘ Space",
     run: () => {
       closePalette();
       openQuick();
@@ -87,7 +87,7 @@ function buildCommands(): Cmd[] {
     group: "动作",
     label: "派活…",
     icon: "breeze-spark",
-    hint: "⇧ ⌘ K",
+    hint: "Shift ⌘ K",
     run: () => {
       closePalette();
       focusComposer();
@@ -276,7 +276,7 @@ export function Palette() {
       onOpenChange={(e) => {
         if (!e.open) closePalette();
       }}
-      backdropClass="bg-black/20 backdrop-blur-[6px]"
+      backdropClass="bg-black/30"
       accessibilityLabel="命令面板"
       class="relative mx-auto mt-[92px] w-[540px] overflow-hidden rounded-[26px] border border-border/60 bg-popover"
     >

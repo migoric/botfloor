@@ -179,7 +179,7 @@ export function BotForm() {
       onOpenChange={(e) => {
         if (!e.open) closeBotForm();
       }}
-      backdropClass="bg-black/20 backdrop-blur-[6px]"
+      backdropClass="bg-black/30"
       accessibilityLabel={editing() ? "编辑专员" : "新建 bot"}
       class="relative m-auto w-[560px] max-w-[94%]"
     >

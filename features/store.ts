@@ -1255,7 +1255,6 @@ export function botMood(botId: string): BotMood {
   const mine = tasks().filter((t) => t.botId === botId);
   if (mine.some((t) => t.state === "needs_approval")) return "waiting";
   if (mine.some((t) => t.state === "running" || t.state === "queued")) return "working";
-  if (mine.some((t) => t.state === "failed")) return "failed";
   return "idle";
 }
 

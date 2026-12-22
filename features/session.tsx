@@ -45,10 +45,10 @@ export function ModeSwitch() {
     void x.spring(detailMode() === "doc" ? 0 : SEG_W, { stiffness: 420, damping: 32, mass: 0.8 });
   });
   return (
-    <View class="relative h-8 flex-row items-center rounded-full bg-secondary/80 p-0.5">
-      {/* 滑块：白瓷胶囊 + 柔和投影，原生弹簧位移 */}
+    <View class="relative h-8 flex-row items-center rounded-lg bg-secondary p-0.5">
+      {/* 滑块：白瓷小块 + 柔和投影，原生弹簧位移 */}
       <View
-        class="absolute left-0.5 top-0.5 h-7 w-[50px] rounded-full bg-card"
+        class="absolute left-0.5 top-0.5 h-7 w-[50px] rounded-md bg-card"
         style={{
           translate: [x, 0],
           pointerEvents: "none",
@@ -451,9 +451,12 @@ export function FailureBlock(props: { task: () => Task }) {
   const needsLogin = () => /登录|login/i.test(task().error ?? "");
   const enter = riseIn({ distance: 10, duration: 360 });
   return (
-    <View class="gap-3 rounded-[20px] border border-destructive/20 bg-destructive/[0.05] p-5" style={enter.style}>
+    <View class="gap-3 rounded-[18px] border border-border bg-card p-5" style={enter.style}>
       <View class="gap-1.5">
-        <Text class="text-small font-semibold text-failed">失败原因</Text>
+        <View class="flex-row items-center gap-2">
+          <View class="size-2 shrink-0 rounded-full bg-failed" />
+          <Text class="text-small font-semibold text-foreground">失败原因</Text>
+        </View>
         <Text class="min-w-0 text-body leading-[1.7] text-foreground">{cleanErrorText(task().error)}</Text>
       </View>
 
@@ -484,7 +487,7 @@ export function FailureBlock(props: { task: () => Task }) {
 function ParticipantChip(props: { bot: () => Bot | undefined }) {
   const bot = () => props.bot();
   return (
-    <View class="flex-row items-center gap-1.5 rounded-full border border-border/60 bg-secondary/45 py-1 pe-2.5 ps-1.5">
+    <View class="flex-row items-center gap-1.5 rounded-lg border border-border/60 bg-card py-0.5 pe-2.5 ps-1">
       <BotAvatar hue={bot()?.hue ?? 1} mood="idle" name={bot()?.name} size="sm" />
       <Text class="text-small font-medium text-foreground">{bot()?.name ?? "助手"}</Text>
       <Text class="text-caption text-faint">{bot()?.role ?? ""}</Text>

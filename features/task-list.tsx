@@ -46,12 +46,12 @@ function TaskRow(props: { task: () => Task; index: number }) {
   const enter = springRise({ delay: waveDelay(props.index, 24), distance: 8 });
 
   const row = (
-    <View class="px-2.5 pb-1" style={enter.style}>
+    <View class="px-2.5 pb-0.5" style={enter.style}>
       <BaseButton
         testID={`task-${task().id}`}
         onPress={() => selectedId.set(task().id)}
-        class={`w-full flex-row items-center gap-2.5 rounded-2xl px-2.5 py-2.5 text-left transition-all duration-200 ${
-          selected() ? "bg-selected" : "hover:bg-secondary/55 active:bg-accent/60"
+        class={`w-full flex-row items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors duration-150 ${
+          selected() ? "bg-selected" : "hover:bg-secondary/70"
         }`}
       >
         <BotAvatar
@@ -71,7 +71,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
             <Text class="shrink-0 text-caption leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
             <Text class="shrink-0 text-caption leading-4 text-faint">·</Text>
             <Text
-              class={`min-w-0 flex-1 truncate text-caption leading-4 ${task().state === "failed" ? "text-failed" : "text-faint"}`}
+              class={`min-w-0 flex-1 truncate text-caption leading-4 ${task().state === "failed" ? "text-muted-foreground" : "text-faint"}`}
               style={{ numberOfLines: 1 }}
             >
               {summaryOf(task())}
@@ -84,9 +84,6 @@ function TaskRow(props: { task: () => Task; index: number }) {
             when={waiting()}
             else={
               <View class="flex-row items-center gap-1.5">
-                <If when={task().state === "running"}>
-                  <View class="size-1.5 rounded-full bg-signal animate-pulse" />
-                </If>
                 <If when={task().state === "failed"}>
                   <View class="size-1.5 rounded-full bg-failed" />
                 </If>
@@ -94,8 +91,9 @@ function TaskRow(props: { task: () => Task; index: number }) {
               </View>
             }
           >
-            <View class="rounded-full bg-approval/10 px-2 py-0.5">
-              <Text class="text-[10px] font-semibold leading-4 text-approval">待批</Text>
+            <View class="flex-row items-center gap-1">
+              <View class="size-1.5 rounded-full bg-approval" />
+              <Text class="text-caption font-medium leading-4 text-approval">待批</Text>
             </View>
           </If>
         </View>
@@ -138,15 +136,12 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
   const amber = () => props.id === "approval";
   return (
     <If when={rows().length > 0}>
-      <View class="pt-3">
-        <View class="h-6 flex-row items-center gap-2 px-5 pb-1">
-          <If when={amber()}>
-            <View class="size-1.5 rounded-full bg-approval" />
-          </If>
-          <Text class={`shrink-0 text-caption font-semibold ${amber() ? "text-approval" : "text-muted-foreground"}`}>
+      <View class="pt-3.5">
+        <View class="h-6 flex-row items-center gap-1.5 px-4 pb-1">
+          <Text class={`shrink-0 text-caption font-medium ${amber() ? "text-approval" : "text-muted-foreground"}`}>
             {props.title}
           </Text>
-          <Text class={`shrink-0 text-caption tabular-nums ${amber() ? "text-approval" : "text-faint"}`}>
+          <Text class="shrink-0 text-caption tabular-nums text-faint">
             {rows().length}
           </Text>
         </View>
@@ -186,11 +181,8 @@ function Empty() {
   return (
     <If when={visibleTasks().length === 0 && connection() !== "connecting"}>
       <View class="items-center px-6 py-14" style={enter.style}>
-        <View class="size-11 items-center justify-center rounded-2xl bg-secondary/70">
-          <Text class="text-subhead text-muted-foreground">∅</Text>
-        </View>
-        <Text class="mt-3 text-body font-semibold text-foreground">{searching() ? "没有匹配的任务" : "这里还没有任务"}</Text>
-        <Text class="mt-1 text-center text-small leading-relaxed text-muted-foreground">
+        <Text class="text-body font-semibold text-foreground">{searching() ? "没有匹配的任务" : "这里还没有任务"}</Text>
+        <Text class="mt-1.5 text-center text-small leading-relaxed text-muted-foreground">
           {searching() ? "换个关键词，或者清空搜索" : "在上面的输入框派一个活，它会出现在这里"}
         </Text>
       </View>

@@ -21,7 +21,7 @@ export function glassAtmosphere(): string {
 export const SETTLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 export const SNAP: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
-/** 柔和弥散阴影（带一点点青绿调，不发灰发脏） */
-export const SHADOW_CARD = "0 1px 2px rgba(13, 52, 43, 0.04), 0 6px 20px -6px rgba(13, 52, 43, 0.07)";
-export const SHADOW_LIFT = "0 2px 4px rgba(13, 52, 43, 0.05), 0 14px 32px -8px rgba(13, 52, 43, 0.11)";
-export const SHADOW_FLOAT = "0 8px 24px -6px rgba(13, 52, 43, 0.12), 0 32px 72px -16px rgba(13, 52, 43, 0.22)";
+/** 柔和中性阴影：轻而短，像纸落在桌面上，不带彩色光晕 */
+export const SHADOW_CARD = "0 1px 2px rgba(22, 28, 25, 0.04), 0 4px 14px -6px rgba(22, 28, 25, 0.05)";
+export const SHADOW_LIFT = "0 2px 4px rgba(22, 28, 25, 0.05), 0 12px 28px -8px rgba(22, 28, 25, 0.10)";
+export const SHADOW_FLOAT = "0 8px 24px -6px rgba(18, 24, 21, 0.12), 0 28px 64px -16px rgba(18, 24, 21, 0.22)";

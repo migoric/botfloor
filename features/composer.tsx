@@ -79,21 +79,21 @@ function RouteBar() {
   };
 
   return (
-    <View class="mt-2.5 gap-2 rounded-2xl bg-secondary/55 p-2.5">
+    <View class="mt-2.5 gap-2 border-t border-border/70 pt-2.5">
       <View class="flex-row flex-wrap items-center gap-x-2 gap-y-1.5">
         <If when={target() !== undefined}>
           <View
             testID="composer-target-chip"
-            class="h-6 shrink-0 flex-row items-center gap-1 rounded-full bg-accent ps-2.5 pe-1"
+            class="h-6 shrink-0 flex-row items-center gap-1 rounded-md bg-secondary ps-2.5 pe-1"
           >
-            <Text class="text-small font-medium text-signal-ink">{`点名交给 ${target()?.name ?? ""}`}</Text>
+            <Text class="text-small font-medium text-foreground">{`点名交给 ${target()?.name ?? ""}`}</Text>
             <BaseButton
               testID="composer-target-clear"
               accessibilityLabel="取消点名"
               onPress={() => setTargetBot(null)}
-              class="size-4 shrink-0 items-center justify-center rounded-full hover:bg-signal/15"
+              class="size-4 shrink-0 items-center justify-center rounded-md hover:bg-foreground/10"
             >
-              <Icon name="breeze-x" class="size-3 tint-signal-ink" />
+              <Icon name="breeze-x" class="size-3 tint-muted-foreground" />
             </BaseButton>
           </View>
         </If>
@@ -239,17 +239,8 @@ export function Composer() {
     previewRouteSoon(draft(), target());
   });
   return (
-    <View class="shrink-0 px-4 pb-2.5 pt-3.5">
-      <View class="flex-row items-center justify-between pb-2">
-        <View class="flex-row items-center gap-1.5">
-          <Icon name="breeze-spark" class="size-3.5 tint-signal-ink" />
-          <Text class="text-small font-semibold text-foreground">派个新活</Text>
-        </View>
-        <Text class="text-caption text-faint">回车派出</Text>
-      </View>
-
-      <View class="flex-row items-center gap-2 rounded-2xl border border-border/60 bg-secondary/60 px-3 py-1.5 transition-colors duration-150 focus-within:border-signal/40 focus-within:bg-secondary">
-        <Icon name="breeze-send" class="size-4 shrink-0 tint-signal-ink" />
+    <View class="shrink-0 px-4 pb-3 pt-3.5">
+      <View class="flex-row items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-1.5 transition-colors duration-150 focus-within:border-signal/45 focus-within:bg-card">
         <Input
           ref={composerRef}
           testID="dispatch"

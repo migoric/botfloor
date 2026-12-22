@@ -19,8 +19,7 @@ import { Rail } from "./features/rail";
 import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
-import { Icon, type IconName } from "./ui/icon";
-import { surfaceAtmosphere, SHADOW_CARD } from "./ui/atmosphere";
+import { SHADOW_CARD } from "./ui/atmosphere";
 import { CSS_SPRING, SPRING } from "./ui/motion";
 import {
   botFilter,
@@ -79,26 +78,28 @@ const SECTION_NAME: Record<string, string> = {
 function ContextAction(props: {
   testID: string;
   label: string;
-  icon: IconName;
   onPress: () => void;
-  primary?: boolean;
+  kind?: "plain" | "outline" | "primary";
 }) {
+  const kind = () => props.kind ?? "plain";
   return (
     <BaseButton
       testID={props.testID}
       onPress={props.onPress}
-      class={`h-9 flex-row items-center gap-1.5 rounded-full px-3.5 transition-all ${
-        props.primary
-          ? "bg-primary/10 hover:bg-primary/15"
-          : "border border-border/60 bg-card/80 hover:bg-card"
+      class={`h-8 flex-row items-center justify-center rounded-lg px-3 transition-all ${
+        kind() === "primary"
+          ? "bg-primary hover:opacity-95"
+          : kind() === "outline"
+            ? "border border-border bg-card hover:bg-secondary/70"
+            : "hover:bg-foreground/[0.05]"
       }`}
-      style={{
-        transitionTimingFunction: CSS_SPRING.press,
-        boxShadow: props.primary ? undefined : "0 1px 2px rgba(13,52,43,0.04)",
-      }}
+      style={{ transitionTimingFunction: CSS_SPRING.press }}
     >
-      <Icon name={props.icon} class={`size-4 ${props.primary ? "tint-signal-ink" : "tint-muted-foreground"}`} />
-      <Text class={`text-small font-medium ${props.primary ? "text-signal-ink" : "text-foreground"}`}>
+      <Text
+        class={`text-small font-medium ${
+          kind() === "primary" ? "text-primary-foreground" : kind() === "plain" ? "text-muted-foreground" : "text-foreground"
+        }`}
+      >
         {props.label}
       </Text>
     </BaseButton>
@@ -108,50 +109,32 @@ function ContextAction(props: {
 function ContextBar() {
   const section = () => SECTION_NAME[view()] ?? "任务工作台";
   return (
-    <TitleBar class="h-14 shrink-0 flex-row items-center gap-3 px-5" style={{ backgroundColor: "transparent" }}>
-      <View class="min-w-0 flex-1 flex-row items-baseline gap-2">
+    <TitleBar class="h-[52px] shrink-0 flex-row items-center gap-2 px-5" style={{ backgroundColor: "transparent" }}>
+      <View class="min-w-0 flex-1 flex-row items-center gap-2.5">
         <Text class="text-subhead font-semibold tracking-[-0.01em] text-foreground">{section()}</Text>
-        <Text class="text-caption text-faint">·</Text>
-        <Text class="truncate text-small text-muted-foreground">
-          {view() === "tasks"
-            ? "一句话交给小助，自动分给合适的专员"
-            : view() === "hive"
-              ? "每位专员独立上下文，各司其职"
-              : view() === "automations"
-                ? "到点自己开工，结果落回任务列表"
-                : view() === "now"
-                  ? "团队正在推进的事与等你拍板的决定"
-                  : "工具分级、记忆分层、行为可追溯"}
-        </Text>
       </View>
 
-      <ContextAction testID="market-open" label="助手市场" icon="breeze-store" onPress={() => openMarket()} />
-      <ContextAction testID="bot-new" label="新专员" icon="breeze-plus" onPress={() => openBotForm()} />
-      <ContextAction
-        testID="quick-open-top"
-        label="快捷派活"
-        icon="breeze-send"
-        primary
-        onPress={() => openQuick()}
-      />
+      <ContextAction testID="market-open" label="助手市场" onPress={() => openMarket()} />
+      <ContextAction testID="bot-new" label="新专员" kind="outline" onPress={() => openBotForm()} />
+      <ContextAction testID="quick-open-top" label="快捷派活" kind="primary" onPress={() => openQuick()} />
     </TitleBar>
   );
 }
 
-/** 任务工作区：左浮板（派活 + 筛选 + 软任务流 + 专员筛选脚），右浮板（详情画布） */
+/** 任务工作区：左浮板（派活 + 筛选 + 任务流 + 专员筛选脚），右浮板（详情画布） */
 function TasksWorkspace() {
   const roster = () => bots().filter((b) => b.kind !== "router").slice(0, 6);
   return (
-    <View class="min-h-0 flex-1 flex-row gap-4 px-5 pb-5 pt-1">
+    <View class="min-h-0 flex-1 flex-row gap-4 px-5 pb-5 pt-0.5">
       <View
-        class="w-[352px] shrink-0 flex-col overflow-hidden rounded-[22px] border border-border/50 bg-card"
+        class="w-[348px] shrink-0 flex-col overflow-hidden rounded-[18px] border border-border/70 bg-card"
         style={{ boxShadow: SHADOW_CARD }}
       >
         <Composer />
         <Toolbar />
         <TaskList />
-        <View class="shrink-0 gap-2 rounded-b-[22px] bg-secondary/35 px-4 py-2.5">
-          <View class="flex-row flex-wrap items-center gap-1.5">
+        <View class="shrink-0 gap-2 border-t border-border/60 px-3.5 py-2.5">
+          <View class="flex-row flex-wrap items-center gap-1">
             <Each of={roster()} key={(b) => b.id}>
               {(b) => {
                 const active = () => botFilter() === b().id;
@@ -159,14 +142,12 @@ function TasksWorkspace() {
                   <BaseButton
                     testID={`roster-filter-${b().id}`}
                     onPress={() => botFilter.set(active() ? null : b().id)}
-                    class={`h-6 flex-row items-center rounded-full px-2.5 transition-all ${
-                      active()
-                        ? "bg-primary"
-                        : "bg-card/80 border border-border/60 hover:bg-accent/60"
+                    class={`h-6 flex-row items-center rounded-md px-2 transition-all ${
+                      active() ? "bg-secondary" : "hover:bg-secondary/60"
                     }`}
                     style={{ transitionTimingFunction: CSS_SPRING.press }}
                   >
-                    <Text class={`text-caption leading-4 ${active() ? "font-medium text-primary-foreground" : "text-muted-foreground"}`}>
+                    <Text class={`text-caption leading-4 ${active() ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
                       {b().name}
                     </Text>
                   </BaseButton>
@@ -181,7 +162,7 @@ function TasksWorkspace() {
       </View>
 
       <View
-        class="min-w-0 flex-1 flex-col overflow-hidden rounded-[22px] border border-border/50 bg-card"
+        class="min-w-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-border/70 bg-card"
         style={{ boxShadow: SHADOW_CARD }}
       >
         <Inspector />
@@ -278,11 +259,6 @@ function DesktopApp() {
 
   return (
     <View class="relative flex-1 flex-row bg-background">
-      {/* 环境晨雾光晕：铺在最底层，让白瓷卡有空气感 */}
-      <View
-        class="absolute inset-0"
-        style={{ backgroundImage: surfaceAtmosphere(), pointerEvents: "none" }}
-      />
       <Rail />
       <View class="relative min-w-0 flex-1 flex-col">
         <ContextBar />

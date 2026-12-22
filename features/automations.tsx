@@ -46,9 +46,8 @@ function ScheduleRow(props: { item: () => AutomationDto; index: number }) {
       class="flex-row items-center gap-4 rounded-[20px] border border-border/50 bg-card px-4 py-3.5"
       style={{ ...enter.style, boxShadow: SHADOW_CARD }}
     >
-      <View class={`w-[112px] shrink-0 items-center rounded-2xl px-3 py-2.5 ${on() ? "bg-accent/70" : "bg-secondary/60"}`}>
-        <Icon name="breeze-clock" class={`mb-1 size-4 ${on() ? "tint-signal-ink" : "tint-muted-foreground"}`} />
-        <Text class={`text-small font-semibold leading-5 ${on() ? "text-signal-ink" : "text-faint"}`} style={{ fontFamily: MONO }}>
+      <View class="w-[108px] shrink-0">
+        <Text class={`text-small font-semibold leading-5 ${on() ? "text-foreground" : "text-faint"}`} style={{ fontFamily: MONO }}>
           {a().human}
         </Text>
       </View>
@@ -110,7 +109,7 @@ export function AutomationsView() {
     <View class="min-h-0 flex-1 flex-col bg-transparent">
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={12}>
         <View class="mx-auto w-full max-w-[920px] px-8 pb-16 pt-5">
-          <Text class="text-caption font-medium tracking-[0.04em] text-signal-ink">AUTOMATIONS · 定时任务</Text>
+          <Text class="text-caption text-faint">AUTOMATIONS · 定时任务</Text>
           <Text class="mt-1.5 text-hero font-semibold tracking-[-0.03em] text-foreground">时刻表</Text>
           <Text class="mt-2 max-w-[620px] text-body leading-relaxed text-muted-foreground">
             说一句「每天早上 9 点，……」，到点 superdesk 自己派活，结果落回任务列表。
@@ -121,9 +120,6 @@ export function AutomationsView() {
             style={{ boxShadow: SHADOW_CARD }}
           >
             <View class="flex-row items-center gap-3">
-              <View class="size-8 items-center justify-center rounded-xl bg-accent/80">
-                <Icon name="breeze-clock" class="size-4 tint-signal-ink" />
-              </View>
               <Input
                 testID="automation-input"
                 value={automationDraft()}
@@ -134,7 +130,7 @@ export function AutomationsView() {
                 submitBehavior="submit"
                 returnKeyType="send"
                 placeholder="比如：每天早上 9 点，把昨天的工作区改动汇总成几句话发给我"
-                class="h-10 min-w-0 flex-1 rounded-xl bg-secondary/50 px-3 text-body text-foreground placeholder:text-faint"
+                class="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background/50 px-3 text-body text-foreground placeholder:text-faint"
               />
               <Button
                 testID="automation-create"
@@ -148,7 +144,7 @@ export function AutomationsView() {
             <If when={automationPreview() !== null}>
               <View
                 testID="automation-preview"
-                class="flex-row flex-wrap items-center gap-x-6 gap-y-2 rounded-2xl bg-accent/45 px-3.5 py-2.5"
+                class="flex-row flex-wrap items-center gap-x-6 gap-y-2 rounded-xl bg-secondary/60 px-3.5 py-2.5"
               >
                 <View class="min-w-0 flex-row items-center gap-2">
                   <Text class="text-caption text-muted-foreground">做什么</Text>
@@ -173,11 +169,8 @@ export function AutomationsView() {
           <If
             when={list().length > 0}
             else={
-              <View testID="automation-empty" class="mt-6 items-center rounded-[22px] border border-border/40 bg-card/70 px-8 py-14">
-                <View class="size-11 items-center justify-center rounded-2xl bg-accent/70">
-                  <Icon name="breeze-clock" class="size-5 tint-signal-ink" />
-                </View>
-                <Text class="mt-3 text-subhead font-semibold text-foreground">时刻表还是空的</Text>
+              <View testID="automation-empty" class="mt-6 items-center rounded-[22px] border border-border/60 bg-card px-8 py-14">
+                <Text class="text-subhead font-semibold text-foreground">时刻表还是空的</Text>
                 <Text class="mt-1.5 max-w-[420px] text-center text-small leading-relaxed text-muted-foreground">
                   在上面说一句「每天早上 9 点，把昨天的工作区改动汇总成几句话发给我」，听出时间就会建一条。
                 </Text>

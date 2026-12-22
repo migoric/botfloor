@@ -362,6 +362,16 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **保留**：inspector 审批卡橙线（`bg-approval`）、session 失败红线（`bg-destructive`）——这两处是语义色竖线（标记「等你批准」/「失败」），不是选中轨。
 - **验证**：`nsh check` 0 错；`nsh test` **48/48**；`screenshot-v28-tasks.png`。
 
+## v33「手作玩偶感与去模板化」—— Q 版软陶玩偶角色原生微动画与暖纸排版收敛
+
+v32 骨架和动线顺了，但背景径向光晕、英文营销眉标、KPI 胶囊灰盒、彩色胶囊/图标方砖泛滥，一眼看仍有「AI 模板味」。v33 不改测试契约与功能动线，专门做**去模板化**与**有手作温度的角色系统**：
+
+- **去 AI 味视觉收敛**（`theme.json`、`ui/atmosphere.ts`、`ui/badge.tsx`、`App.tsx`、`features/*.tsx`）：撤掉全局面层 radial 青蓝光晕、英文眉标装饰（保留测试要求的 `HIVE · 蜂巢调度台` 并降为弱字）、4 枚 KPI 胶囊盒（改上下发丝线夹住的横排指标带）、彩色胶囊状态徽章（改纯色小圆点 + 状态文字）与成片的图标灰方砖。浅色改暖白纸面（`background #f4f4f1` / `card #ffffff` / `sidebar #ecece7`），青碧 `#0b7f6b` 只留作主按钮、滑块选中与极少数点睛；文字对比度全部 ≥ 4.5:1。详情结果区改发丝线分隔的白纸面文档排版；失败原因去粉底盒改白卡 + 红圆点（`FailureBlock`）；列表失败摘要不再整行飘红。
+- **7 只软陶玩偶角色 + 原生 GIF 微动画**（`ui/avatar.tsx`、`ui/brand.tsx`、`assets/avatars/<role>-<mood>.gif` 共 28 枚）：小助软陶小狗（绿头巾与嫩芽）、小研玳瑁眼镜猫（黄铜放大镜）、小墨贝雷帽猫（羽毛笔）、小操围裙小狗（赤陶指示棒）、小码雾蓝卫衣猫（小笔电）、小翻耳机垂耳兔、以及瓷白小机器人兜底。以同一张风格参考图 AI 生成 1024 软陶材质原图，统一清洗 alpha 连通域与边缘杂点、缩至 160×160 透明画布，按状态输出循环 GIF：`idle` 缓慢呼吸（2.56s）、`working` 轻快小跳（1s）、`waiting` 轻轻歪头等你拍板（2.56s）、`failed` 摇头 0.48s 后安静停住。直接站在纸面上，不套彩色方块底；`botMood` 只反映当前在忙/待批/空闲，不再因为历史失败让整列头像常亮红点摇头。
+- **NSH 原生 `<Image>` 缓存踩坑记录**：原生层 `<Image>` 在热重载后忽略 `src` 更新，且挂 `motion.style` 或仅靠外层 `<Each>` 重建时，多个同尺寸 Image 会复用同一份离屏位图（整屏头像全变成小狗）。有效解法是**给 `<Image>` 透传 `key` 属性**（`<Image {...({ key: assetKey() } as Record<string, string>)} ... />`，值随 `${role}-${mood}-${size}` 变化），同时**不在 Image 或其容器上挂无限 `motion.style`**，交给 GIF 原生逐帧循环。
+- **浮层与字形细节**：macOS `Dialog` 在独立原生窗口层渲染，`backdrop-blur` 会把桌面壁纸糊成青绿色斑——快捷派活、命令面板、助手市场、新建专员浮层统一改哑光遮罩 `bg-black/30`（去掉 blur）。字体不含 `⇧` 字形导致显示成怪符号，界面快捷键提示统一改 `Shift ⌘ Space` / `Shift ⌘ K`。深色主题主色调深为 `#38b39a` 去荧光感，深松墨底色 `#121615` 下玩偶透明边缘干净无白边。
+- **验证**：`nsh check` 0 错；`nsh test` **48/48**（未改动任何测试断言）；浅 / 深色冷启动实机截图验收（1280×840）：`screenshot-v33-tasks.png`、`screenshot-v33-flow.png`、`screenshot-v33-hive.png`、`screenshot-v33-now.png`、`screenshot-v33-quick.png`、`screenshot-v33-dark-tasks.png`、`screenshot-v33-dark-hive.png`。
+
 ## v32「清风工作台 · Breeze」—— 重排产品动线与空气感弹簧动效
 
 v31 的浓墨暖纸、硬网格与纯字符符号太「重」也太像账簿，缺少清新感与呼吸感。v32 不在 v31 上修边，而是把**产品动线、交互 UI、材质色彩、动效体系**四位一体重做：

@@ -87,10 +87,10 @@ function TeamCard(props: { team: () => MarketTeamDto; index?: number }) {
           {(b, i) => (
             <View class="flex-row items-center gap-2">
               <BotAvatar hue={b().hue ?? 4} mood="idle" name={b().name} size="sm" />
-              <View class="w-[64px] shrink-0 flex-row items-center gap-1">
+              <View class="w-[70px] shrink-0 flex-row items-center gap-1">
                 <Text class="min-w-0 truncate text-small font-medium text-foreground">{b().name}</Text>
                 <If when={i() === 0}>
-                  <Text class="shrink-0 rounded-full bg-accent px-1.5 text-[10px] leading-4 font-semibold text-signal-ink">组长</Text>
+                  <Text class="shrink-0 text-[10px] leading-4 text-muted-foreground">组长</Text>
                 </If>
               </View>
               <Text class="min-w-0 flex-1 truncate text-small text-muted-foreground">{b().brief || b().role}</Text>
@@ -180,7 +180,7 @@ export function MarketPanel() {
       onOpenChange={(e) => {
         if (!e.open) closeMarket();
       }}
-      backdropClass="bg-black/20 backdrop-blur-[6px]"
+      backdropClass="bg-black/30"
       accessibilityLabel="助手市场"
       class="relative m-auto w-[760px] max-w-[94%]"
     >

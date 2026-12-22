@@ -168,7 +168,7 @@ function TemplateChips() {
                 quickDraft.set(tpl().prompt);
                 quickRef()?.focus();
               }}
-              class="h-8 flex-row items-center gap-1.5 rounded-full border border-border/60 bg-card px-3 transition-colors duration-150 hover:border-signal/35 hover:bg-accent/40"
+              class="h-8 flex-row items-center gap-1.5 rounded-lg border border-border/70 bg-card px-2.5 transition-colors duration-150 hover:bg-secondary/60"
             >
               <Text class="text-small font-medium text-foreground">{tpl().label}</Text>
               <Text class="text-caption text-faint">{tpl().prompt.slice(0, 12)}…</Text>
@@ -242,21 +242,17 @@ export function QuickPanel() {
       onOpenChange={(e) => {
         if (!e.open) closeQuick();
       }}
-      backdropClass="bg-black/20 backdrop-blur-[6px]"
+      backdropClass="bg-black/30"
       accessibilityLabel="快捷派活"
       class="relative mx-auto mt-[64px] w-[92%] max-w-[620px] overflow-hidden rounded-[26px] border border-border/60 bg-popover md:mt-[84px]"
     >
       <View class="w-full flex-col" style={{ ...pop.style, boxShadow: SHADOW_FLOAT }}>
 
         <View class="flex-row items-center gap-3 px-5 pb-1 pt-4">
-          <View class="size-9 items-center justify-center rounded-xl bg-primary">
-            <Icon name="breeze-send" class="size-4 tint-primary-foreground" />
-          </View>
           <View class="min-w-0 flex-1 flex-col gap-0.5">
-            <Text class="text-body font-semibold tracking-[-0.01em] text-foreground">快捷派活</Text>
-            <Text class="text-caption text-faint">一句话丢给团队，自动分工；需要拍板的地方停下来等你</Text>
+            <Text class="text-subhead font-semibold tracking-[-0.01em] text-foreground">快捷派活</Text>
           </View>
-          <Kbd label="⇧ ⌘ Space" />
+          <Kbd label="Shift ⌘ Space" />
           <BaseButton
             testID="quick-close"
             accessibilityLabel="关闭快捷派活"
@@ -268,7 +264,7 @@ export function QuickPanel() {
         </View>
 
         <View class="px-5 pb-1 pt-2">
-          <View class="overflow-hidden rounded-2xl border border-border/70 bg-secondary/45 transition-colors duration-150 focus-within:border-signal/40 focus-within:bg-card">
+          <View class="overflow-hidden rounded-xl border border-border bg-card transition-colors duration-150 focus-within:border-signal/40">
             <View class="min-h-[54px] flex-row items-center gap-2.5 px-4">
               <Input
                 ref={quickRef}
@@ -314,7 +310,7 @@ export function QuickPanel() {
           <Text class="min-w-0 flex-1 truncate text-caption text-faint">
             ⏎ 派活 · 「以后……」记成规矩 · 「每天早上 9 点……」建自动化 · esc 关闭
           </Text>
-          <Text class="shrink-0 text-caption text-faint">NSH 原生浮层</Text>
+          <Text class="shrink-0 text-caption text-faint">superdesk</Text>
         </View>
       </View>
     </Dialog>

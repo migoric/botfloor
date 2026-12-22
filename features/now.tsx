@@ -130,10 +130,10 @@ function ActiveCard(props: { task: () => Task; index: number }) {
   );
 }
 
-const STARTERS: { text: string; icon: "breeze-spark" | "breeze-check-circle" | "role-translator" }[] = [
-  { text: "帮我调研 NSH 的动效写法，整理成周报", icon: "breeze-spark" },
-  { text: "把昨天的进展汇总成几句话发给我", icon: "breeze-check-circle" },
-  { text: "翻译一段英文并润色", icon: "role-translator" },
+const STARTERS: { text: string }[] = [
+  { text: "帮我调研 NSH 的动效写法，整理成周报" },
+  { text: "把昨天的进展汇总成几句话发给我" },
+  { text: "翻译一段英文并润色" },
 ];
 
 function EmptyNow() {
@@ -149,13 +149,14 @@ function EmptyNow() {
             <View style={springRise({ delay: i() * 50, distance: 10 }).style}>
               <BaseButton
                 onPress={() => draft.set(s().text)}
-                class="min-w-[220px] flex-1 flex-col items-start gap-3 rounded-[20px] border border-border/50 bg-card p-4 text-left transition-all"
+                class="min-w-[230px] flex-1 flex-col items-start justify-between gap-4 rounded-2xl border border-border/70 bg-card p-4 text-left transition-all hover:border-border"
                 style={{ transitionTimingFunction: CSS_SPRING.hover, boxShadow: SHADOW_CARD }}
               >
-                <View class="size-8 items-center justify-center rounded-xl bg-accent/70">
-                  <Icon name={s().icon} class="size-4 tint-signal-ink" />
-                </View>
                 <Text class="text-small font-medium leading-relaxed text-foreground">{s().text}</Text>
+                <View class="w-full flex-row items-center justify-between">
+                  <Text class="text-caption text-faint">点一下填进输入框</Text>
+                  <Text class="text-small text-muted-foreground">↗</Text>
+                </View>
               </BaseButton>
             </View>
           )}
@@ -191,9 +192,6 @@ function ComposerBar() {
         style={{ boxShadow: SHADOW_CARD }}
       >
         <View class="flex-row items-center gap-3">
-          <View class="size-9 items-center justify-center rounded-xl bg-accent/70">
-            <Icon name="breeze-send" class="size-4 tint-signal-ink" />
-          </View>
           <Input
             testID="now-dispatch"
             value={draft()}
@@ -210,7 +208,7 @@ function ComposerBar() {
           <Button label="派活" size="md" disabled={!canSend()} onPress={() => void dispatch()} />
         </View>
       </View>
-      <Text class="mt-1.5 text-center text-caption text-faint">Shift+⌘+Space 随时唤起快捷派活 · 需要你拍板时会自动浮上来</Text>
+      <Text class="mt-2 text-center text-caption text-faint">Shift ⌘ Space 快捷派活</Text>
     </View>
   );
 }
@@ -223,14 +221,11 @@ export function NowView() {
     <View class="min-h-0 flex-1 flex-col bg-transparent">
       <Scroll class="min-h-0 flex-1">
         <View class="mx-auto w-full max-w-[920px] px-8 pb-6 pt-4">
-          <View class="flex-row items-center justify-between pb-2">
-            <View class="gap-1.5">
-              <Text class="text-caption font-medium tracking-[0.04em] text-signal-ink">DESK · 指挥台</Text>
-              <Text class="text-[30px] font-semibold leading-9 tracking-[-0.03em] text-foreground">此刻</Text>
-            </View>
-            <View class="flex-row items-center gap-2 rounded-full border border-border/50 bg-card px-3.5 py-2">
-              <View class={`size-2 rounded-full ${online() ? "bg-done" : "bg-failed"}`} />
-              <Text class="text-small font-medium text-muted-foreground">
+          <View class="flex-row items-end justify-between pb-3">
+            <Text class="text-[30px] font-semibold leading-9 tracking-[-0.03em] text-foreground">此刻</Text>
+            <View class="flex-row items-center gap-1.5 pb-1">
+              <View class={`size-1.5 rounded-full ${online() ? "bg-done" : "bg-failed"}`} />
+              <Text class="text-small text-muted-foreground">
                 {online() ? (active().length > 0 ? `${active().length} 件事在推进` : "团队待命") : "未连接"}
               </Text>
             </View>
@@ -248,10 +243,9 @@ export function NowView() {
           </If>
 
           <If when={done().length > 0}>
-            <View class="mt-6 rounded-[20px] border border-border/40 bg-card/65 p-3">
-              <View class="flex-row items-baseline gap-2 px-2 pb-1.5 pt-1">
+            <View class="mt-8 border-t border-border/70 pt-4">
+              <View class="flex-row items-baseline gap-2 px-3 pb-1.5">
                 <Text class="text-small font-semibold text-muted-foreground">最近结果</Text>
-                <Text class="text-caption text-faint">点一条去详情看全文</Text>
               </View>
               <Each of={done()} key={(t) => t.id}>
                 {(t) => <DoneRow task={t()} />}

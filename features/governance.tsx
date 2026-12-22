@@ -4,11 +4,11 @@ import { SHADOW_CARD } from "../ui/atmosphere";
 import { auditData, gatewayPolicy, memoryData } from "./store";
 import type { AuditDto, GatewayPolicyDto, MemoryDto } from "./api";
 
-const LEVEL_CHIP: Record<string, string> = {
-  L0: "bg-done/10 text-done",
-  L1: "bg-tone-blue-bg text-tone-blue-ink",
-  L2: "bg-approval/10 text-approval",
-  L3: "bg-destructive/10 text-destructive",
+const LEVEL_TEXT: Record<string, string> = {
+  L0: "text-done",
+  L1: "text-foreground",
+  L2: "text-approval",
+  L3: "text-destructive",
 };
 
 const TIER_LABEL: Record<string, string> = {
@@ -32,10 +32,8 @@ function SectionCard(props: { index: string; label: string; note: string; testID
       class="rounded-[22px] border border-border/50 bg-card p-5"
       style={{ boxShadow: SHADOW_CARD }}
     >
-      <View class="mb-4 flex-row items-center gap-3">
-        <View class="size-7 items-center justify-center rounded-lg bg-secondary">
-          <Text class="text-caption font-semibold tabular-nums text-muted-foreground" style={{ fontFamily: MONO }}>{props.index}</Text>
-        </View>
+      <View class="mb-4 flex-row items-baseline gap-2.5 border-b border-border/60 pb-3">
+        <Text class="text-caption font-medium tabular-nums text-faint" style={{ fontFamily: MONO }}>{props.index}</Text>
         <Text class="text-body font-semibold text-foreground">{props.label}</Text>
         <View class="flex-1" />
         <Text class="text-caption text-faint">{props.note}</Text>
@@ -46,11 +44,11 @@ function SectionCard(props: { index: string; label: string; note: string; testID
 }
 
 function ToolChip(props: { name: string; level: string }) {
-  const tone = () => LEVEL_CHIP[props.level] ?? "bg-secondary text-foreground";
+  const tone = () => LEVEL_TEXT[props.level] ?? "text-foreground";
   return (
-    <View class={`flex-row items-center gap-1.5 rounded-full px-2.5 py-1 ${tone()}`}>
-      <Text class="text-caption font-bold" style={{ fontFamily: MONO }}>{props.level}</Text>
-      <Text class="text-caption font-medium">{props.name}</Text>
+    <View class="flex-row items-center gap-1.5 rounded-md border border-border/70 bg-card px-2 py-1">
+      <Text class={`text-caption font-semibold ${tone()}`} style={{ fontFamily: MONO }}>{props.level}</Text>
+      <Text class="text-caption text-muted-foreground">{props.name}</Text>
     </View>
   );
 }
@@ -70,7 +68,7 @@ function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
             <Each of={Object.entries(p()?.levels ?? {}).slice()} key={(row) => row[0]}>
               {(row) => (
                 <View class="flex-row items-center gap-3">
-                  <Text class={`w-6 text-caption font-bold ${LEVEL_CHIP[row()[0]] ?? "text-foreground"}`} style={{ fontFamily: MONO }}>{row()[0]}</Text>
+                  <Text class={`w-6 text-caption font-semibold ${LEVEL_TEXT[row()[0]] ?? "text-foreground"}`} style={{ fontFamily: MONO }}>{row()[0]}</Text>
                   <Text class="min-w-0 flex-1 text-small leading-snug text-muted-foreground">{row()[1]}</Text>
                 </View>
               )}
@@ -149,7 +147,7 @@ export function GovernancePanel() {
     <Scroll class="min-h-0 flex-1 bg-transparent" testID="governance-scroll">
       <View class="mx-auto w-full max-w-[880px] gap-4 px-8 pb-14 pt-5">
         <View class="mb-2 gap-2">
-          <Text class="text-caption font-medium tracking-[0.04em] text-signal-ink">GOVERNANCE · 策略层</Text>
+          <Text class="text-caption text-faint">GOVERNANCE · 策略层</Text>
           <Text class="text-hero font-semibold tracking-[-0.03em] text-foreground">准则与边界</Text>
           <Text class="text-body leading-relaxed text-muted-foreground">
             工具分级、记忆分层、行为记录——都是 superdesk 上真实执行的策略，模型无权自评。

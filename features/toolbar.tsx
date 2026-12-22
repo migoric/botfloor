@@ -2,7 +2,6 @@ import { createMotion, Text, View } from "nsh";
 import { Button as BaseButton, Input, Tab, Tabs } from "nsh/base";
 import { Icon } from "../ui/icon";
 import { CSS_SPRING } from "../ui/motion";
-import { SHADOW_CARD } from "../ui/atmosphere";
 import { botById, botFilter, filter, query, refresh, searchRef, setFilter, visibleTasks, type FilterId } from "./store";
 
 /**
@@ -29,9 +28,9 @@ export function Toolbar() {
         <Tabs
           orientation="horizontal"
           accessibilityLabel="任务筛选"
-          class="h-9 min-w-0 flex-1 flex-row items-center rounded-xl bg-secondary/70 p-1"
-          indicatorClass="inset-y-1 rounded-lg bg-card"
-          indicatorStyle={{ boxShadow: SHADOW_CARD }}
+          class="h-8 min-w-0 flex-1 flex-row items-center rounded-lg bg-secondary p-0.5"
+          indicatorClass="inset-y-0.5 rounded-md bg-card"
+          indicatorStyle={{ boxShadow: "0 1px 2px rgba(22, 28, 25, 0.08)" }}
         >
           <Each of={FILTERS} key={(f) => f.id}>
             {(f) => {
@@ -44,10 +43,10 @@ export function Toolbar() {
                     botFilter.set(null);
                     setFilter(f().id);
                   }}
-                  class="h-7 flex-1 flex-row items-center justify-center rounded-lg"
+                  class="h-7 flex-1 flex-row items-center justify-center rounded-md"
                   style={{ transitionTimingFunction: CSS_SPRING.press }}
                 >
-                  <Text class={`text-small leading-4 ${on() ? "font-semibold text-signal-ink" : "text-muted-foreground"}`}>
+                  <Text class={`text-small leading-4 ${on() ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
                     {f().label}
                   </Text>
                 </Tab>
@@ -63,7 +62,7 @@ export function Toolbar() {
             void spin.play({ duration: 420, keyframes: { rotate: [0, 360] } });
             void refresh();
           }}
-          class="size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-secondary/40 transition-transform hover:bg-secondary"
+          class="size-8 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-secondary"
         >
           <View style={spin.style}>
             <Icon name="breeze-refresh" class="size-4 tint-muted-foreground" />
@@ -71,22 +70,22 @@ export function Toolbar() {
         </BaseButton>
       </View>
 
-      <View class="mt-2 flex-row items-center justify-between px-1">
+      <View class="mt-2 flex-row items-center justify-between px-0.5">
         <Text class="text-caption tabular-nums text-faint">{count()}</Text>
         <If when={filter() !== "all" || botFilter() !== null}>
-          <Text class="text-caption text-signal-ink">已筛选</Text>
+          <Text class="text-caption text-muted-foreground">筛选中</Text>
         </If>
       </View>
 
-      <View class="mt-1.5 h-9 w-full flex-row items-center gap-2 rounded-xl bg-secondary/45 px-3 transition-colors duration-150 focus-within:bg-secondary">
+      <View class="mt-1.5 h-8 w-full flex-row items-center gap-2 rounded-lg border border-border/60 bg-transparent px-2.5 transition-colors duration-150 focus-within:border-signal/40 focus-within:bg-background/50">
         <Icon name="breeze-search" class="size-3.5 shrink-0 tint-muted-foreground" />
         <Input
           ref={searchRef}
           testID="search"
           value={query()}
           onChange={({ value }) => query.set(value)}
-          placeholder="搜索标题或内容"
-          class="h-9 min-w-0 flex-1 bg-transparent px-0 text-small text-foreground placeholder:text-faint"
+          placeholder="搜索"
+          class="h-8 min-w-0 flex-1 bg-transparent px-0 text-small text-foreground placeholder:text-faint"
         />
         <If when={query().length > 0}>
           <BaseButton
