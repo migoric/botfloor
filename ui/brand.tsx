@@ -9,11 +9,11 @@ export function BrandMark(props?: { tone?: "seal" | "adaptive" }) {
   const adaptive = () => props?.tone === "adaptive";
   return (
     <View
-      class={`relative size-[24px] shrink-0 items-center justify-center rounded-[6px] bg-foreground ${
+      class={`relative size-[24px] shrink-0 items-center justify-center rounded-sm bg-foreground ${
         adaptive() ? "" : ""
       }`}
     >
-      <Text class="text-[12px] font-bold leading-none tracking-[-0.02em] text-background">B</Text>
+      <Text class="text-small font-bold leading-none tracking-[-0.02em] text-background">B</Text>
       <View class="absolute right-[3px] top-[3px] size-[4px] rounded-full bg-signal" />
     </View>
   );

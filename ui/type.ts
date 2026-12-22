@@ -5,4 +5,4 @@
 export const MONO = "ui-monospace, 'SF Mono', 'SFMono-Regular', Menlo, Monaco, monospace";
 
 /** 分区小标题：小、半粗、灰；left 上配一枚 6px 的墨/信号方块做「刻度」 */
-export const EYEBROW = "text-[10.5px] font-semibold text-faint";
+export const EYEBROW = "text-caption font-semibold text-faint";

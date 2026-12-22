@@ -14,9 +14,9 @@ export function Kbd(props: { label: string; tone?: "paper" | "ink" | "solid"; cl
   const ink = () => (props.tone === "ink" ? "text-sidebar-muted-foreground" : props.tone === "solid" ? "text-primary-foreground" : "text-faint");
   return (
     <View
-      class={`h-[19px] min-w-[19px] shrink-0 flex-row items-center justify-center rounded-[6px] border px-1.5 ${tone()} ${props.class ?? ""}`}
+      class={`h-[19px] min-w-[19px] shrink-0 flex-row items-center justify-center rounded-sm border px-1.5 ${tone()} ${props.class ?? ""}`}
       >
-      <Text class={`text-[10.5px] font-medium leading-none ${ink()}`}>
+      <Text class={`text-caption font-medium leading-none ${ink()}`}>
         {props.label}
       </Text>
     </View>

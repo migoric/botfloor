@@ -136,20 +136,20 @@ function InlineApproval(props: { task: () => Task }) {
     <If when={task().state === "needs_approval" && first() !== undefined}>
       <View
         testID={`now-approval-${task().id}`}
-        class="mt-3 overflow-hidden rounded-[10px] border border-approval/30 bg-approval/[0.06]"
+        class="mt-3 overflow-hidden rounded-md border border-approval/30 bg-approval/[0.06]"
         style={enter.style}
       >
         <View class="flex-row items-center gap-2 px-3.5 pt-3">
           <Icon name="alert" class="size-3.5 tint-approval" />
-          <Text class="text-[12px] font-medium text-approval">需要你批准</Text>
-          <Text class="ms-auto text-[11px] tabular-nums text-faint" style={{ fontFamily: MONO }}>
+          <Text class="text-small font-medium text-approval">需要你批准</Text>
+          <Text class="ms-auto text-caption tabular-nums text-faint" style={{ fontFamily: MONO }}>
             {taskCode(task().id)}
           </Text>
         </View>
         <View class="px-3.5 pb-3 pt-1.5">
-          <Text class="text-[13px] leading-5 text-foreground">{first()?.action ?? ""}</Text>
+          <Text class="text-body leading-5 text-foreground">{first()?.action ?? ""}</Text>
           <If when={first()?.command !== undefined}>
-            <Text class="mt-1 truncate text-[11px] leading-4 text-faint" style={{ fontFamily: MONO }}>
+            <Text class="mt-1 truncate text-caption leading-4 text-faint" style={{ fontFamily: MONO }}>
               {first()?.command ?? ""}
             </Text>
           </If>
@@ -176,17 +176,17 @@ function Heartbeat(props: { task: () => Task; index: number }) {
       <View
         testID={`now-task-${task().id}`}
         onPress={() => selectTask(task().id)}
-        class="-mx-2 flex-row items-start gap-3 rounded-[10px] px-2 py-3 active:bg-foreground/[0.03]"
+        class="-mx-2 flex-row items-start gap-3 rounded-md px-2 py-3 active:bg-foreground/[0.03]"
       >
         <View class="pt-0.5">
           <PulseDot state={() => task().state} />
         </View>
         <View class="min-w-0 flex-1 gap-1.5">
           <View class="flex-row items-center gap-2">
-            <Text class="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-foreground">
+            <Text class="min-w-0 flex-1 truncate text-body font-medium leading-5 text-foreground">
               {task().title}
             </Text>
-            <Text class={`shrink-0 text-[11px] font-medium ${STATE_TINT[task().state]}`}>
+            <Text class={`shrink-0 text-caption font-medium ${STATE_TINT[task().state]}`}>
               {STATE_LABEL[task().state]}
             </Text>
           </View>
@@ -194,10 +194,10 @@ function Heartbeat(props: { task: () => Task; index: number }) {
             <If when={bot() !== undefined}>
               <BotAvatar hue={bot()?.hue ?? 1} mood={task().state === "running" ? "working" : "idle"} name={bot()?.name} size="sm" />
             </If>
-            <Text class="text-[12px] text-muted-foreground">{bot()?.name ?? "小助"}</Text>
+            <Text class="text-small text-muted-foreground">{bot()?.name ?? "小助"}</Text>
             <Text class="text-faint">·</Text>
-            <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">{summaryOf(task())}</Text>
-            <Text class="shrink-0 text-[11px] tabular-nums text-faint">{elapsed(task())}</Text>
+            <Text class="min-w-0 flex-1 truncate text-small text-faint">{summaryOf(task())}</Text>
+            <Text class="shrink-0 text-caption tabular-nums text-faint">{elapsed(task())}</Text>
           </View>
           <If when={active()}>
             <View class="pt-1">
@@ -218,7 +218,7 @@ function ComposerBar() {
   return (
     <View class="px-6 pb-6 pt-3">
       <View
-        class="glass backdrop-blur-xl flex-row items-center gap-3 rounded-[14px] border border-border/60 bg-card/70 px-4 py-3"
+        class="glass backdrop-blur-xl flex-row items-center gap-3 rounded-lg border border-border/60 px-4 py-3"
       >
         <Icon name="sparkles" class="size-4 tint-faint" />
         <Input
@@ -229,17 +229,17 @@ function ComposerBar() {
           submitBehavior="submit"
           returnKeyType="send"
           placeholder="说一句话，交给你的团队…"
-          class="h-9 min-w-0 flex-1 bg-transparent text-[14px] text-foreground placeholder:text-faint"
+          class="h-9 min-w-0 flex-1 bg-transparent text-body text-foreground placeholder:text-faint"
         />
         <If when={targetBotId() !== null}>
-          <Text class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">
+          <Text class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-caption text-muted-foreground">
             已点名
           </Text>
         </If>
         <Kbd label="↵" />
         <Button label="派活" size="sm" disabled={!canSend()} onPress={() => void dispatch()} />
       </View>
-      <Text class="mt-2 px-1 text-[11px] text-faint">
+      <Text class="mt-2 px-1 text-caption text-faint">
         ⇧⌘Space 在任何地方唤起 · 需要你拍板时会自动浮上来
       </Text>
     </View>
@@ -251,11 +251,11 @@ function EmptyNow() {
   const enter = createMotion({ enter: materializeSpec(0, 8, 420) });
   return (
     <View class="flex-1 items-center justify-center px-8 pb-10" style={enter.style}>
-      <View class="size-12 items-center justify-center rounded-[14px] bg-secondary">
+      <View class="size-12 items-center justify-center rounded-lg bg-secondary">
         <Icon name="sparkles" class="size-6 tint-faint" />
       </View>
-      <Text class="mt-4 text-[18px] font-semibold tracking-[-0.02em] text-foreground">此刻没有在跑的活</Text>
-      <Text class="mt-2 max-w-[320px] text-center text-[13px] leading-6 text-muted-foreground">
+      <Text class="mt-4 text-subhead font-semibold tracking-[-0.02em] text-foreground">此刻没有在跑的活</Text>
+      <Text class="mt-2 max-w-[320px] text-center text-body leading-6 text-muted-foreground">
         说一句话派个活，团队开工后这里会显示每一步进展——需要你拍板的地方会自己浮上来。
       </Text>
     </View>
@@ -268,8 +268,8 @@ function DoneRow(props: { task: Task }) {
   return (
     <View class="flex-row items-center gap-2.5 px-6 py-2">
       <Icon name="check-circle" class="size-3 shrink-0 tint-done" />
-      <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">{t().title}</Text>
-      <Text class="shrink-0 text-[11px] text-faint">{elapsed(t())}</Text>
+      <Text class="min-w-0 flex-1 truncate text-small text-faint">{t().title}</Text>
+      <Text class="shrink-0 text-caption text-faint">{elapsed(t())}</Text>
     </View>
   );
 }
@@ -281,14 +281,14 @@ export function NowView() {
   return (
     <View class="min-h-0 flex-1 flex-col">
       {/* 顶栏：玻璃导航层，只在栅格上浮着 */}
-      <View class="glass backdrop-blur-xl flex-row items-center gap-3 border-b border-border/60 bg-card/55 px-6 py-3.5">
+      <View class="glass backdrop-blur-xl flex-row items-center gap-3 border-b border-border/60 px-6 py-3.5">
         <View>
-          <Text class="text-[17px] font-semibold leading-5 tracking-[-0.02em] text-foreground">此刻</Text>
-          <Text class="mt-0.5 text-[11px] text-muted-foreground">你的团队正在发生什么</Text>
+          <Text class="text-subhead font-semibold leading-5 tracking-[-0.02em] text-foreground">此刻</Text>
+          <Text class="mt-0.5 text-caption text-muted-foreground">你的团队正在发生什么</Text>
         </View>
         <View class="ms-auto flex-row items-center gap-2">
           <View class={`size-1.5 rounded-full ${online() ? "bg-done" : "bg-failed"}`} />
-          <Text class="text-[11px] text-muted-foreground">
+          <Text class="text-caption text-muted-foreground">
             {online() ? `${active().length} 件在推进` : "未连接"}
           </Text>
         </View>
@@ -306,9 +306,9 @@ export function NowView() {
           </View>
         </If>
         <If when={done().length > 0}>
-          <View class="mx-6 mb-3 mt-4 overflow-hidden rounded-[10px] border border-border/70 bg-card/40">
+          <View class="mx-6 mb-3 mt-4 overflow-hidden rounded-md border border-border/70 bg-card/40">
             <View class="flex-row items-center gap-2 px-4 pb-1 pt-2.5">
-              <Text class="text-[11px] font-semibold tracking-[0.01em] text-muted-foreground">刚刚完成</Text>
+              <Text class="text-caption font-semibold tracking-[0.01em] text-muted-foreground">刚刚完成</Text>
               <View class="h-px flex-1 bg-border/70" />
             </View>
             <Each of={done()} key={(t) => t.id}>

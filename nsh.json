@@ -4,6 +4,21 @@
   "version": "1.0.0",
   "build": 1,
   "theme": "theme.json",
+  "tailwind": {
+    "fontSize": {
+      "caption": [11, 1.36],
+      "small": [12, 1.42],
+      "body": [13, 1.38],
+      "subhead": [15, 1.4],
+      "title": [22, 1.27],
+      "hero": [26, 1.23]
+    },
+    "radius": {
+      "sm": 6,
+      "md": 8,
+      "lg": 12
+    }
+  },
   "window": {
     "title": "BotFloor",
     "defaultSize": {

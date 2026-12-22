@@ -19,13 +19,6 @@ export function surfaceAtmosphere(): string {
   return colorScheme() === "dark" ? SURFACE_DARK : SURFACE_LIGHT;
 }
 
-/** 侧栏的顶光：极淡，只为分出侧栏与内容面的层次，不再有骨白暖光 */
-export function sidebarSheen(): string {
-  return colorScheme() === "dark"
-    ? "linear-gradient(180deg, rgba(255,255,255,0.022) 0%, rgba(255,255,255,0) 24%)"
-    : "linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(255,255,255,0) 26%)";
-}
-
 /** 一段材料的「落定」曲线：起步快、尾巴长，不弹跳 */
 export const SETTLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 

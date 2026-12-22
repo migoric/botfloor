@@ -54,10 +54,10 @@ function SpecialLine() {
   return (
     <View testID="composer-special" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1.5">
       <Icon name={isRule() ? "hexagon" : "clock"} class="size-3.5 tint-signal-ink" />
-      <Text class="text-[12px] font-medium text-foreground">
+      <Text class="text-small font-medium text-foreground">
         {isRule() ? `记成 ${plan()?.rule?.name ?? ""} 的长期规矩` : `定时自动化 · ${plan()?.automation?.human ?? ""}`}
       </Text>
-      <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">
+      <Text class="min-w-0 flex-1 truncate text-caption text-faint">
         {isRule() ? "以后每次开工都带上" : `${plan()?.automation?.task ?? ""} · 到点自己开工`}
       </Text>
     </View>
@@ -69,7 +69,7 @@ function StepChip(props: { step: () => RouteStepDto; arrow: () => boolean }) {
     <View class="flex-row items-center gap-1">
       <View class="h-5 flex-row items-center gap-1 rounded-full bg-foreground/[0.05] px-1.5">
         <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[hueOf(props.step().botId)] ?? HUE_DOT[1]}`} />
-        <Text class="text-[12px] text-foreground">{props.step().name}</Text>
+        <Text class="text-small text-foreground">{props.step().name}</Text>
         <If when={props.step().needsApproval}>
           <View class="size-1 rounded-full bg-approval" />
         </If>
@@ -111,7 +111,7 @@ function RouteBar() {
             class="h-5 shrink-0 flex-row items-center gap-1 rounded-full bg-signal/10 ps-1.5 pe-1"
           >
             <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[target()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-            <Text class="text-[12px] font-medium text-foreground">{`点名交给 ${target()?.name ?? ""}`}</Text>
+            <Text class="text-small font-medium text-foreground">{`点名交给 ${target()?.name ?? ""}`}</Text>
             <BaseButton
               testID="composer-target-clear"
               accessibilityLabel="取消点名"
@@ -128,16 +128,16 @@ function RouteBar() {
           else={
             <If when={multi()} else={<SingleLine fallback={fallback} hasTarget={() => target() !== undefined} />}>
               <View testID="composer-plan" class="flex-row flex-wrap items-center gap-1">
-                <Text class="me-0.5 shrink-0 text-[12px] text-muted-foreground">预计分工</Text>
+                <Text class="me-0.5 shrink-0 text-small text-muted-foreground">预计分工</Text>
                 <Each of={rows()} key={(r) => String(r.i)}>
                   {(row) => <StepChip step={() => row().step} arrow={() => row().arrow} />}
                 </Each>
-                <Text class="ms-1 shrink-0 text-[10.5px] text-faint">{parallel() ? "并行" : "顺次"}</Text>
+                <Text class="ms-1 shrink-0 text-caption text-faint">{parallel() ? "并行" : "顺次"}</Text>
                 <If
                   when={approvals() > 0}
-                  else={<Text class="shrink-0 text-[10.5px] font-medium text-done">无需批准</Text>}
+                  else={<Text class="shrink-0 text-caption font-medium text-done">无需批准</Text>}
                 >
-                  <Text class="shrink-0 text-[10.5px] font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
+                  <Text class="shrink-0 text-caption font-medium text-approval">{`需 ${approvals()} 次批准`}</Text>
                 </If>
               </View>
             </If>
@@ -157,14 +157,14 @@ function RouteBar() {
           }`}
         >
           <Icon name="hexagon" class="size-3 tint-muted-foreground" />
-          <Text class="text-[10.5px] text-muted-foreground">{target() !== undefined ? "换人" : "点名"}</Text>
+          <Text class="text-caption text-muted-foreground">{target() !== undefined ? "换人" : "点名"}</Text>
         </BaseButton>
       </View>
 
       <If when={raw()?.duplicateOf !== undefined}>
         <View testID="composer-dup" class="flex-row items-center gap-1.5">
           <Icon name="alert" class="size-3 shrink-0 tint-approval" />
-          <Text class="min-w-0 flex-1 text-[12px] leading-snug text-approval">{`和正在跑的「${dupTitle()}」很像 · 可能重复开工`}</Text>
+          <Text class="min-w-0 flex-1 text-small leading-snug text-approval">{`和正在跑的「${dupTitle()}」很像 · 可能重复开工`}</Text>
         </View>
       </If>
 
@@ -185,8 +185,8 @@ function RouteBar() {
                 }`}
               >
                 <View class={`size-2 shrink-0 rounded-full ${HUE_DOT[b().hue] ?? HUE_DOT[1]}`} />
-                <Text class="text-[12px] text-foreground">{b().name}</Text>
-                <Text class="text-[10.5px] text-faint">{b().role}</Text>
+                <Text class="text-small text-foreground">{b().name}</Text>
+                <Text class="text-caption text-faint">{b().role}</Text>
               </BaseButton>
             )}
           </Each>
@@ -198,7 +198,7 @@ function RouteBar() {
             }}
             class="h-6 flex-row items-center rounded-full px-2 transition-colors duration-150 hover:bg-foreground/5 active:bg-selected"
           >
-            <Text class="text-[12px] text-muted-foreground">让小助自己分</Text>
+            <Text class="text-small text-muted-foreground">让小助自己分</Text>
           </BaseButton>
         </View>
       </If>
@@ -229,13 +229,13 @@ function SingleLine(props: { fallback: () => Bot | null; hasTarget: () => boolea
   return (
     <View class="flex-row items-center gap-1.5" style={enter.style}>
       <View class={`size-2 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-      <Text class="text-[12px] text-muted-foreground">
+      <Text class="text-small text-muted-foreground">
         {props.hasTarget() ? `按点名的来：${bot()?.name ?? ""}` : `大概交给 ${bot()?.name ?? ""}`}
       </Text>
       <If when={bot()?.acts === true}>
-        <Text class="ms-1 text-[12px] font-medium text-approval">需批准</Text>
+        <Text class="ms-1 text-small font-medium text-approval">需批准</Text>
       </If>
-      <Text class="truncate text-[10.5px] text-faint">{bot()?.role ?? ""}</Text>
+      <Text class="truncate text-caption text-faint">{bot()?.role ?? ""}</Text>
     </View>
   );
 }
@@ -274,10 +274,10 @@ export function Composer() {
   });
   return (
     <View class="shrink-0 px-5 pb-3 pt-1">
-      <View class="overflow-hidden rounded-[8px] border border-border bg-card transition-colors duration-200 ease-out hover:border-foreground/20 focus-within:border-ring">
+      <View class="overflow-hidden rounded-md border border-border bg-card transition-colors duration-200 ease-out hover:border-foreground/20 focus-within:border-ring">
         <View class="h-11 flex-row items-center gap-2.5 ps-3.5 pe-2">
           <Text
-            class="shrink-0 text-[18px] font-semibold leading-none text-signal-ink"
+            class="shrink-0 text-subhead font-semibold leading-none text-signal-ink"
             style={{ fontFamily: MONO }}
           >
             ›
@@ -294,7 +294,7 @@ export function Composer() {
             submitBehavior="submit"
             returnKeyType="send"
             placeholder="派一个活…"
-            class="h-10 min-w-0 flex-1 bg-transparent px-0 text-[13px] text-foreground placeholder:text-faint"
+            class="h-10 min-w-0 flex-1 bg-transparent px-0 text-body text-foreground placeholder:text-faint"
           />
 
           <If when={hasDraft()} else={<Kbd label="⏎" class="me-1" />}>

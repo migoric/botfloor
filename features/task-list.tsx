@@ -63,11 +63,11 @@ const HUE_DOT: Record<number, string> = {
 };
 
 const MENU_POPUP =
-  "min-w-[168px] origin-top-left rounded-[8px] border border-border bg-popover p-1 shadow-lg transition-[opacity,transform] duration-150 ease-out";
+  "min-w-[168px] origin-top-left rounded-md border border-border bg-popover p-1 shadow-lg transition-[opacity,transform] duration-150 ease-out";
 const MENU_START = "opacity-0 -translate-y-1 scale-[0.97]";
 const MENU_END = "opacity-0 scale-[0.97]";
 const MENU_ITEM =
-  "h-7 flex-row items-center rounded-[6px] px-2 text-[12px] text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
+  "h-7 flex-row items-center rounded-sm px-2 text-small text-foreground transition-colors duration-100 hover:bg-accent focus:bg-accent active:bg-selected";
 
 function StateIcon(props: { state: TaskState }) {
   if (props.state === "running") {
@@ -93,7 +93,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
       selected={selected()}
       onPress={() => selectedId.set(task().id)}
       style={enter.style}
-      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-[8px] px-3 py-2.5 transition-colors duration-200 ease-out ${
+      class={`relative w-full flex-row items-start gap-3 overflow-hidden rounded-md px-3 py-2.5 transition-colors duration-200 ease-out ${
         selected() ? "bg-foreground/[0.055]" : "hover:bg-foreground/[0.035] active:bg-foreground/[0.06]"
       }`}
     >
@@ -106,15 +106,15 @@ function TaskRow(props: { task: () => Task; index: number }) {
       />
       <StateIcon state={task().state} />
       <View class="min-w-0 flex-1 flex-col gap-1">
-        <Text class={`truncate text-[13.5px] leading-[1.4] text-foreground ${emphasize() ? "font-semibold" : ""}`}>
+        <Text class={`truncate text-body leading-[1.4] text-foreground ${emphasize() ? "font-semibold" : ""}`}>
           {task().title}
         </Text>
         <View class="flex-row items-center gap-1.5">
           <View class={`size-1.5 shrink-0 rounded-full ${HUE_DOT[bot()?.hue ?? 1] ?? HUE_DOT[1]}`} />
-          <Text class="shrink-0 text-[12.5px] leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
-          <Text class="shrink-0 text-[12.5px] leading-4 text-faint">·</Text>
+          <Text class="shrink-0 text-small leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
+          <Text class="shrink-0 text-small leading-4 text-faint">·</Text>
           <Text
-            class={`min-w-0 flex-1 truncate text-[12.5px] leading-4 ${
+            class={`min-w-0 flex-1 truncate text-small leading-4 ${
               task().state === "failed" ? "text-destructive" : "text-muted-foreground"
             }`}
           >
@@ -123,8 +123,8 @@ function TaskRow(props: { task: () => Task; index: number }) {
         </View>
       </View>
       <View class="shrink-0 items-end gap-1 pt-px">
-        <Text class="text-[11.5px] leading-[1.4] tabular-nums text-faint">{elapsed(task())}</Text>
-        <Text class="text-[11px] leading-none text-faint" style={{ fontFamily: MONO }}>
+        <Text class="text-caption leading-[1.4] tabular-nums text-faint">{elapsed(task())}</Text>
+        <Text class="text-caption leading-none text-faint" style={{ fontFamily: MONO }}>
           {taskCode(task().id)}
         </Text>
       </View>
@@ -169,11 +169,11 @@ function Section(props: { id: string; title: string; match: (t: Task) => boolean
       <View class="gap-0.5 pt-4">
         <View class="h-7 flex-row items-center gap-2 px-3">
           <View class={`size-[5px] shrink-0 rounded-[1px] ${amber() ? "bg-signal" : "bg-foreground/30"}`} />
-          <Text class={`shrink-0 text-[11.5px] font-semibold tracking-[0.01em] ${amber() ? "text-approval" : "text-muted-foreground"}`}>
+          <Text class={`shrink-0 text-caption font-semibold tracking-[0.01em] ${amber() ? "text-approval" : "text-muted-foreground"}`}>
             {props.title}
           </Text>
           <View class={`h-px min-w-2 flex-1 ${amber() ? "bg-approval/25" : "bg-border"}`} />
-          <Text class={`shrink-0 text-[11.5px] tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
+          <Text class={`shrink-0 text-caption tabular-nums ${amber() ? "font-semibold text-approval" : "text-faint"}`}>
             {rows().length}
           </Text>
         </View>
@@ -216,14 +216,14 @@ function Empty() {
     <If when={visibleTasks().length === 0 && connection() !== "connecting"}>
       <View class="items-center gap-1.5 px-6 pt-20" style={enter.style}>
         <View
-          class="mb-2 size-11 items-center justify-center rounded-[12px] bg-primary"
+          class="mb-2 size-11 items-center justify-center rounded-lg bg-primary"
         >
           <Icon name="inbox" class="size-[18px] tint-signal" />
         </View>
-        <Text class="text-[14px] font-medium text-foreground">
+        <Text class="text-body font-medium text-foreground">
           {searching() ? "没有匹配的任务" : "这里还没有任务"}
         </Text>
-        <Text class="text-center text-[13px] leading-relaxed text-muted-foreground">
+        <Text class="text-center text-body leading-relaxed text-muted-foreground">
           {searching() ? "换个关键词，或者清空搜索" : "在上面的输入框派一个活，它会出现在这里"}
         </Text>
       </View>

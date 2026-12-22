@@ -231,7 +231,7 @@ function PaletteRow(props: { cmd: () => Cmd }) {
     <BaseButton
       testID={`palette-${cmd().id}`}
       onPress={() => cmd().run()}
-      class="h-9 w-full flex-row items-center gap-2.5 rounded-[8px] px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-selected motion-reduce:active:scale-100"
+      class="h-9 w-full flex-row items-center gap-2.5 rounded-md px-2.5 transition-[background-color,transform] duration-150 ease-out hover:bg-foreground/[0.06] active:scale-[0.99] active:bg-selected motion-reduce:active:scale-100"
     >
       <If
         when={cmd().dot !== undefined}
@@ -239,9 +239,9 @@ function PaletteRow(props: { cmd: () => Cmd }) {
       >
         <View class={`size-2 shrink-0 rounded-full ${cmd().dot ?? ""}`} />
       </If>
-      <Text class="min-w-0 flex-1 truncate text-[12px] text-foreground">{cmd().label}</Text>
+      <Text class="min-w-0 flex-1 truncate text-small text-foreground">{cmd().label}</Text>
       <If when={cmd().count !== undefined}>
-        <Text class="shrink-0 text-[12px] tabular-nums text-faint">{cmd().count ?? 0}</Text>
+        <Text class="shrink-0 text-small tabular-nums text-faint">{cmd().count ?? 0}</Text>
       </If>
       <If when={cmd().hint !== undefined}>
         <Kbd label={cmd().hint ?? ""} />
@@ -277,7 +277,7 @@ export function Palette() {
       }}
       backdropClass="bg-black/25 backdrop-blur-[3px]"
       accessibilityLabel="命令面板"
-      class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-[16px] border border-border bg-popover shadow-lg"
+      class="relative mx-auto mt-[92px] w-[520px] overflow-hidden rounded-lg border border-border bg-popover shadow-lg"
     >
       <View class="w-full flex-col" style={pop.style}>
         <View class="h-px w-full bg-foreground/10" />
@@ -291,7 +291,7 @@ export function Palette() {
             onSubmit={runFirst}
             submitBehavior="submit"
             placeholder="输入命令、视图或助手…"
-            class="h-11 min-w-0 flex-1 bg-transparent px-0 text-[14px] text-foreground placeholder:text-faint"
+            class="h-11 min-w-0 flex-1 bg-transparent px-0 text-body text-foreground placeholder:text-faint"
           />
           <Kbd label="esc" />
         </View>
@@ -303,7 +303,7 @@ export function Palette() {
                 <View class="gap-0.5 pb-1.5">
                   <View class="h-7 flex-row items-center gap-1.5 px-2.5">
                     <View class="size-[5px] shrink-0 rounded-[1px] bg-foreground/25" />
-                    <Text class="text-[10.5px] font-semibold tracking-[0.02em] text-faint">{group().group}</Text>
+                    <Text class="text-caption font-semibold tracking-[0.02em] text-faint">{group().group}</Text>
                   </View>
                   <Each of={group().items} key={(c) => c.id}>
                     {(cmd) => <PaletteRow cmd={cmd} />}
@@ -314,17 +314,17 @@ export function Palette() {
 
             <If when={filteredGroups().length === 0}>
               <View class="h-[300px] items-center justify-center gap-1.5">
-                <Text class="text-[12px] font-medium text-foreground">没有匹配的命令</Text>
-                <Text class="text-[12px] text-muted-foreground">换个词试试：派活、待批准、搜索、助手的名字</Text>
+                <Text class="text-small font-medium text-foreground">没有匹配的命令</Text>
+                <Text class="text-small text-muted-foreground">换个词试试：派活、待批准、搜索、助手的名字</Text>
               </View>
             </If>
           </View>
         </Scroll>
 
         <View class="h-9 flex-row items-center gap-3 border-t border-border px-4">
-          <Text class="min-w-0 flex-1 truncate text-[10.5px] text-faint">输入筛选 · ⏎ 执行第一项 · esc 关闭</Text>
+          <Text class="min-w-0 flex-1 truncate text-caption text-faint">输入筛选 · ⏎ 执行第一项 · esc 关闭</Text>
           <If when={filter() !== "all" || botFilter() !== null}>
-            <Text class="shrink-0 text-[10.5px] text-faint">当前视图有筛选</Text>
+            <Text class="shrink-0 text-caption text-faint">当前视图有筛选</Text>
           </If>
         </View>
       </View>

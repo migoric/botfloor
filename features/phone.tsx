@@ -112,11 +112,11 @@ function PhoneTab(props: { id: FilterId; label: string }) {
       class="h-10 flex-col justify-end"
     >
       <View class="flex-row items-center gap-1">
-        <Text class={`text-[14px] transition-colors duration-200 ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>
+        <Text class={`text-body transition-colors duration-200 ${selected() ? "font-medium text-foreground" : "text-muted-foreground"}`}>
           {props.label}
         </Text>
         <If when={count() > 0}>
-          <Text class={`text-[12px] tabular-nums ${props.id === "approval" ? "text-approval" : "text-faint"}`}>
+          <Text class={`text-small tabular-nums ${props.id === "approval" ? "text-approval" : "text-faint"}`}>
             {count()}
           </Text>
         </If>
@@ -147,18 +147,18 @@ function PhoneCard(props: { task: () => Task; index: number }) {
       >
         <View class="flex-row items-center gap-2">
           <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} name={bot()?.name} size="sm" />
-          <Text class="text-[12px] font-medium text-foreground">{bot()?.name}</Text>
+          <Text class="text-small font-medium text-foreground">{bot()?.name}</Text>
           <Text class="text-xs text-faint">{bot()?.role}</Text>
           <View class="flex-1" />
           <StatusBadge state={task().state} pulse={task().state === "running"} />
         </View>
         <Text
-          class={`text-[14px] font-medium leading-snug tracking-[-0.01em] ${quiet() ? "text-muted-foreground" : "text-foreground"}`}
+          class={`text-body font-medium leading-snug tracking-[-0.01em] ${quiet() ? "text-muted-foreground" : "text-foreground"}`}
           style={{ numberOfLines: 2 }}
         >
           {task().title}
         </Text>
-        <Text class="text-[12px] tabular-nums text-faint">{metaLine(task())}</Text>
+        <Text class="text-small tabular-nums text-faint">{metaLine(task())}</Text>
       </View>
 
       <If when={task().state === "needs_approval" && firstPending() !== undefined}>
@@ -192,7 +192,7 @@ function PhoneSteps(props: { task: () => Task }) {
                 <View class={`size-[6px] rounded-full ${STEP_DOT[step().state]}`} />
               </View>
               <Text
-                class={`flex-1 truncate text-[14px] ${
+                class={`flex-1 truncate text-body ${
                   step().state === "running" || step().state === "blocked" ? "font-medium text-foreground" : "text-foreground"
                 }`}
               >
@@ -231,7 +231,7 @@ function PhoneDetail(props: { task: () => Task }) {
           class="h-10 flex-row items-center gap-0.5 rounded-md ps-1 pe-2.5 transition-colors duration-150 active:bg-selected"
         >
           <Icon name="chevron-left" class="size-5 tint-foreground" />
-          <Text class="text-[14px] text-foreground">返回</Text>
+          <Text class="text-body text-foreground">返回</Text>
         </View>
         <View class="flex-1" />
         <ModeSwitch />
@@ -246,21 +246,21 @@ function PhoneDetail(props: { task: () => Task }) {
             <View class="flex-row items-center gap-2">
               <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} name={bot()?.name} size="lg" />
               <View class="flex-1">
-                <Text class="text-[14px] font-medium text-foreground">{bot()?.name}</Text>
+                <Text class="text-body font-medium text-foreground">{bot()?.name}</Text>
                 <Text class="text-xs text-muted-foreground">{bot()?.role}</Text>
               </View>
             </View>
 
             <Text
-              class="text-[22px] font-semibold leading-[1.28] tracking-[-0.03em] text-foreground"
+              class="text-title font-semibold leading-[1.28] tracking-[-0.03em] text-foreground"
             >
               {task().title}
             </Text>
 
             <View class="gap-2">
               <View class="flex-row items-center justify-between">
-                <Text class="text-[12px] tabular-nums text-muted-foreground">{metaLine(task())}</Text>
-                <Text class="text-[12px] tabular-nums text-faint">{`${percent()}%`}</Text>
+                <Text class="text-small tabular-nums text-muted-foreground">{metaLine(task())}</Text>
+                <Text class="text-small tabular-nums text-faint">{`${percent()}%`}</Text>
               </View>
               <ProgressLine percent={percent} live={() => task().state === "running" || task().state === "queued"} />
             </View>
@@ -275,22 +275,22 @@ function PhoneDetail(props: { task: () => Task }) {
                 <View class="gap-2.5">
                   <View class="flex-row items-center gap-1.5">
                     <View class="size-1.5 animate-pulse rounded-full bg-approval" />
-                    <Text class="text-[12px] font-medium text-foreground">需要你批准</Text>
+                    <Text class="text-small font-medium text-foreground">需要你批准</Text>
                   </View>
                   <Each of={task().pending} key={(a) => a.id}>
                     {(approval) => (
                       <View class="gap-1">
                         <Text class="text-base font-medium text-foreground">{approval().action}</Text>
                         <If when={approval().detail.length > 0}>
-                          <Text class="text-[12px] leading-relaxed text-muted-foreground">{approval().detail}</Text>
+                          <Text class="text-small leading-relaxed text-muted-foreground">{approval().detail}</Text>
                         </If>
                       </View>
                     )}
                   </Each>
                 </View>
                 <View class="flex-row gap-2">
-                  <Button label="批准" size="lg" class="h-11 flex-1 text-[18px]" onPress={() => approve(task().id)} />
-                  <Button label="拒绝" size="lg" variant="secondary" class="h-11 flex-1 text-[18px]" onPress={() => reject(task().id)} />
+                  <Button label="批准" size="lg" class="h-11 flex-1 text-subhead" onPress={() => approve(task().id)} />
+                  <Button label="拒绝" size="lg" variant="secondary" class="h-11 flex-1 text-subhead" onPress={() => reject(task().id)} />
                 </View>
                 <Text class="text-xs text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
               </View>
@@ -300,15 +300,15 @@ function PhoneDetail(props: { task: () => Task }) {
               <View class="gap-2">
                 <View class="h-px bg-border" />
                 <Text class="text-xs font-medium text-faint">结果</Text>
-                <Text class="text-[14px] leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
+                <Text class="text-body leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
               </View>
             </If>
 
             <If when={task().state === "failed"}>
               <View class="gap-2">
                 <View class="h-px bg-border" />
-                <Text class="text-[12px] font-medium text-destructive">失败原因</Text>
-                <Text class="text-[14px] leading-relaxed text-foreground">{task().error}</Text>
+                <Text class="text-small font-medium text-destructive">失败原因</Text>
+                <Text class="text-body leading-relaxed text-foreground">{task().error}</Text>
               </View>
             </If>
           </View>
@@ -346,18 +346,18 @@ function PhoneComposer() {
         <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
       </If>
       <If when={specialText().length > 0}>
-        <Text testID="phone-special" class="px-1 text-[12px] font-medium text-signal-ink">{specialText()}</Text>
+        <Text testID="phone-special" class="px-1 text-small font-medium text-signal-ink">{specialText()}</Text>
       </If>
       <If when={plan() !== null} else={
         <If when={route()}>
           {(bot) => (
-            <Text class="px-1 text-[12px] text-muted-foreground">
+            <Text class="px-1 text-small text-muted-foreground">
               {`大概交给 ${bot().name}${bot().acts === true ? " · 需要你批准" : ""}`}
             </Text>
           )}
         </If>
       }>
-        <Text class="px-1 text-[12px] text-muted-foreground">
+        <Text class="px-1 text-small text-muted-foreground">
           {`预计分工 ${planText()} · ${plan()?.intent === "swarm" ? "并行" : "顺次"}${(plan()?.approvals ?? 0) > 0 ? ` · 需 ${plan()?.approvals ?? 0} 次批准` : ""}`}
         </Text>
       </If>
@@ -373,7 +373,7 @@ function PhoneComposer() {
           submitBehavior="submit"
           returnKeyType="send"
           placeholder="派一个活…"
-          class="h-10 min-w-0 flex-1 rounded-lg bg-muted px-3 text-[14px] text-foreground placeholder:text-faint"
+          class="h-10 min-w-0 flex-1 rounded-lg bg-muted px-3 text-body text-foreground placeholder:text-faint"
         />
         <Button
           label={sending() ? "派活中" : "派活"}
@@ -400,7 +400,7 @@ function PhoneHeader() {
   return (
     <View class="h-12 flex-row items-center gap-2 px-4">
       <BrandMark tone="adaptive" />
-      <Text class="text-[18px] font-semibold tracking-tight text-foreground">BotFloor</Text>
+      <Text class="text-subhead font-semibold tracking-tight text-foreground">BotFloor</Text>
       <View class="flex-1" />
       <View
         testID="phone-quick"
@@ -409,7 +409,7 @@ function PhoneHeader() {
         class="h-8 flex-row items-center gap-1.5 rounded-full bg-primary px-3 transition-colors duration-150 ease-out active:bg-primary/90"
       >
         <Icon name="zap" class="size-3.5 tint-signal" />
-        <Text class="text-[12px] font-medium text-primary-foreground">快捷派活</Text>
+        <Text class="text-small font-medium text-primary-foreground">快捷派活</Text>
       </View>
       <View
         class={`size-1.5 rounded-full ${
@@ -432,10 +432,10 @@ function PhoneList() {
 
         <If when={list().length === 0}>
           <View class="items-center gap-1.5 px-6 pt-20">
-            <Text class="text-[14px] font-medium text-foreground">
+            <Text class="text-body font-medium text-foreground">
               {connection() === "offline" ? "连不上 superdesk" : "这里还没有任务"}
             </Text>
-            <Text class="text-center text-[12px] leading-relaxed text-muted-foreground">
+            <Text class="text-center text-small leading-relaxed text-muted-foreground">
               {connection() === "offline" ? "确认服务在跑：superdesk 默认监听 8788 端口" : "在下面派一个活，它会出现在这里"}
             </Text>
           </View>

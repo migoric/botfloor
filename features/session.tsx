@@ -45,10 +45,10 @@ export function ModeSwitch() {
     void x.spring(detailMode() === "doc" ? 0 : SEG_W, { stiffness: 420, damping: 32, mass: 0.8 });
   });
   return (
-    <View class="relative h-7 flex-row items-center rounded-[8px] bg-secondary p-0.5">
+    <View class="relative h-7 flex-row items-center rounded-md bg-secondary p-0.5">
       {/* 滑块：白底 + 细影，压在两个选项下面，切换时滑到另一边 */}
       <View
-        class="absolute left-0.5 top-0.5 h-6 w-[50px] rounded-[8px] bg-raised"
+        class="absolute left-0.5 top-0.5 h-6 w-[50px] rounded-md bg-raised"
         style={{
           translate: [x, 0],
           pointerEvents: "none",
@@ -60,7 +60,7 @@ export function ModeSwitch() {
         onPress={() => setDetailMode("doc")}
         class="relative h-6 w-[50px] flex-row items-center justify-center active:scale-[0.96] transition-transform duration-150 ease-out motion-reduce:active:scale-100"
       >
-        <Text class={`text-[12px] leading-4 ${detailMode() === "doc" ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
+        <Text class={`text-small leading-4 ${detailMode() === "doc" ? "font-semibold text-foreground" : "text-muted-foreground"}`}>
           文档
         </Text>
       </View>
@@ -70,7 +70,7 @@ export function ModeSwitch() {
         class="relative h-6 w-[50px] flex-row items-center justify-center active:scale-[0.96] transition-transform duration-150 ease-out motion-reduce:active:scale-100"
       >
         <Text
-          class={`text-[12px] leading-4 ${detailMode() === "session" ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+          class={`text-small leading-4 ${detailMode() === "session" ? "font-semibold text-foreground" : "text-muted-foreground"}`}
         >
           会话
         </Text>
@@ -161,13 +161,13 @@ function ApprovalInline(props: { entry: () => SessionEntry; task: () => Task }) 
   return (
     <If when={ap() !== undefined}>
       <If when={pending()}>
-        <View class="gap-2 rounded-[8px] border border-approval/30 bg-approval/5 px-3 py-2.5">
+        <View class="gap-2 rounded-md border border-approval/30 bg-approval/5 px-3 py-2.5">
           <View class="flex-row items-center gap-1.5">
             <Icon name="alert" class="size-3.5 tint-approval" />
-            <Text class="text-[12px] font-medium leading-4 text-approval">需要你批准</Text>
+            <Text class="text-small font-medium leading-4 text-approval">需要你批准</Text>
           </View>
           <View class="flex-row items-center gap-2">
-            <Text class="min-w-0 flex-1 text-[12px] leading-relaxed text-muted-foreground">
+            <Text class="min-w-0 flex-1 text-small leading-relaxed text-muted-foreground">
               批准后 superdesk 会继续执行这一步
             </Text>
             <Button label="拒绝" variant="ghost" size={TAP_SIZE} onPress={() => reject(props.task().id)} />
@@ -181,7 +181,7 @@ function ApprovalInline(props: { entry: () => SessionEntry; task: () => Task }) 
             name={ap()?.state === "approved" ? "check-circle" : "circle-x"}
             class={ap()?.state === "approved" ? "size-3 tint-done" : "size-3 tint-failed"}
           />
-          <Text class="text-[12px] text-faint">
+          <Text class="text-small text-faint">
             {`${ap()?.state === "approved" ? "已批准" : "已拒绝"} · ${byLabel(ap()?.by)}${waitLabel(ap()?.waitedMs)}`}
           </Text>
         </View>
@@ -217,44 +217,44 @@ function EntryRow(props: { entry: () => SessionEntry; task: () => Task; index: n
       <View class="min-w-0 flex-1 gap-1.5 pb-1">
         <View class="flex-row items-center gap-2">
           <Text
-            class={`min-w-0 flex-1 text-[12px] leading-5 ${
+            class={`min-w-0 flex-1 text-small leading-5 ${
               dim() ? "text-muted-foreground" : strong() ? "font-medium text-foreground" : "text-foreground"
             }`}
           >
             {entry().label}
           </Text>
           <If when={entry().at !== null}>
-            <Text class="shrink-0 text-[10.5px] tabular-nums text-faint" style={{ fontFamily: MONO }}>
+            <Text class="shrink-0 text-caption tabular-nums text-faint" style={{ fontFamily: MONO }}>
               {formatAt(entry().at)}
             </Text>
           </If>
-          <Text class={`shrink-0 text-[12px] ${STATE_TEXT[entry().state]}`}>{STATE_LABEL[entry().state]}</Text>
+          <Text class={`shrink-0 text-small ${STATE_TEXT[entry().state]}`}>{STATE_LABEL[entry().state]}</Text>
         </View>
 
         <If when={entry().note !== null}>
-          <Text class="text-[12px] leading-relaxed text-muted-foreground">{entry().note}</Text>
+          <Text class="text-small leading-relaxed text-muted-foreground">{entry().note}</Text>
         </If>
 
         {/* Claude Code：把真正会跑的命令和目录摊开，和审批卡同一套写法 */}
         <If when={entry().command !== undefined}>
-          <View class="gap-1 rounded-[8px] border border-border/80 bg-background px-3 py-2.5">
+          <View class="gap-1 rounded-md border border-border/80 bg-background px-3 py-2.5">
             <View class="flex-row items-start gap-2">
-              <Text class="shrink-0 text-[12px] leading-[18px] text-approval" style={{ fontFamily: MONO }}>
+              <Text class="shrink-0 text-small leading-[18px] text-approval" style={{ fontFamily: MONO }}>
                 $
               </Text>
               <Text
-                class="min-w-0 flex-1 text-[12px] leading-[18px] text-foreground"
+                class="min-w-0 flex-1 text-small leading-[18px] text-foreground"
                 style={{ fontFamily: MONO, numberOfLines: 2 }}
               >
                 {entry().command ?? ""}
               </Text>
             </View>
             <View class="flex-row items-center gap-2">
-              <Text class="shrink-0 text-[10.5px] leading-[16px] text-faint" style={{ fontFamily: MONO }}>
+              <Text class="shrink-0 text-caption leading-[16px] text-faint" style={{ fontFamily: MONO }}>
                 cwd
               </Text>
               <Text
-                class="min-w-0 flex-1 truncate text-[10.5px] leading-[16px] text-muted-foreground"
+                class="min-w-0 flex-1 truncate text-caption leading-[16px] text-muted-foreground"
                 style={{ fontFamily: MONO }}
               >
                 {entry().cwd ?? ""}
@@ -264,9 +264,9 @@ function EntryRow(props: { entry: () => SessionEntry; task: () => Task; index: n
         </If>
 
         <If when={entry().output !== null && entry().output !== ""}>
-          <View class="rounded-[8px] border border-border/80 bg-background/70 px-3 py-2">
+          <View class="rounded-md border border-border/80 bg-background/70 px-3 py-2">
             <Text
-              class={`text-[12px] leading-[18px] ${entry().state === "failed" ? "text-failed" : "text-muted-foreground"}`}
+              class={`text-small leading-[18px] ${entry().state === "failed" ? "text-failed" : "text-muted-foreground"}`}
               style={{ fontFamily: MONO, numberOfLines: 8 }}
             >
               {entry().output ?? ""}
@@ -293,20 +293,20 @@ function SessionHeader(props: { session: () => AgentSession }) {
     <View class="flex-row items-center gap-2.5">
       <BotAvatar hue={bot()?.hue ?? 1} mood={moodOf(s().state)} name={bot()?.name} size="sm" />
       <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
-        <Text class="shrink-0 text-[12px] font-semibold leading-5 text-foreground">{bot()?.name ?? s().botId}</Text>
-        <Text class="min-w-0 truncate text-[12px] leading-5 text-muted-foreground">{bot()?.role ?? ""}</Text>
+        <Text class="shrink-0 text-small font-semibold leading-5 text-foreground">{bot()?.name ?? s().botId}</Text>
+        <Text class="min-w-0 truncate text-small leading-5 text-muted-foreground">{bot()?.role ?? ""}</Text>
         <If when={kindTag(s().kind) !== null}>
-          <Text class="shrink-0 rounded-[6px] bg-muted px-1.5 text-[10.5px] leading-4 text-muted-foreground">
+          <Text class="shrink-0 rounded-sm bg-muted px-1.5 text-caption leading-4 text-muted-foreground">
             {kindTag(s().kind) ?? ""}
           </Text>
         </If>
       </View>
       <If when={s().at !== null}>
-        <Text class="shrink-0 text-[10.5px] tabular-nums text-faint" style={{ fontFamily: MONO }}>
+        <Text class="shrink-0 text-caption tabular-nums text-faint" style={{ fontFamily: MONO }}>
           {formatAt(s().at)}
         </Text>
       </If>
-      <Text class={`shrink-0 text-[12px] ${STATE_TEXT[s().state]}`}>{STATE_LABEL[s().state]}</Text>
+      <Text class={`shrink-0 text-small ${STATE_TEXT[s().state]}`}>{STATE_LABEL[s().state]}</Text>
     </View>
   );
 }
@@ -318,7 +318,7 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
   const failed = () => session().state === "failed";
   const enter = riseIn({ delay: waveDelay(props.index, 40), distance: 10, duration: 380 });
   return (
-    <View class="overflow-hidden rounded-[8px] border border-border bg-card" style={enter.style}>
+    <View class="overflow-hidden rounded-md border border-border bg-card" style={enter.style}>
       <View class="flex-row">
         <View class={`w-[3px] shrink-0 ${HUE_STRIPE[bot()?.hue ?? 1] ?? HUE_STRIPE[1]}`} />
         <View class="min-w-0 flex-1 gap-3.5 p-4">
@@ -327,24 +327,24 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
           <If when={session().kind === "delegate"}>
             <View class="gap-3">
               <View class="gap-1">
-                <Text class="text-[10.5px] font-semibold text-faint">交给它的活</Text>
-                <Text class="text-[12px] leading-[1.7] text-foreground">
+                <Text class="text-caption font-semibold text-faint">交给它的活</Text>
+                <Text class="text-small leading-[1.7] text-foreground">
                   {session().ask ?? "（没有记录交办内容）"}
                 </Text>
               </View>
               <View class="h-px bg-border/70" />
               <View class="gap-1">
-                <Text class="text-[10.5px] font-semibold text-faint">回报</Text>
+                <Text class="text-caption font-semibold text-faint">回报</Text>
                 <If
                   when={session().report !== null && session().report !== ""}
                   else={
-                    <Text class="text-[12px] leading-relaxed text-faint">
+                    <Text class="text-small leading-relaxed text-faint">
                       {failed() ? "没有拿到回报" : "还在独立上下文里干…"}
                     </Text>
                   }
                 >
                   <Text
-                    class={`text-[12px] leading-[1.85] ${failed() ? "text-failed" : "text-foreground"}`}
+                    class={`text-small leading-[1.85] ${failed() ? "text-failed" : "text-foreground"}`}
                   >
                     {session().report ?? ""}
                   </Text>
@@ -357,8 +357,8 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
             <View class="gap-3">
               <If when={session().ask !== null}>
                 <View class="gap-1">
-                  <Text class="text-[10.5px] font-semibold text-faint">交给 Claude Code 的活</Text>
-                  <Text class="text-[12px] leading-[1.7] text-foreground">{session().ask ?? ""}</Text>
+                  <Text class="text-caption font-semibold text-faint">交给 Claude Code 的活</Text>
+                  <Text class="text-small leading-[1.7] text-foreground">{session().ask ?? ""}</Text>
                 </View>
               </If>
               <View class="gap-0.5">
@@ -386,25 +386,25 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
 function PendingBlock(props: { task: () => Task }) {
   const task = () => props.task();
   return (
-    <View class="flex-row gap-3 rounded-[8px] border border-approval/30 bg-card px-4 py-3.5">
+    <View class="flex-row gap-3 rounded-md border border-approval/30 bg-card px-4 py-3.5">
       <View class="w-[3px] shrink-0 rounded-full animate-pulse bg-approval" />
       <View class="min-w-0 flex-1 gap-2.5">
         <View class="flex-row items-center gap-1.5">
           <Icon name="alert" class="size-3.5 tint-approval" />
-          <Text class="text-[12px] font-semibold text-approval">需要你批准</Text>
+          <Text class="text-small font-semibold text-approval">需要你批准</Text>
         </View>
         <Each of={task().pending} key={(a) => a.id}>
           {(approval) => (
             <View class="gap-0.5">
-              <Text class="text-[14px] font-medium text-foreground">{approval().action}</Text>
+              <Text class="text-body font-medium text-foreground">{approval().action}</Text>
               <If when={approval().detail.length > 0}>
-                <Text class="text-[12px] leading-relaxed text-muted-foreground">{approval().detail}</Text>
+                <Text class="text-small leading-relaxed text-muted-foreground">{approval().detail}</Text>
               </If>
             </View>
           )}
         </Each>
         <View class="flex-row items-center gap-2">
-          <Text class="min-w-0 flex-1 text-[12px] text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
+          <Text class="min-w-0 flex-1 text-small text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
           <Button label="拒绝" variant="ghost" size={TAP_SIZE} onPress={() => reject(task().id)} />
           <Button label="批准" size={TAP_SIZE} onPress={() => approve(task().id)} />
         </View>
@@ -426,14 +426,14 @@ function ReplyCard(props: { task: () => Task }) {
     wasCopied = c;
   });
   return (
-    <View class="overflow-hidden rounded-[8px] border border-border bg-card" style={enter.style}>
+    <View class="overflow-hidden rounded-md border border-border bg-card" style={enter.style}>
       <View class="flex-row items-center gap-2.5 px-4 pb-2 pt-3.5">
         <BotAvatar hue={router()?.hue ?? 5} mood="idle" name={router()?.name} size="sm" />
         <View class="min-w-0 flex-1 flex-row items-baseline gap-1.5">
-          <Text class="shrink-0 text-[12px] font-semibold text-foreground">{router()?.name ?? "小助"}</Text>
-          <Text class="min-w-0 truncate text-[12px] text-muted-foreground">{router()?.role ?? "统一入口"}</Text>
+          <Text class="shrink-0 text-small font-semibold text-foreground">{router()?.name ?? "小助"}</Text>
+          <Text class="min-w-0 truncate text-small text-muted-foreground">{router()?.role ?? "统一入口"}</Text>
         </View>
-        <Text class="shrink-0 text-[10.5px] tabular-nums text-faint" style={{ fontFamily: MONO }}>
+        <Text class="shrink-0 text-caption tabular-nums text-faint" style={{ fontFamily: MONO }}>
           {formatAt(task().finishedAt ?? task().createdAt)}
         </Text>
         <View style={copyPop.style}>
@@ -447,17 +447,17 @@ function ReplyCard(props: { task: () => Task }) {
         </View>
       </View>
       <View class="px-4 pb-4 pt-0.5">
-        <Text class="text-[14px] leading-[1.8] text-foreground">
+        <Text class="text-body leading-[1.8] text-foreground">
           {task().resultText ?? ""}
         </Text>
       </View>
       <View class="h-px bg-border/70" />
       <View class="flex-row items-center gap-2 px-4 py-2.5">
-        <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">
+        <Text class="min-w-0 flex-1 truncate text-small text-faint">
           {`由 ${router()?.name ?? "小助"} 汇总 · ${task().tokens.toLocaleString("en-US")} tokens`}
         </Text>
         <If when={task().cost > 0}>
-          <Text class="shrink-0 text-[12px] tabular-nums text-faint">{`$${task().cost.toFixed(5)}`}</Text>
+          <Text class="shrink-0 text-small tabular-nums text-faint">{`$${task().cost.toFixed(5)}`}</Text>
         </If>
       </View>
     </View>
@@ -472,17 +472,17 @@ export function FailureBlock(props: { task: () => Task }) {
   return (
     <View class="gap-3" style={enter.style}>
       <View class="gap-2.5">
-        <Text class="text-[12px] font-semibold text-destructive">失败原因</Text>
+        <Text class="text-small font-semibold text-destructive">失败原因</Text>
         <View class="flex-row items-stretch gap-3">
           <View class="w-[2px] shrink-0 rounded-full bg-destructive" />
-          <Text class="min-w-0 flex-1 text-[12px] leading-[1.75] text-foreground">{task().error}</Text>
+          <Text class="min-w-0 flex-1 text-small leading-[1.75] text-foreground">{task().error}</Text>
         </View>
       </View>
 
       <If when={needsLogin()}>
-        <View class="ms-[14px] flex-row items-center gap-2 rounded-[8px] border border-border bg-card px-3 py-2.5">
+        <View class="ms-[14px] flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2.5">
           <Icon name="terminal" class="size-3.5 tint-muted-foreground" />
-          <Text class="min-w-0 flex-1 text-[12px] leading-relaxed text-muted-foreground">
+          <Text class="min-w-0 flex-1 text-small leading-relaxed text-muted-foreground">
             在终端运行 claude 并 /login 后，再派一次这个任务
           </Text>
         </View>
@@ -497,7 +497,7 @@ export function FailureBlock(props: { task: () => Task }) {
           disabled={sending()}
           onPress={() => void redispatch(task().id)}
         />
-        <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">作为新任务重新交给 Router</Text>
+        <Text class="min-w-0 flex-1 truncate text-small text-faint">作为新任务重新交给 Router</Text>
       </View>
     </View>
   );
@@ -508,8 +508,8 @@ function ParticipantChip(props: { bot: () => Bot | undefined }) {
   return (
     <View class="flex-row items-center gap-1.5 rounded-full border border-border bg-card py-1 pe-2.5 ps-1">
       <BotAvatar hue={bot()?.hue ?? 1} mood="idle" name={bot()?.name} size="sm" />
-      <Text class="text-[12px] font-medium text-foreground">{bot()?.name ?? "助手"}</Text>
-      <Text class="text-[10.5px] text-faint">{bot()?.role ?? ""}</Text>
+      <Text class="text-small font-medium text-foreground">{bot()?.name ?? "助手"}</Text>
+      <Text class="text-caption text-faint">{bot()?.role ?? ""}</Text>
     </View>
   );
 }
@@ -545,8 +545,8 @@ export function TaskSession(props: { task: () => Task }) {
       {/* 谁在这段会话里：小助 + 各位专员，右侧是任务当前状态 */}
       <View class="gap-2.5">
         <View class="flex-row items-center gap-2">
-          <Text class="shrink-0 text-[12px] font-semibold text-faint">会话</Text>
-          <Text class="min-w-0 flex-1 truncate text-[12px] text-faint">{summary()}</Text>
+          <Text class="shrink-0 text-small font-semibold text-faint">会话</Text>
+          <Text class="min-w-0 flex-1 truncate text-small text-faint">{summary()}</Text>
           <StatusBadge state={task().state} pulse={task().state === "running"} />
         </View>
         <View class="flex-row flex-wrap items-center gap-1.5">
@@ -563,15 +563,15 @@ export function TaskSession(props: { task: () => Task }) {
       </View>
 
       {/* 你的派活 */}
-      <View class="gap-1.5 rounded-[12px] bg-secondary px-4 py-3.5">
+      <View class="gap-1.5 rounded-lg bg-secondary px-4 py-3.5">
         <View class="flex-row items-center gap-2">
-          <Text class="text-[12px] font-semibold text-muted-foreground">你</Text>
+          <Text class="text-small font-semibold text-muted-foreground">你</Text>
           <View class="size-[3px] rounded-full bg-faint/60" />
-          <Text class="text-[10.5px] tabular-nums text-faint" style={{ fontFamily: MONO }}>
+          <Text class="text-caption tabular-nums text-faint" style={{ fontFamily: MONO }}>
             {`${formatAt(task().createdAt)} 派活`}
           </Text>
         </View>
-        <Text class="text-[14px] font-medium leading-[1.6] text-foreground">{task().title}</Text>
+        <Text class="text-body font-medium leading-[1.6] text-foreground">{task().title}</Text>
       </View>
 
       {/* 各专员的独立会话，按发生顺序 */}
@@ -590,9 +590,9 @@ export function TaskSession(props: { task: () => Task }) {
       {/* 还没有专员接手：小助在想 */
       }
       <If when={thinking()}>
-        <View class="flex-row items-center gap-2.5 rounded-[8px] border border-border bg-card px-4 py-3">
+        <View class="flex-row items-center gap-2.5 rounded-md border border-border bg-card px-4 py-3">
           <BotAvatar hue={router()?.hue ?? 5} mood="working" name={router()?.name} size="sm" />
-          <Text class="min-w-0 flex-1 text-[12px] text-muted-foreground">
+          <Text class="min-w-0 flex-1 text-small text-muted-foreground">
             {task().state === "queued" ? "排队中，小助马上接手…" : "小助正在看这个活…"}
           </Text>
           <View class="flex-row items-center gap-1">
@@ -612,9 +612,9 @@ export function TaskSession(props: { task: () => Task }) {
       </If>
 
       <View class="flex-row items-center gap-1.5 pt-1">
-        <Text class="text-[10.5px] text-faint">会话只列已落盘的记录</Text>
+        <Text class="text-caption text-faint">会话只列已落盘的记录</Text>
         <View class="size-[2px] rounded-full bg-faint/60" />
-        <Text class="text-[10.5px] text-faint">专员的中间往返不出它的独立上下文</Text>
+        <Text class="text-caption text-faint">专员的中间往返不出它的独立上下文</Text>
       </View>
     </View>
   );

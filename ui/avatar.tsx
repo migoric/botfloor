@@ -13,7 +13,7 @@ export type AvatarSize = "sm" | "md" | "lg";
 export type AvatarSurface = "paper" | "ink";
 
 const BOX: Record<AvatarSize, string> = { sm: "size-[22px]", md: "size-[26px]", lg: "size-[32px]" };
-const GLYPH: Record<AvatarSize, string> = { sm: "text-[11px]", md: "text-[12px]", lg: "text-[14px]" };
+const GLYPH: Record<AvatarSize, string> = { sm: "text-caption", md: "text-small", lg: "text-body" };
 const DOT: Record<AvatarSize, string> = { sm: "size-[3px]", md: "size-[3.5px]", lg: "size-[4px]" };
 
 /** 身份色点：只有这一枚点带色，用来在名册里一眼分人 */
@@ -55,7 +55,7 @@ export function BotAvatar(props: {
   return (
     <View class="relative shrink-0" style={motion.style}>
       <View
-        class={`items-center justify-center rounded-[6px] border ${BOX[size()]} ${
+        class={`items-center justify-center rounded-sm border ${BOX[size()]} ${
           onInk() ? "border-foreground/10 bg-background" : "border-border bg-secondary"
         }`}
       >

@@ -22,10 +22,10 @@ const VARIANT: Record<ButtonVariant, string> = {
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  xs: "h-6 rounded-[6px] px-2 text-[12px]",
-  sm: "h-7 rounded-[8px] px-2.5 text-[12px]",
-  md: "h-8 rounded-[8px] px-3.5 text-[12px]",
-  lg: "h-9 rounded-[8px] px-4 text-[12px]",
+  xs: "h-6 rounded-sm px-2 text-small",
+  sm: "h-7 rounded-md px-2.5 text-small",
+  md: "h-8 rounded-md px-3.5 text-small",
+  lg: "h-9 rounded-md px-4 text-small",
 };
 
 const MOTION =
@@ -78,7 +78,7 @@ export function IconButton(props: {
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class={`group shrink-0 flex-row items-center justify-center rounded-[8px] transition-[transform,background-color] duration-150 ease-out hover:bg-foreground/5 active:scale-[0.94] active:bg-selected motion-reduce:active:scale-100 ${box()} ${props.class ?? ""}`}
+      class={`group shrink-0 flex-row items-center justify-center rounded-md transition-[transform,background-color] duration-150 ease-out hover:bg-foreground/5 active:scale-[0.94] active:bg-selected motion-reduce:active:scale-100 ${box()} ${props.class ?? ""}`}
       style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
     >
       <Icon name={props.icon} class={`size-4 transition-transform duration-200 ease-out group-hover:scale-110 ${props.iconClass ?? "tint-muted-foreground"}`} />

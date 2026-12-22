@@ -322,6 +322,17 @@ v19–v22 一直在同一个骨架里打转：配色、字阶、卡片、阴影�
 - **兼容旧视图**：任务列表 + 详情三栏、蜂巢、自动化、治理、手机端全部保留，测试契约零改动——`view` 默认仍是 `tasks`，「此刻」是新增的平级首入口，不替换任何既有能力。
 - **验证**：`nsh check` 0 错；`nsh test` **48/48**（1m 7s，零回归）；4 张 `screenshot-v23-*.png`（此刻空态 / 此刻活跃含内联审批 / 任务工作区 / 深色此刻；`nsh.json` 临时 dark 验完已还原，`git diff nsh.json` 为空）。实机派活验证：POST `/dispatch` 后活跃任务即时出现、审批卡浮现、侧栏计数同步。
 
+## v24「token 约束层」——把 SwiftUI 验证出的设计纪律回灌 NSH（分支 `experiment/token-discipline`）
+
+从 SwiftUI 验证分支学到的核心：**病根是设计纪律，不是框架**。SwiftUI 免费给了字阶/圆角/材质/语义色的框架默认值，所以天然不犯 v23 那些错。v24 在 NSH 里补上这层约束，不重写、不丢跨平台、48 测试不动。
+
+- **字阶 17 → 6 档**：在 `nsh.json` 的 `tailwind.fontSize` 定义 `caption 11 / small 12 / body 13 / subhead 15 / title 22 / hero 26`（带行高），全仓 375 处 `text-[Npx]` 原子类替换为语义类。token 值贴原高频值（12px 有 186 处），视觉变化最小。
+- **圆角 9 → 3 档**：`tailwind.radius` 定义 `sm 6 / md 8 / lg 12`，109 处替换；1/1.5px 刻度方块保留（语义是"几乎方角"，不是圆角档位）。
+- **材质归位**：侧栏去掉叠在玻璃上的 `sidebarSheen()` 渐变；此刻顶栏与常驻输入去掉叠在玻璃上的 `bg-card/55` / `bg-card/70` 半透明底色。玻璃独立生效，不再"脏"。`atmosphere.ts` 的 `surfaceAtmosphere()` 内容底光保留（非玻璃，符合 HIG）。
+- **零硬编码色**：0 个 `#RRGGBB` 写死在 TSX 里，全走 theme token；`signal` / `ring` 统一橙，`accent` 是背景灰，语义不混。
+- **验证**：`nsh check` 0 错 0 unknown class；`nsh test` **48/48**（1m 8s，零回归）；`screenshot-v24-tasks.png` / `screenshot-v24-now.png` / `screenshot-v24-dark-now.png`（`nsh.json` 临时 dark 验完已还原）。
+- **苹果 UI 专家复评**：**7.5/10**（v23 是 6，+1.5）——三大硬伤基本解决，字阶层级清晰、材质归位、圆角统一；剩余为细节精致度（详情标题偏大、浅色输入栏像 Web 表单、侧栏底部直显 host 地址），再打磨 1–2 轮可上 8+。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v23（此刻工作台：协作时间线 + Liquid Glass 导航层 + 可中断弹簧）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
@@ -502,6 +513,9 @@ screenshot-v23-now-empty.png     此刻（v23）：无活跃任务时的诚实�
 screenshot-v23-now-live.png      此刻（v23）：活跃任务时间线 + 审批卡内联浮现 + 侧栏计数同步
 screenshot-v23-tasks.png         任务工作区（v23）：侧栏 Liquid Glass + 此刻入口排第一
 screenshot-v23-dark-now.png      此刻（深色，v23）：玻璃侧栏透出桌面
+screenshot-v24-tasks.png         任务工作区（v24）：token 化字阶/圆角 + 侧栏去渐变
+screenshot-v24-now.png           此刻（v24）：玻璃顶栏与输入去叠底，材质干净
+screenshot-v24-dark-now.png      此刻（深色，v24）：语义色 + 统一字阶
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。
