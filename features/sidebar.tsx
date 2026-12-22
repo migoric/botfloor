@@ -42,7 +42,7 @@ const NAV: { id: FilterId; label: string; icon: IconName }[] = [
   { id: "done", label: "已结束", icon: "check-circle" },
 ];
 
-const ROW = "w-full flex-row items-center transition-[background-color,color] duration-200 ease-out";
+const ROW = "w-full flex-row items-center transition-all duration-200 ease-out";
 
 const SECTION_LABEL = "text-caption font-semibold tracking-[0.02em] text-sidebar-muted-foreground";
 
@@ -62,7 +62,7 @@ function NowEntry() {
       testID="nav-now"
       onPress={openNow}
       class={`relative h-[46px] flex-row items-center gap-2.5 rounded-md px-2.5 ${ROW} ${
-        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+        selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
       <If when={selected()}>
@@ -104,7 +104,7 @@ function HiveEntry() {
       testID="nav-hive"
       onPress={openHive}
       class={`relative h-[46px] flex-row items-center gap-2.5 rounded-md px-2.5 ${ROW} ${
-        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+        selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
       <If when={selected()}>
@@ -165,7 +165,7 @@ function GovernanceEntry() {
       testID="nav-governance"
       onPress={openGovernance}
       class={`relative h-[40px] flex-row items-center gap-2.5 rounded-md px-2.5 ${ROW} ${
-        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+        selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
       <If when={selected()}>
@@ -207,7 +207,7 @@ function AutomationEntry() {
       testID="nav-automations"
       onPress={openAutomations}
       class={`relative h-[40px] flex-row items-center gap-2.5 rounded-md px-2.5 ${ROW} ${
-        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+        selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
       <If when={selected()}>
@@ -258,7 +258,7 @@ function NavItem(props: { id: FilterId; label: string; icon: IconName }) {
       selected={selected()}
       onPress={() => setFilter(props.id)}
       class={`relative h-8 gap-2.5 rounded-md px-2.5 ${ROW} ${
-        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+        selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
       <If when={selected()}>
@@ -326,7 +326,7 @@ function BotRow(props: { bot: () => Bot }) {
         botFilter.set(selected() ? null : bot().id);
       }}
       class={`relative h-11 gap-2.5 rounded-md px-2 ${ROW} ${
-        selected() ? "border border-border bg-sidebar-active" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
+        selected() ? "glass backdrop-blur-xl border border-foreground/10 bg-sidebar-active/60" : "hover:bg-foreground/[0.045] active:bg-foreground/[0.07]"
       }`}
     >
       <If when={selected()}>

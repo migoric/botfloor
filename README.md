@@ -344,6 +344,16 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **验证**：`nsh check` 0 错 0 unknown class；`nsh test` **48/48**（1m 7s，零回归）；3 张 `screenshot-v25-*.png`（任务工作区 / 此刻 / 深色此刻；`nsh.json` 临时 dark 验完已还原，`git diff nsh.json` 为空）。
 - **苹果 UI 专家复评**：**8/10**（v24 是 7.5）——四项全部确认为真实改善、非参数 self-report。剩余短板：深色模式缺 window/sidebar 分层灰阶（扁平）、审批卡橙边在黑底上有霓虹感、详情标题 22px 仍略大。专家判断边际收益递减，建议收尾；若要冲 8.5 需引入深色灰阶 + 柔化橙卡边框 + 标题降到 18–20px。
 
+## v26+v27「Liquid Glass 复刻」——玻璃组件库 + 可折射氛围底（分支 `experiment/liquid-glass`）
+
+看了 `bilalgursen/liquid-glass`（7602★，React 19 + WebGL2，21 个玻璃组件）后想复刻到 botfloor。关键判断：NSH 没有 shader，但 `glassEffect` 直接调 macOS 26 的 `NSGlassEffectView`，**比 Web 上用 shader 模拟的更真**——所以复刻的是「动词语义 + spring 交互」，不是 shader。
+
+- **v26（全量玻璃化）**：新建 `ui/glass/` 组件库（`GlassButton` press / `GlassActionButton` merge / `GlassTabs` travel / `GlassCard` hold / `GlassSwitch` flip），`ui/button.tsx` 改门面委托 GlassButton（16+2 处调用点零改动），StatusBadge 加玻璃胶囊，侧栏 6 处选中态改玻璃 + spring，审批卡加玻璃底。**但专家复评只有 7.5 分（比 v25 的 8 分还低）**：玻璃在纯灰背景上没有色相可折射，肉眼几乎无差别，内容层玻璃化反而违反 HIG。
+- **v27（可折射氛围底）**：针对该批评，在内容区最底层加极淡冷暖光晕（`ui/atmosphere.ts` 新增 `glassAtmosphere()`）：左上冷蓝 `rgba(120,142,255,.09)` + 右下暖橙 `rgba(232,120,80,.07)`（呼应 signal）+ 中上青 `rgba(72,196,190,.05)`，底下压中性顶光；深色 alpha 提到 .13/.10/.07。纯装饰 `pointerEvents:none`。
+  - **坑**：NSH 的 `backgroundImage` 不支持 `radial-gradient(ellipse 72% 62% at …)` 带尺寸椭圆写法（报 `invalid value for style`，背景直接不渲染），必须用 `radial-gradient(circle at 14% 6%, …)` + 百分比 stop。
+- **验证**：`nsh check` 0 错 0 unknown class；`nsh test` **48/48**（零回归）；无 `invalid value for style` warning；6 张截图（`screenshot-v26-*` 纯色底 / `screenshot-v27-*` 氛围底，浅任务+此刻、深此刻；`nsh.json` 临时 dark 验完已还原，`git diff nsh.json` 为空）。
+- **苹果 UI 专家复评**：**8.5/10**——加了氛围底后玻璃「透光可见」（对比 v26 纯色底有真实材质层次），深色氛围底解决了 v25/v26「近纯黑显扁平」的短板；上轮「零视觉收益」结论撤回。氛围底克制、浅色达可感知上限不宜再加浓、深色收益最大。建议**保留全量提交不回退**（氛围底已提供材质语境，局部回退反造成割裂），后续仅两项微调：浅色 alpha .09→.06、玻璃面板补极轻内高光。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v23（此刻工作台：协作时间线 + Liquid Glass 导航层 + 可中断弹簧）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
@@ -530,6 +540,12 @@ screenshot-v24-dark-now.png      此刻（深色，v24）：语义色 + 统一�
 screenshot-v25-tasks.png         任务工作区（v25）：详情标题降档 + 圆形头像 + 侧栏去 IP
 screenshot-v25-now.png           此刻（v25）：输入栏去图标/降高度/收圆角
 screenshot-v25-dark-now.png      此刻（深色，v25）：圆形头像 + 干净玻璃输入栏
+screenshot-v26-tasks.png         任务工作区（v26）：全量玻璃化，纯色底（对比基线）
+screenshot-v26-now.png           此刻（v26）：玻璃组件库，纯色底几乎看不出折射
+screenshot-v26-dark-now.png      此刻（深色，v26）：纯色底玻璃
+screenshot-v27-tasks.png         任务工作区（v27）：可折射氛围底 + 玻璃，材质层次可辨
+screenshot-v27-now.png           此刻（v27）：冷暖光晕让玻璃透光可见
+screenshot-v27-dark-now.png      此刻（深色，v27）：深色氛围底解决扁平感
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。

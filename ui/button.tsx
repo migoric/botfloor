@@ -1,35 +1,21 @@
-import { Text } from "nsh";
-import { Button as BaseButton } from "nsh/base";
-import { Icon, type IconName } from "./icon";
-import { SETTLE } from "./atmosphere";
+import type { IconName } from "./icon";
+import {
+  GlassButton,
+  GlassIconButton,
+  type GlassVariant,
+  type GlassSize,
+} from "./glass";
 
 /**
- * 按钮：四种语义、四种尺寸，按「墨块」走。
- * 主按钮是墨色、骨白字、顶光内阴影 + 落影，悬停时上浮 1pt、阴影加深，按下压回原位并缩到 0.97；
- * 次按钮是白底细边；幽灵按钮只在悬停时浮一层灰。焦点环用信号橙。
+ * 按钮门面（v26）：保留原有 API 签名，内部委托给玻璃组件。
+ *
+ * 全仓 16 处 <Button> + 2 处 <IconButton> 调用点零改动即获得 liquid-glass 的 press 语义：
+ * 按下时玻璃体向外膨胀（scale 1.06）再弹回，spring(620,36) 过冲 4% / 380ms。
+ * primary 保持墨底作为视觉锚点，secondary/ghost 才露玻璃——玻璃只给需要的控件。
  */
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
-export type ButtonSize = "xs" | "sm" | "md" | "lg";
-
-const VARIANT: Record<ButtonVariant, string> = {
-  primary:
-    "bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80 disabled:opacity-40",
-  secondary:
-    "border border-border bg-card text-foreground hover:border-foreground/25 hover:bg-accent active:bg-selected",
-  ghost: "text-muted-foreground hover:bg-foreground/5 hover:text-foreground active:bg-selected",
-  danger: "text-destructive hover:bg-destructive/10 active:bg-destructive/15",
-};
-
-const SIZE: Record<ButtonSize, string> = {
-  xs: "h-6 rounded-sm px-2 text-small",
-  sm: "h-7 rounded-md px-2.5 text-small",
-  md: "h-8 rounded-md px-3.5 text-small",
-  lg: "h-9 rounded-md px-4 text-small",
-};
-
-const MOTION =
-  "transition-[background-color,border-color,color] duration-150 ease-out";
+export type ButtonVariant = GlassVariant;
+export type ButtonSize = GlassSize;
 
 export function Button(props: {
   label: string;
@@ -39,29 +25,12 @@ export function Button(props: {
   disabled?: boolean;
   testID?: string;
   accessibilityLabel?: string;
-  /** 布局由调用方给：宽度、对齐、外边距 */
   class?: string;
 }) {
-  const variant = () => props.variant ?? "primary";
-  const size = () => props.size ?? "md";
-  return (
-    <BaseButton
-      testID={props.testID}
-      onPress={props.onPress}
-      disabled={props.disabled}
-      accessibilityLabel={props.accessibilityLabel}
-      class={`flex-row items-center justify-center font-medium tracking-[-0.01em] focus-visible:border-ring disabled:opacity-40 ${MOTION} ${VARIANT[variant()]} ${SIZE[size()]} ${props.class ?? ""}`}
-      style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
-    >
-      <Text>{props.label}</Text>
-    </BaseButton>
-  );
+  return <GlassButton {...props} />;
 }
 
-/**
- * 图标按钮：工具栏、分区头的安静动作。
- * 桌面上紧凑（24 / 28），永远带 accessibilityLabel；按下缩到 0.94，悬停时图标从灰转墨。
- */
+/** 图标按钮：工具栏、分区头的安静动作，按下时玻璃浮出 + 图标放大 */
 export function IconButton(props: {
   icon: IconName;
   label: string;
@@ -69,19 +38,7 @@ export function IconButton(props: {
   testID?: string;
   size?: "sm" | "md";
   iconClass?: string;
-  /** 布局由调用方给 */
   class?: string;
 }) {
-  const box = () => (props.size === "sm" ? "size-6" : "size-7");
-  return (
-    <BaseButton
-      testID={props.testID}
-      accessibilityLabel={props.label}
-      onPress={props.onPress}
-      class={`group shrink-0 flex-row items-center justify-center rounded-md transition-[transform,background-color] duration-150 ease-out hover:bg-foreground/5 active:scale-[0.94] active:bg-selected motion-reduce:active:scale-100 ${box()} ${props.class ?? ""}`}
-      style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
-    >
-      <Icon name={props.icon} class={`size-4 transition-transform duration-200 ease-out group-hover:scale-110 ${props.iconClass ?? "tint-muted-foreground"}`} />
-    </BaseButton>
-  );
+  return <GlassIconButton {...props} />;
 }

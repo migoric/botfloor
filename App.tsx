@@ -19,7 +19,7 @@ import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
 import { Icon } from "./ui/icon";
-import { SETTLE, surfaceAtmosphere } from "./ui/atmosphere";
+import { SETTLE, glassAtmosphere } from "./ui/atmosphere";
 import { dropIn } from "./ui/motion";
 import {
   botFormOpen,
@@ -194,7 +194,7 @@ function DesktopApp() {
       </View>
 
       <View class="relative min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        {/* 内容面的环境光：一束极淡的顶光，铺在最底下一层，不接指针 */}
+        {/* 内容面的环境光：极淡冷暖光晕 + 中性顶光，铺在最底下一层，给玻璃提供可折射的色相，不接指针 */}
         <View
           style={{
             position: "absolute",
@@ -203,7 +203,7 @@ function DesktopApp() {
             top: 0,
             bottom: 0,
             pointerEvents: "none",
-            backgroundImage: surfaceAtmosphere(),
+            backgroundImage: glassAtmosphere(),
           }}
         />
 

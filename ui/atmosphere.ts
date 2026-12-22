@@ -19,6 +19,33 @@ export function surfaceAtmosphere(): string {
   return colorScheme() === "dark" ? SURFACE_DARK : SURFACE_LIGHT;
 }
 
+/**
+ * 玻璃工作区的环境底（v26+）：在中性顶光之上叠几团极淡冷暖光晕。
+ *
+ * 为什么需要：原生 glassEffect 的折射靠采样背后的颜色。纯灰背景上没有色相变化，
+ * 玻璃就"看不见"——v26 全量玻璃化在截图上和 v25 几乎无差别，就是这个原因。
+ * 这里给内容面一层几乎察觉不到、但足以让玻璃采到冷暖色的底：
+ *   冷蓝（左上）+ 暖橙（右下，呼应 signal）+ 一抹青（中上），最后压中性顶光作基底。
+ * alpha 极低（浅色 ≤0.10 / 深色 ≤0.14），近看有光、远看仍是干净的整面，不引入花哨感。
+ * 纯装饰：pointerEvents: none，由调用方保证。
+ */
+export function glassAtmosphere(): string {
+  if (colorScheme() === "dark") {
+    return [
+      "radial-gradient(circle at 14% 6%, rgba(104,132,255,0.13), transparent 62%)",
+      "radial-gradient(circle at 92% 88%, rgba(232,104,66,0.10), transparent 58%)",
+      "radial-gradient(circle at 70% 18%, rgba(64,190,198,0.07), transparent 52%)",
+      SURFACE_DARK,
+    ].join(", ");
+  }
+  return [
+    "radial-gradient(circle at 14% 6%, rgba(120,142,255,0.09), transparent 62%)",
+    "radial-gradient(circle at 92% 88%, rgba(232,120,80,0.07), transparent 58%)",
+    "radial-gradient(circle at 70% 18%, rgba(72,196,190,0.05), transparent 52%)",
+    SURFACE_LIGHT,
+  ].join(", ");
+}
+
 /** 一段材料的「落定」曲线：起步快、尾巴长，不弹跳 */
 export const SETTLE: [number, number, number, number] = [0.22, 1, 0.36, 1];
 

@@ -149,7 +149,7 @@ function ApprovalCard(props: { task: () => Task }) {
   });
   return (
     <View
-      class="overflow-hidden rounded-md border border-approval/40 bg-approval/[0.04]"
+      class="overflow-hidden rounded-md glass backdrop-blur-xl border border-approval/40 bg-card/50"
       style={enter.style}
     >
       <View class="flex-row">

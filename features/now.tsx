@@ -136,7 +136,7 @@ function InlineApproval(props: { task: () => Task }) {
     <If when={task().state === "needs_approval" && first() !== undefined}>
       <View
         testID={`now-approval-${task().id}`}
-        class="mt-3 overflow-hidden rounded-md border border-approval/30 bg-approval/[0.06]"
+        class="mt-3 overflow-hidden rounded-md glass backdrop-blur-xl border border-approval/30 bg-card/50"
         style={enter.style}
       >
         <View class="flex-row items-center gap-2 px-3.5 pt-3">
