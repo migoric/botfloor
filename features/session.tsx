@@ -473,14 +473,11 @@ export function FailureBlock(props: { task: () => Task }) {
     <View class="gap-3" style={enter.style}>
       <View class="gap-2.5">
         <Text class="text-small font-semibold text-destructive">失败原因</Text>
-        <View class="flex-row items-stretch gap-3">
-          <View class="w-[2px] shrink-0 rounded-full bg-destructive" />
-          <Text class="min-w-0 flex-1 text-small leading-[1.75] text-foreground">{task().error}</Text>
-        </View>
+        <Text class="min-w-0 text-small leading-[1.75] text-foreground">{task().error}</Text>
       </View>
 
       <If when={needsLogin()}>
-        <View class="ms-[14px] flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2.5">
+        <View class="flex-row items-center gap-2 rounded-md border border-border bg-card px-3 py-2.5">
           <Icon name="terminal" class="size-3.5 tint-muted-foreground" />
           <Text class="min-w-0 flex-1 text-small leading-relaxed text-muted-foreground">
             在终端运行 claude 并 /login 后，再派一次这个任务
@@ -488,7 +485,7 @@ export function FailureBlock(props: { task: () => Task }) {
         </View>
       </If>
 
-      <View class="ms-[14px] flex-row items-center gap-2.5">
+      <View class="flex-row items-center gap-2.5">
         <Button
           testID="retry-task"
           label={sending() ? "派活中…" : "再派一次"}

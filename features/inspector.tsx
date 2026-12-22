@@ -30,7 +30,7 @@ import {
  * 详情（v19）：一页阅读版式的文档，不是仪表盘（也可以切到「会话」读多 agent 的对话流）。
  * 顶部文档条（BF-1CC4 短号 + 创建时间 + 文档/会话滑块）对齐列表列头 → 谁在干 → 26pt 紧排大标题
  * → 白卡的规格带（四格数字，格间压细线；底边一条信号橙进度线，进行中时线里有一道柔光来回扫）
- * → 带时间与等宽小注的活动时间线（执行中的点有呼吸圈）→ 带命令行预览的审批卡（金色左轨呼吸）
+ * → 带时间与等宽小注的活动时间线（执行中的点有呼吸圈）→ 带命令行预览的审批卡（橙框 + 橙标题）
  * → 结果白卡（可复制 + 落款）或失败原因（/login 指引 + 再派一次）。
  * 换任务时整页上浮换字、滚动回顶部；审批卡 / 结果卡 / 失败区各自挂载时入场。所有内容来自真实 record。
  */
@@ -152,10 +152,8 @@ function ApprovalCard(props: { task: () => Task }) {
       class="overflow-hidden rounded-md glass backdrop-blur-xl border border-approval/40 bg-card/50"
       style={enter.style}
     >
-      <View class="flex-row">
-        <View class="w-[2px] shrink-0 bg-approval" />
-        <View class="min-w-0 flex-1 gap-3.5 p-4">
-          <View class="gap-2.5">
+      <View class="min-w-0 gap-3.5 p-4">
+        <View class="gap-2.5">
             <View class="flex-row items-center gap-1.5">
               <View style={bell.style}>
                 <Icon name="alert" class="size-3.5 tint-approval" />
@@ -214,7 +212,6 @@ function ApprovalCard(props: { task: () => Task }) {
             <Button label="批准" size="sm" onPress={() => approve(task().id)} />
             <Kbd label="⌘⏎" />
           </View>
-        </View>
       </View>
     </View>
   );
