@@ -5,8 +5,6 @@ import { IconButton } from "../ui/button";
 import { Icon, type IconName } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
 import { BrandMark } from "../ui/brand";
-import { MONO } from "../ui/type";
-import { API_BASE } from "./api";
 import {
   automations,
   botFilter,
@@ -378,7 +376,7 @@ export function Sidebar() {
     conn() === "offline" ? "bg-sidebar-danger/15" : conn() === "connecting" ? "bg-idle/20" : "bg-done/15";
   const label = () =>
     conn() === "offline" ? "未连接 superdesk" : conn() === "connecting" ? "正在连接 superdesk…" : "已连接 superdesk";
-  const host = API_BASE.replace(/^https?:\/\//, "");
+  const detail = () => (conn() === "offline" ? "本机服务 · 待连接" : "本机服务 · 直连");
 
   return (
     <View
@@ -474,11 +472,8 @@ export function Sidebar() {
           >
             {label()}
           </Text>
-          <Text
-            class="truncate text-caption leading-none tabular-nums text-sidebar-muted-foreground"
-            style={{ fontFamily: MONO }}
-          >
-            {host}
+          <Text class="truncate text-caption leading-none text-sidebar-muted-foreground">
+            {detail()}
           </Text>
         </View>
         <BaseButton

@@ -330,7 +330,7 @@ export function TaskDetail(props: { task: () => Task }) {
                 </View>
 
                 <Text
-                  class="text-hero font-semibold leading-[1.24] tracking-[-0.035em] text-foreground"
+                  class="text-title font-semibold leading-[1.32] tracking-[-0.02em] text-foreground"
                   style={{ numberOfLines: 3 }}
                 >
                   {task().title}

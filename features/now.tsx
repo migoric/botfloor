@@ -217,10 +217,7 @@ function ComposerBar() {
   const canSend = () => draft().trim().length > 0 && !sending();
   return (
     <View class="px-6 pb-6 pt-3">
-      <View
-        class="glass backdrop-blur-xl flex-row items-center gap-3 rounded-lg border border-border/60 px-4 py-3"
-      >
-        <Icon name="sparkles" class="size-4 tint-faint" />
+      <View class="glass backdrop-blur-xl flex-row items-center gap-3 rounded-md px-3 py-2">
         <Input
           testID="now-dispatch"
           value={draft()}
@@ -229,7 +226,7 @@ function ComposerBar() {
           submitBehavior="submit"
           returnKeyType="send"
           placeholder="说一句话，交给你的团队…"
-          class="h-9 min-w-0 flex-1 bg-transparent text-body text-foreground placeholder:text-faint"
+          class="h-8 min-w-0 flex-1 bg-transparent text-body text-foreground placeholder:text-faint"
         />
         <If when={targetBotId() !== null}>
           <Text class="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-caption text-muted-foreground">

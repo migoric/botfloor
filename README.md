@@ -333,6 +333,17 @@ v19–v22 一直在同一个骨架里打转：配色、字阶、卡片、阴影�
 - **验证**：`nsh check` 0 错 0 unknown class；`nsh test` **48/48**（1m 8s，零回归）；`screenshot-v24-tasks.png` / `screenshot-v24-now.png` / `screenshot-v24-dark-now.png`（`nsh.json` 临时 dark 验完已还原）。
 - **苹果 UI 专家复评**：**7.5/10**（v23 是 6，+1.5）——三大硬伤基本解决，字阶层级清晰、材质归位、圆角统一；剩余为细节精致度（详情标题偏大、浅色输入栏像 Web 表单、侧栏底部直显 host 地址），再打磨 1–2 轮可上 8+。
 
+## v25「细节精修」——专家点名的四项收尾（分支 `experiment/token-discipline`）
+
+v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目标冲 8 分。
+
+- **详情标题**：`inspector.tsx` 从 `text-hero`(26px) 降到 `text-title`(22px)，行高 1.24→1.32、tracking -0.035→-0.02。消除 12px bot 名直跳 26px 的「网页 H1」断层。
+- **输入栏**：`now.tsx` 去掉 sparkles 图标（AI 玩具味）、高度 60→40px、去掉多余边框让玻璃自带边界、圆角 12→8px。从 Web 聊天框收回原生输入控件。保留 `↵` 键帽 + 派活按钮的原生语义。
+- **侧栏底部**：`127.0.0.1:8788` + 等宽字体 → 「本机服务 · 直连」语义标签，去掉开发者工具感。清理随之无用的 `MONO` / `API_BASE` import。测试断言只覆盖 `App.tsx` 错误态地址，此处无断言。
+- **头像**：`ui/avatar.tsx` 从 6px 圆角方块字标 → `rounded-full` 圆形 monogram，对齐 macOS Contacts / Mail 原生头像；`BotAvatar` 12 处调用点零改动（形状在组件内收敛）。保留右下 3px 身份色点。
+- **验证**：`nsh check` 0 错 0 unknown class；`nsh test` **48/48**（1m 7s，零回归）；3 张 `screenshot-v25-*.png`（任务工作区 / 此刻 / 深色此刻；`nsh.json` 临时 dark 验完已还原，`git diff nsh.json` 为空）。
+- **苹果 UI 专家复评**：**8/10**（v24 是 7.5）——四项全部确认为真实改善、非参数 self-report。剩余短板：深色模式缺 window/sidebar 分层灰阶（扁平）、审批卡橙边在黑底上有霓虹感、详情标题 22px 仍略大。专家判断边际收益递减，建议收尾；若要冲 8.5 需引入深色灰阶 + 柔化橙卡边框 + 标题降到 18–20px。
+
 ## 设计档案（v14–v17：墨 × 米纸 × 松绿 × 衬线，已被 v18 取代）
 
 > 下面三小节是 v14–v17 的历史设计记录，**当前界面按 v23（此刻工作台：协作时间线 + Liquid Glass 导航层 + 可中断弹簧）**；交互表与动效清单仍在用，v18 节保留为上一版记录。
@@ -516,6 +527,9 @@ screenshot-v23-dark-now.png      此刻（深色，v23）：玻璃侧栏透出�
 screenshot-v24-tasks.png         任务工作区（v24）：token 化字阶/圆角 + 侧栏去渐变
 screenshot-v24-now.png           此刻（v24）：玻璃顶栏与输入去叠底，材质干净
 screenshot-v24-dark-now.png      此刻（深色，v24）：语义色 + 统一字阶
+screenshot-v25-tasks.png         任务工作区（v25）：详情标题降档 + 圆形头像 + 侧栏去 IP
+screenshot-v25-now.png           此刻（v25）：输入栏去图标/降高度/收圆角
+screenshot-v25-dark-now.png      此刻（深色，v25）：圆形头像 + 干净玻璃输入栏
 ```
 
 截图方式：桌面窗口用 Swift CoreGraphics 取窗口 ID 再 `screencapture -x -l <id>`（带窗框/圆角/阴影；直接 `screencapture` 在这台 Mac Mini 上是全黑）；无窗框的界面状态用 `printf '…app.screenshot("/tmp/x.png")…' | nsh test --attach`；手机用 `xcrun simctl io booted screenshot`。切外观：`nsh.json` 顶层 `"appearance": "light" | "dark" | "system"`（`nsh run` 启动时读取；临时改成 `dark`、重启宿主、截完图还原，别提交）；模拟器 `xcrun simctl ui booted appearance dark|light`。

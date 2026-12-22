@@ -2,11 +2,12 @@ import { createMotion, effect, Text, View } from "nsh";
 import type { BotMood } from "../features/store";
 
 /**
- * bot 头像（v22）：一枚单色线性字标方章，取代 v15 以来的彩色圆脸。
+ * bot 头像（v25）：圆形 monogram，对齐 macOS 联系人头像的原生形态。
  *
  * 圆脸 + 五官是整套界面里最「消费级 / AI 玩具」的一处，和克制专业的目标冲突。
- * v22 改成：中性底的小方块 + 名字末字（研 / 墨 / 操…）+ 右下角一枚 3px 身份色点。
- * 身份色只在那一个点上，不再铺满整张脸；状态靠极轻的呼吸 / 摇头表达，不叠色。
+ * v22 先用方章取代彩色圆脸；v25 把方章进一步收成圆形——方形字标是 Web 社交头像的惯例，
+ * 圆形 monogram 才是 macOS Contacts / Mail 的原生语言。中性底 + 名字末字（研 / 墨 / 操…）
+ * + 右下角一枚 3px 身份色点；身份色只在那一个点上，状态靠极轻的呼吸 / 摇头表达，不叠色。
  */
 
 export type AvatarSize = "sm" | "md" | "lg";
@@ -55,7 +56,7 @@ export function BotAvatar(props: {
   return (
     <View class="relative shrink-0" style={motion.style}>
       <View
-        class={`items-center justify-center rounded-sm border ${BOX[size()]} ${
+        class={`items-center justify-center rounded-full border ${BOX[size()]} ${
           onInk() ? "border-foreground/10 bg-background" : "border-border bg-secondary"
         }`}
       >
