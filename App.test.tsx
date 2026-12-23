@@ -498,6 +498,17 @@ function fakeSuperdesk(seed?: {
     { id: "meeting", name: "会议纪要", role: "会议纪要", tagline: "把记录整理成结论 + 待办", brief: "把会议记录整理成纪要。", hue: 4, skills: ["提炼", "行动项"] },
   ];
 
+  const trustSet = new Set<string>();
+  const TRUST_CATALOG = [
+    { name: "screen_click", label: "点击屏幕元素", description: "在 Mac 前台窗口点击按钮、链接等控件", warning: "开启后，小助判断要点的位置会直接点下去，不再逐次问你。", level: "L2" },
+    { name: "screen_set_text", label: "向输入框写入文本", description: "在 Mac 前台窗口的输入框里填入文字", warning: "开启后，会直接向前台输入框填入模型生成的文字。", level: "L2" },
+    { name: "claude_code", label: "Claude Code 改代码跑命令", description: "让本机 Claude Code 在项目目录改文件、执行命令", warning: "开启后，edit 模式会直接修改项目文件并运行 shell 命令。", level: "L2" },
+  ];
+  const trustPayload = () => ({
+    autoApprove: Array.from(trustSet),
+    candidates: TRUST_CATALOG.map((c) => ({ ...c, autoApprove: trustSet.has(c.name) })),
+  });
+
   const board = () => {
     const recent = [...records].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
     return {
@@ -544,8 +555,24 @@ function fakeSuperdesk(seed?: {
           { name: "screen_snapshot", level: "L0" },
           { name: "screen_click", level: "L2" },
         ],
+        trust: trustPayload(),
       },
     }),
+    [`POST ${BASE}/gateway/trust`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { tool?: string; enabled?: boolean };
+      const item = TRUST_CATALOG.find((c) => c.name === body.tool);
+      if (!item || typeof body.enabled !== "boolean") {
+        return { status: 400, body: { error: `工具「${body.tool ?? ""}」不在可放权清单里` } };
+      }
+      if (body.enabled) trustSet.add(item.name);
+      else trustSet.delete(item.name);
+      pushAudit(
+        body.enabled ? `放权免审批：${item.label}` : `收回放权：${item.label}`,
+        body.enabled ? "allow" : "record",
+        { tool: item.name, autoApprove: body.enabled },
+      );
+      return { body: { ok: true, trust: trustPayload() } };
+    },
     [`GET ${BASE}/audit`]: () => ({
       body: { events: auditEvents, onDisk: auditEvents.length, count: auditEvents.length, record: "audit.jsonl" },
     }),
@@ -2026,6 +2053,74 @@ test("桌面：准则页展示权限分级与执行记录，撤销规矩记忆�
   expect(req?.body).toBe(JSON.stringify({ key: "rule:translator:rule_1" }));
 });
 
+test("桌面：工具免审批放权需亲手二次确认才生效，收回放权立即恢复人工批准", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-governance");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:trust-toggle-screen_click");
+  expect(app.texts()).toContain("当前全部需要人工批准");
+
+  // 第一次拨开关：只展开确认卡，不发 POST
+  await app.press("id:trust-toggle-screen_click");
+  await app.waitFor("id:trust-confirm-card-screen_click");
+  expect(app.texts()).toContain("确认开启「点击屏幕元素」免审批？");
+  expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust")).length).toBe(0);
+
+  // 取消：仍然不发 POST，开关保持关闭
+  await app.press("id:trust-cancel-screen_click");
+  await app.waitFor("id:trust-confirm-card-screen_click", { state: "gone" });
+  expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust")).length).toBe(0);
+
+  // 重新拨开关并点确认放权：POST enabled=true，状态变为免审批中并落审计
+  await app.press("id:trust-toggle-screen_click");
+  await app.waitFor("id:trust-confirm-screen_click");
+  await app.press("id:trust-confirm-screen_click");
+  await app.waitFor("id:trust-confirm-card-screen_click", { state: "gone" });
+  await app.waitFor("text:已放权 1 项");
+  await app.waitFor("text:放权免审批：点击屏幕元素");
+  const enableReqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
+  expect(enableReqs.length).toBe(1);
+  expect(enableReqs[0]?.body).toBe(JSON.stringify({ tool: "screen_click", enabled: true }));
+
+  // 收回放权：无需确认直接 POST enabled=false
+  await app.press("id:trust-toggle-screen_click");
+  await app.waitFor("text:当前全部需要人工批准");
+  const allTrustReqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
+  expect(allTrustReqs.length).toBe(2);
+  expect(allTrustReqs[1]?.body).toBe(JSON.stringify({ tool: "screen_click", enabled: false }));
+});
+
+test("桌面：放权接口返回 400 时在放权区红字报错且不假装已开启", async () => {
+  const { routes } = fakeSuperdesk();
+  routes[`POST ${BASE}/gateway/trust`] = () => ({ status: 400, body: { error: "工具不在可放权清单里" } });
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-governance");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:trust-toggle-screen_click");
+  await app.press("id:trust-toggle-screen_click");
+  await app.waitFor("id:trust-confirm-screen_click");
+  await app.press("id:trust-confirm-screen_click");
+  await app.waitFor("id:trust-error");
+  expect(app.texts()).toContain("工具不在可放权清单里");
+  expect(app.shows("text:已放权 1 项")).toBe(false);
+});
+
+test("桌面：放权自动批准的工具步骤标注「放权自动批准」而非冒充本人", async () => {
+  const rec = doneRecord();
+  const trace = rec.result?.trace as { spans?: Array<{ events?: Array<{ name: string; body: Record<string, unknown> }> }> } | undefined;
+  const ev = trace?.spans?.[0]?.events?.find((e) => e.name === "approval.decided");
+  if (ev) ev.body.decidedBy = "trust-policy";
+  const { routes } = fakeSuperdesk({ records: [rec] });
+  const app = await desktop(routes);
+  await app.waitFor("id:task-task_done");
+  await app.press("id:task-task_done");
+  await app.waitFor("id:detail-mode-session");
+  await app.press("id:detail-mode-session");
+  await app.waitFor("text:已批准 · 放权自动批准");
+  expect(app.texts()).not.toContain("已批准 · trust-policy");
+});
+
 test("桌面：定时卡片点「上次结果」清掉筛选直达原任务详情", async () => {
   const autoTask: FakeRecord = {
     ...doneRecord(),
@@ -2099,6 +2194,25 @@ test("手机：管理页能删专员规矩和定时任务，底部双 Tab 切换
   await app.press("id:phone-auto-del-auto_m");
   await app.waitFor("id:phone-auto-del-auto_m", { state: "gone" });
   expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/automations/auto_m"))).toBe(true);
+});
+
+test("手机：管理页权限记录里可二次确认开启工具免审批", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await phone(routes);
+  await app.waitFor("id:phone-nav-manage");
+  await app.press("id:phone-nav-manage");
+  await app.waitFor("id:phone-manage-seg-gov");
+  await app.press("id:phone-manage-seg-gov");
+  await app.wheel("id:phone-manage-scroll", { y: 700 });
+  await app.waitFor("id:phone-trust-toggle-screen_click");
+  await app.press("id:phone-trust-toggle-screen_click");
+  await app.waitFor("id:phone-trust-confirm-screen_click");
+  expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust")).length).toBe(0);
+  await app.press("id:phone-trust-confirm-screen_click");
+  await app.waitFor("text:1 项已放权");
+  const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
+  expect(reqs.length).toBe(1);
+  expect(reqs[0]?.body).toBe(JSON.stringify({ tool: "screen_click", enabled: true }));
 });
 
 test("手机：圆桌详情走完整圆桌面板不裸显 Markdown，底部可接着交代", async () => {

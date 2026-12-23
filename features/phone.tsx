@@ -15,14 +15,20 @@ import {
   automations,
   botById,
   bots,
+  cancelTrustConfirm,
   cleanErrorText,
+  confirmTrustEnable,
   continueTask,
   deliberateMode,
   dispatchError,
   followUpError,
   followUpSending,
   gatewayPolicy,
+  governanceError,
   phoneManageOpen,
+  requestTrustToggle,
+  trustConfirmTool,
+  trustSaving,
   refreshAutomationsNow,
   refreshGovernance,
   removeAutomation,
@@ -819,6 +825,60 @@ function PhoneManage() {
               </Each>
               <If when={gatewayPolicy() === null}>
                 <Text class="text-caption text-faint">正在读取权限配置…</Text>
+              </If>
+            </View>
+
+            <View class="gap-2.5 rounded-2xl border border-border/50 bg-card p-3.5" testID="phone-trust-section">
+              <View class="flex-row items-center gap-2">
+                <Text class="text-body font-semibold text-foreground">免审批放权</Text>
+                <View class="flex-1" />
+                <Text class={`text-caption ${(gatewayPolicy()?.trust?.autoApprove.length ?? 0) > 0 ? "text-signal-ink" : "text-faint"}`}>
+                  {`${gatewayPolicy()?.trust?.autoApprove.length ?? 0} 项已放权`}
+                </Text>
+              </View>
+              <Text class="text-caption leading-snug text-muted-foreground">
+                只有你亲手确认开启的工具才自动批准；每次自动批准都会记入下方执行记录。
+              </Text>
+              <Each of={(gatewayPolicy()?.trust?.candidates ?? []).slice()} key={(c) => c.name}>
+                {(c) => (
+                  <View class="gap-2 rounded-xl bg-secondary/30 px-3 py-2.5">
+                    <View class="flex-row items-center gap-3">
+                      <View class="min-w-0 flex-1 gap-0.5">
+                        <Text class="text-small font-semibold text-foreground">{c().label}</Text>
+                        <Text class="text-caption leading-snug text-faint">{c().autoApprove ? "免审批中 · 拨回立即恢复人工批准" : c().description}</Text>
+                      </View>
+                      <Switch
+                        testID={`phone-trust-toggle-${c().name}`}
+                        accessibilityLabel={c().autoApprove ? `收回${c().label}免审批` : `开启${c().label}免审批`}
+                        checked={c().autoApprove}
+                        onChange={() => requestTrustToggle(c().name, c().autoApprove)}
+                        class="shrink-0"
+                        trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+                        thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+                        thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+                      />
+                    </View>
+                    <If when={trustConfirmTool() === c().name}>
+                      <View class="gap-2 rounded-lg border border-approval/35 bg-card p-2.5">
+                        <Text class="text-caption leading-snug text-muted-foreground">{c().warning}</Text>
+                        <View class="flex-row items-center justify-end gap-2">
+                          <Button testID={`phone-trust-cancel-${c().name}`} label="再想想" variant="ghost" size="sm" onPress={() => cancelTrustConfirm()} />
+                          <Button
+                            testID={`phone-trust-confirm-${c().name}`}
+                            label={trustSaving() === c().name ? "开启中…" : "确认放权"}
+                            variant="primary"
+                            size="sm"
+                            disabled={trustSaving() !== null}
+                            onPress={() => void confirmTrustEnable(c().name)}
+                          />
+                        </View>
+                      </View>
+                    </If>
+                  </View>
+                )}
+              </Each>
+              <If when={governanceError() !== null}>
+                <Text testID="phone-trust-error" class="text-caption text-destructive">{governanceError() ?? ""}</Text>
               </If>
             </View>
             <View class="gap-2 rounded-2xl border border-border/50 bg-card p-3.5">

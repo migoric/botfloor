@@ -519,10 +519,24 @@ export async function fetchSuggestions(): Promise<SuggestionsDto> {
 }
 
 // ---------------------------------------------------------------- 六图策略层（superdesk runtime）
-/** GET /gateway/policy：L0-L3 工具网关分级表 */
+/** 可逐项放权的审批工具候选 */
+export interface TrustCandidateDto {
+  name: string;
+  label: string;
+  description: string;
+  warning: string;
+  level: string;
+  autoApprove: boolean;
+}
+
+/** GET /gateway/policy：L0-L3 工具网关分级表 + 按工具显式放权清单 */
 export interface GatewayPolicyDto {
   levels: Record<string, string>;
   tools: Array<{ name: string; level: string }>;
+  trust?: {
+    autoApprove: string[];
+    candidates: TrustCandidateDto[];
+  };
 }
 
 /** GET /audit：append-only 行为记录（图 6/6 的「用户能看到 Agent 做过什么」） */
@@ -561,6 +575,20 @@ export async function fetchGatewayPolicy(): Promise<GatewayPolicyDto> {
   const res = await fetch(`${API_BASE}/gateway/policy`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as GatewayPolicyDto;
+}
+
+/** 按工具开启/收回免审批放权（开启前由 UI 做显式二次确认） */
+export async function postGatewayTrust(
+  tool: string,
+  enabled: boolean,
+): Promise<{ ok: boolean; trust: NonNullable<GatewayPolicyDto["trust"]> }> {
+  const res = await fetch(`${API_BASE}/gateway/trust`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tool, enabled }),
+  });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as { ok: boolean; trust: NonNullable<GatewayPolicyDto["trust"]> };
 }
 
 export async function fetchAudit(): Promise<AuditDto> {

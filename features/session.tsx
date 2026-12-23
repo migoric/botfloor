@@ -136,6 +136,7 @@ function moodOf(state: StepState): BotMood {
 function byLabel(by: string | null | undefined): string {
   if (by === "mac") return "Mac";
   if (by === "phone") return "手机";
+  if (by === "trust-policy") return "放权自动批准";
   return by || "你";
 }
 

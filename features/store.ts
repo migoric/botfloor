@@ -23,6 +23,7 @@ import {
   postBot,
   postDecision,
   postDispatch,
+  postGatewayTrust,
   postMarketInstall,
   postRoute,
   type AuditDto,
@@ -1906,6 +1907,44 @@ export async function revokeMemoryEntry(key: string): Promise<void> {
   } finally {
     memoryRevoking.set(null);
   }
+}
+
+// 按工具逐项显式放权：开启必须先展开二次确认面板，收回立即生效
+export const trustSaving = signal<string | null>(null);
+export const trustConfirmTool = signal<string | null>(null);
+
+export function cancelTrustConfirm(): void {
+  trustConfirmTool.set(null);
+}
+
+async function applyTrustChange(tool: string, enabled: boolean): Promise<void> {
+  if (trustSaving() !== null) return;
+  trustSaving.set(tool);
+  governanceError.set(null);
+  try {
+    await postGatewayTrust(tool, enabled);
+    trustConfirmTool.set(null);
+    await refreshGovernance();
+  } catch (e) {
+    governanceError.set(messageOf(e));
+  } finally {
+    trustSaving.set(null);
+  }
+}
+
+export function requestTrustToggle(tool: string, currentlyEnabled: boolean): void {
+  if (trustSaving() !== null) return;
+  if (currentlyEnabled) {
+    trustConfirmTool.set(null);
+    void applyTrustChange(tool, false);
+    return;
+  }
+  // 开启前必须由本人显式确认；再次拨动同一开关取消确认
+  trustConfirmTool.set(trustConfirmTool() === tool ? null : tool);
+}
+
+export async function confirmTrustEnable(tool: string): Promise<void> {
+  await applyTrustChange(tool, true);
 }
 
 // ---------------------------------------------------------------- 自动化（定时任务，对照 Mira）

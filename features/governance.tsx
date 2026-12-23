@@ -1,9 +1,23 @@
 import { effect, Scroll, Text, View } from "nsh";
-import { Button as BaseButton } from "nsh/base";
+import { Button as BaseButton, Switch } from "nsh/base";
 import { MONO } from "../ui/type";
 import { SHADOW_CARD } from "../ui/atmosphere";
-import { auditData, gatewayPolicy, governanceError, memoryData, memoryRevoking, refreshGovernance, revokeMemoryEntry } from "./store";
-import type { AuditDto, GatewayPolicyDto, MemoryDto } from "./api";
+import { Button } from "../ui/button";
+import {
+  auditData,
+  cancelTrustConfirm,
+  confirmTrustEnable,
+  gatewayPolicy,
+  governanceError,
+  memoryData,
+  memoryRevoking,
+  refreshGovernance,
+  requestTrustToggle,
+  revokeMemoryEntry,
+  trustConfirmTool,
+  trustSaving,
+} from "./store";
+import type { AuditDto, GatewayPolicyDto, MemoryDto, TrustCandidateDto } from "./api";
 
 const LEVEL_TEXT: Record<string, string> = {
   L0: "text-done",
@@ -54,26 +68,123 @@ function ToolChip(props: { name: string; level: string }) {
   );
 }
 
+function TrustCandidateRow(props: { item: () => TrustCandidateDto }) {
+  const t = props.item;
+  const open = () => trustConfirmTool() === t().name;
+  const busy = () => trustSaving() === t().name;
+  return (
+    <View
+      testID={`trust-row-${t().name}`}
+      class={`gap-3 rounded-2xl border px-4 py-3.5 transition-colors ${t().autoApprove ? "border-signal/35 bg-accent/45" : "border-border/55 bg-secondary/25"}`}
+    >
+      <View class="flex-row items-center gap-4">
+        <View class="min-w-0 flex-1 gap-1">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Text class="text-small font-semibold text-foreground">{t().label}</Text>
+            <Text class="text-caption text-faint" style={{ fontFamily: MONO }}>{t().name}</Text>
+            <If when={t().autoApprove}>
+              <View class="rounded-full bg-accent px-2 py-0.5">
+                <Text class="text-caption font-medium text-signal-ink">{busy() ? "收回中…" : "免审批中"}</Text>
+              </View>
+            </If>
+          </View>
+          <Text class="text-caption leading-snug text-muted-foreground">{t().description}</Text>
+        </View>
+        <Switch
+          testID={`trust-toggle-${t().name}`}
+          accessibilityLabel={t().autoApprove ? `收回${t().label}免审批` : `开启${t().label}免审批`}
+          checked={t().autoApprove}
+          onChange={() => requestTrustToggle(t().name, t().autoApprove)}
+          class="shrink-0"
+          trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+          thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+          thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+        />
+      </View>
+
+      <If when={open()}>
+        <View class="gap-2.5 rounded-xl border border-approval/35 bg-card px-3.5 py-3" testID={`trust-confirm-card-${t().name}`}>
+          <Text class="text-small font-semibold text-foreground">确认开启「{t().label}」免审批？</Text>
+          <Text class="text-small leading-relaxed text-muted-foreground">{t().warning}</Text>
+          <Text class="text-caption leading-relaxed text-faint">
+            开启后，正在等这批工具审批的任务也会立即接着跑。每次自动批准都会写进下方执行记录，详情里标注「放权自动批准」。随时可拨回开关收回。
+          </Text>
+          <View class="flex-row items-center justify-end gap-2 pt-0.5">
+            <Button
+              testID={`trust-cancel-${t().name}`}
+              label="再想想"
+              variant="ghost"
+              size="sm"
+              disabled={busy()}
+              onPress={() => cancelTrustConfirm()}
+            />
+            <Button
+              testID={`trust-confirm-${t().name}`}
+              label={busy() ? "开启中…" : "确认放权"}
+              variant="primary"
+              size="sm"
+              disabled={trustSaving() !== null}
+              onPress={() => void confirmTrustEnable(t().name)}
+            />
+          </View>
+        </View>
+      </If>
+    </View>
+  );
+}
+
 function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
   const p = () => props.policy();
+  const candidates = () => p()?.trust?.candidates ?? [];
+  const enabledCount = () => p()?.trust?.autoApprove.length ?? 0;
   return (
-    <SectionCard testID="gov-gateway" index="01" label="工具权限分级" note="按风险自动定级 · 模型不能自改">
+    <SectionCard testID="gov-gateway" index="01" label="工具权限分级" note="默认逐项批准 · 放权需亲手确认">
       <If when={p() !== null}>
-        <View class="gap-4">
-          <View class="flex-row flex-wrap gap-1.5">
-            <Each of={(p()?.tools ?? []).slice()} key={(t) => t.name}>
-              {(t) => <ToolChip name={t().name} level={t().level} />}
-            </Each>
+        <View class="gap-5">
+          <View class="gap-4">
+            <View class="flex-row flex-wrap gap-1.5">
+              <Each of={(p()?.tools ?? []).slice()} key={(t) => t.name}>
+                {(t) => <ToolChip name={t().name} level={t().level} />}
+              </Each>
+            </View>
+            <View class="gap-2 rounded-2xl bg-secondary/40 px-3.5 py-3">
+              <Each of={Object.entries(p()?.levels ?? {}).slice()} key={(row) => row[0]}>
+                {(row) => (
+                  <View class="flex-row items-center gap-3">
+                    <Text class={`w-6 text-caption font-semibold ${LEVEL_TEXT[row()[0]] ?? "text-foreground"}`} style={{ fontFamily: MONO }}>{row()[0]}</Text>
+                    <Text class="min-w-0 flex-1 text-small leading-snug text-muted-foreground">{row()[1]}</Text>
+                  </View>
+                )}
+              </Each>
+            </View>
           </View>
-          <View class="gap-2 rounded-2xl bg-secondary/40 px-3.5 py-3">
-            <Each of={Object.entries(p()?.levels ?? {}).slice()} key={(row) => row[0]}>
-              {(row) => (
-                <View class="flex-row items-center gap-3">
-                  <Text class={`w-6 text-caption font-semibold ${LEVEL_TEXT[row()[0]] ?? "text-foreground"}`} style={{ fontFamily: MONO }}>{row()[0]}</Text>
-                  <Text class="min-w-0 flex-1 text-small leading-snug text-muted-foreground">{row()[1]}</Text>
-                </View>
-              )}
-            </Each>
+
+          <View class="gap-3 border-t border-border/50 pt-4" testID="trust-section">
+            <View class="flex-row items-center gap-3">
+              <Text class="text-body font-semibold text-foreground">按工具免审批放权</Text>
+              <View class="flex-1" />
+              <Text class={`text-caption font-medium ${enabledCount() > 0 ? "text-signal-ink" : "text-faint"}`}>
+                {enabledCount() > 0 ? `已放权 ${enabledCount()} 项` : "当前全部需要人工批准"}
+              </Text>
+            </View>
+            <Text class="text-caption leading-relaxed text-muted-foreground">
+              只有你亲手开启并确认的工具类型才会自动执行；其余工具一律逐次等你批准。放权设置保存在本机，重启服务依然有效。
+            </Text>
+
+            <If when={p()?.trust !== undefined}>
+              <View class="gap-2.5">
+                <Each of={candidates().slice()} key={(c) => c.name}>
+                  {(c) => <TrustCandidateRow item={c} />}
+                </Each>
+              </View>
+            </If>
+            <If when={p()?.trust === undefined}>
+              <Text class="text-small text-faint">当前连接的 superdesk 还没有放权接口，重启升级到最新后端后即可在这里逐项放权。</Text>
+            </If>
+
+            <If when={governanceError() !== null}>
+              <Text testID="trust-error" class="text-small text-destructive">{governanceError() ?? ""}</Text>
+            </If>
           </View>
         </View>
       </If>
