@@ -42,7 +42,7 @@ import {
 } from "./features/store";
 
 /**
- * BotFloor —— 一个入口派活，superdesk 在背后分派给一群 bot。
+ * SuperBot —— 一个入口派活，superdesk 在背后分派给一群 bot。
  *
  * 桌面（v32「清风」）：薄雾青白底 + 晨雾环境光晕，左侧 84px 磨砂 Rail（弹簧白瓷导航胶囊），
  * 右侧上方是轻量上下文栏，主体任务工作台是两张浮起的白瓷板（左派活与任务流，右详情画布）。
@@ -279,7 +279,7 @@ function DesktopApp() {
     const c = counts();
     Tray.set({
       icon: hexagonIcon,
-      tooltip: c.approval > 0 ? `BotFloor · ${c.approval} 个任务等你拍板` : "BotFloor · 蜂巢调度台",
+      tooltip: c.approval > 0 ? `SuperBot · ${c.approval} 个任务等你拍板` : "SuperBot · 蜂巢调度台",
       title: c.approval > 0 ? [{ text: `待批 ${c.approval}` }] : c.running > 0 ? [{ text: `在飞 ${c.running}` }] : [],
       onClick: showMain,
       menu: [
@@ -291,7 +291,7 @@ function DesktopApp() {
             openQuick();
           },
         },
-        { label: "打开 BotFloor", symbol: "square.grid.2x2", onSelect: showMain },
+        { label: "打开 SuperBot", symbol: "square.grid.2x2", onSelect: showMain },
         {
           label: "新建专员…",
           symbol: "person.badge.plus",
@@ -301,7 +301,7 @@ function DesktopApp() {
           },
         },
         { type: "separator" },
-        { label: "退出 BotFloor", role: "quit" },
+        { label: "退出 SuperBot", role: "quit" },
       ],
     });
     cleanup(() => Tray.set(null));

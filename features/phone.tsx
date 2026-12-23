@@ -17,6 +17,7 @@ import {
   bots,
   cancelTrustConfirm,
   cleanErrorText,
+  confirmClaudeCwdEnable,
   confirmTrustEnable,
   continueTask,
   deliberateMode,
@@ -26,7 +27,9 @@ import {
   gatewayPolicy,
   governanceError,
   phoneManageOpen,
+  requestClaudeCwdToggle,
   requestTrustToggle,
+  trustConfirmCwd,
   trustConfirmTool,
   trustSaving,
   refreshAutomationsNow,
@@ -557,7 +560,7 @@ function PhoneHeader() {
   return (
     <View class="h-12 flex-row items-center gap-2 px-4">
       <BrandMark tone="adaptive" size={30} />
-      <Text class="text-subhead font-semibold tracking-tight text-foreground">BotFloor</Text>
+      <Text class="text-subhead font-semibold tracking-tight text-foreground">SuperBot</Text>
       <View class="flex-1" />
       <View
         testID="phone-quick"
@@ -841,40 +844,118 @@ function PhoneManage() {
               </Text>
               <Each of={(gatewayPolicy()?.trust?.candidates ?? []).slice()} key={(c) => c.name}>
                 {(c) => (
-                  <View class="gap-2 rounded-xl bg-secondary/30 px-3 py-2.5">
-                    <View class="flex-row items-center gap-3">
-                      <View class="min-w-0 flex-1 gap-0.5">
-                        <Text class="text-small font-semibold text-foreground">{c().label}</Text>
-                        <Text class="text-caption leading-snug text-faint">{c().autoApprove ? "免审批中 · 拨回立即恢复人工批准" : c().description}</Text>
-                      </View>
-                      <Switch
-                        testID={`phone-trust-toggle-${c().name}`}
-                        accessibilityLabel={c().autoApprove ? `收回${c().label}免审批` : `开启${c().label}免审批`}
-                        checked={c().autoApprove}
-                        onChange={() => requestTrustToggle(c().name, c().autoApprove)}
-                        class="shrink-0"
-                        trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
-                        thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
-                        thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
-                      />
-                    </View>
-                    <If when={trustConfirmTool() === c().name}>
-                      <View class="gap-2 rounded-lg border border-approval/35 bg-card p-2.5">
-                        <Text class="text-caption leading-snug text-muted-foreground">{c().warning}</Text>
-                        <View class="flex-row items-center justify-end gap-2">
-                          <Button testID={`phone-trust-cancel-${c().name}`} label="再想想" variant="ghost" size="sm" onPress={() => cancelTrustConfirm()} />
-                          <Button
-                            testID={`phone-trust-confirm-${c().name}`}
-                            label={trustSaving() === c().name ? "开启中…" : "确认放权"}
-                            variant="primary"
-                            size="sm"
-                            disabled={trustSaving() !== null}
-                            onPress={() => void confirmTrustEnable(c().name)}
-                          />
+                  <If
+                    when={c().name !== "claude_code"}
+                    else={
+                      <View class="gap-2 rounded-xl bg-secondary/30 px-3 py-2.5">
+                        <View class="gap-0.5">
+                          <Text class="text-small font-semibold text-foreground">{c().label}</Text>
+                          <Text class="text-caption leading-snug text-faint">
+                            按项目目录放权（已放权 {(c().cwds ?? []).length} 个目录），其他目录仍需人工批准。
+                          </Text>
                         </View>
+                        <Each
+                          of={(() => {
+                            const cwds = c().cwds ?? [];
+                            const list: Array<{ name: string; path: string }> = [];
+                            const seen = new Set<string>();
+                            for (const p of gatewayPolicy()?.trust?.projects ?? []) {
+                              if (!seen.has(p.path)) {
+                                seen.add(p.path);
+                                list.push({ name: p.name, path: p.path });
+                              }
+                            }
+                            for (const path of cwds) {
+                              if (!seen.has(path)) {
+                                seen.add(path);
+                                list.push({ name: path.split("/").filter(Boolean).pop() ?? path, path });
+                              }
+                            }
+                            return list;
+                          })()}
+                          key={(d) => d.path}
+                        >
+                          {(d) => {
+                            const on = () => (c().cwds ?? []).includes(d().path);
+                            const key = () => d().path.replace(/[^a-zA-Z0-9_-]/g, "_");
+                            return (
+                              <View class="gap-2 rounded-lg border border-border/45 bg-card px-3 py-2">
+                                <View class="flex-row items-center gap-3">
+                                  <View class="min-w-0 flex-1 gap-0.5">
+                                    <Text class="text-small font-medium text-foreground">{d().name}</Text>
+                                    <Text class="truncate text-caption text-faint">{d().path}</Text>
+                                  </View>
+                                  <Switch
+                                    testID={`phone-trust-cwd-toggle-${key()}`}
+                                    checked={on()}
+                                    accessibilityLabel={on() ? `收回 ${d().name}` : `开启 ${d().name}`}
+                                    onChange={() => requestClaudeCwdToggle(d().path, on())}
+                                    class="shrink-0"
+                                    trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+                                    thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+                                    thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+                                  />
+                                </View>
+                                <If when={trustConfirmCwd() === d().path}>
+                                  <View class="gap-2 rounded-lg bg-secondary/40 p-2">
+                                    <Text class="text-caption leading-snug text-muted-foreground">
+                                      只对 {d().path} 精确匹配的调用免审批，其他目录与它的子目录仍需你批准。
+                                    </Text>
+                                    <View class="flex-row items-center justify-end gap-2">
+                                      <Button testID={`phone-trust-cwd-cancel-${key()}`} label="再想想" variant="ghost" size="sm" onPress={() => cancelTrustConfirm()} />
+                                      <Button
+                                        testID={`phone-trust-cwd-confirm-${key()}`}
+                                        label="确认放权"
+                                        variant="primary"
+                                        size="sm"
+                                        disabled={trustSaving() !== null}
+                                        onPress={() => void confirmClaudeCwdEnable(d().path)}
+                                      />
+                                    </View>
+                                  </View>
+                                </If>
+                              </View>
+                            );
+                          }}
+                        </Each>
                       </View>
-                    </If>
-                  </View>
+                    }
+                  >
+                    <View class="gap-2 rounded-xl bg-secondary/30 px-3 py-2.5">
+                      <View class="flex-row items-center gap-3">
+                        <View class="min-w-0 flex-1 gap-0.5">
+                          <Text class="text-small font-semibold text-foreground">{c().label}</Text>
+                          <Text class="text-caption leading-snug text-faint">{c().autoApprove ? "免审批中 · 拨回立即恢复人工批准" : c().description}</Text>
+                        </View>
+                        <Switch
+                          testID={`phone-trust-toggle-${c().name}`}
+                          accessibilityLabel={c().autoApprove ? `收回${c().label}免审批` : `开启${c().label}免审批`}
+                          checked={c().autoApprove}
+                          onChange={() => requestTrustToggle(c().name, c().autoApprove)}
+                          class="shrink-0"
+                          trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+                          thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+                          thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+                        />
+                      </View>
+                      <If when={trustConfirmTool() === c().name}>
+                        <View class="gap-2 rounded-lg border border-approval/35 bg-card p-2.5">
+                          <Text class="text-caption leading-snug text-muted-foreground">{c().warning}</Text>
+                          <View class="flex-row items-center justify-end gap-2">
+                            <Button testID={`phone-trust-cancel-${c().name}`} label="再想想" variant="ghost" size="sm" onPress={() => cancelTrustConfirm()} />
+                            <Button
+                              testID={`phone-trust-confirm-${c().name}`}
+                              label={trustSaving() === c().name ? "开启中…" : "确认放权"}
+                              variant="primary"
+                              size="sm"
+                              disabled={trustSaving() !== null}
+                              onPress={() => void confirmTrustEnable(c().name)}
+                            />
+                          </View>
+                        </View>
+                      </If>
+                    </View>
+                  </If>
                 )}
               </Each>
               <If when={governanceError() !== null}>

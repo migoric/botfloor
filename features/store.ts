@@ -1912,18 +1912,21 @@ export async function revokeMemoryEntry(key: string): Promise<void> {
 // 按工具逐项显式放权：开启必须先展开二次确认面板，收回立即生效
 export const trustSaving = signal<string | null>(null);
 export const trustConfirmTool = signal<string | null>(null);
+/** Claude Code 正在二次确认的项目目录（与工具级确认互斥，一次只展开一张确认卡） */
+export const trustConfirmCwd = signal<string | null>(null);
 
 export function cancelTrustConfirm(): void {
   trustConfirmTool.set(null);
+  trustConfirmCwd.set(null);
 }
 
-async function applyTrustChange(tool: string, enabled: boolean): Promise<void> {
+async function applyTrustChange(tool: string, enabled: boolean, cwd?: string): Promise<void> {
   if (trustSaving() !== null) return;
-  trustSaving.set(tool);
+  trustSaving.set(tool === "claude_code" && cwd ? `claude_code:${cwd}` : tool);
   governanceError.set(null);
   try {
-    await postGatewayTrust(tool, enabled);
-    trustConfirmTool.set(null);
+    await postGatewayTrust(tool, enabled, cwd);
+    cancelTrustConfirm();
     await refreshGovernance();
   } catch (e) {
     governanceError.set(messageOf(e));
@@ -1933,18 +1936,34 @@ async function applyTrustChange(tool: string, enabled: boolean): Promise<void> {
 }
 
 export function requestTrustToggle(tool: string, currentlyEnabled: boolean): void {
-  if (trustSaving() !== null) return;
+  if (tool === "claude_code" || trustSaving() !== null) return;
   if (currentlyEnabled) {
-    trustConfirmTool.set(null);
+    cancelTrustConfirm();
     void applyTrustChange(tool, false);
     return;
   }
   // 开启前必须由本人显式确认；再次拨动同一开关取消确认
+  trustConfirmCwd.set(null);
   trustConfirmTool.set(trustConfirmTool() === tool ? null : tool);
 }
 
 export async function confirmTrustEnable(tool: string): Promise<void> {
   await applyTrustChange(tool, true);
+}
+
+export function requestClaudeCwdToggle(cwd: string, currentlyEnabled: boolean): void {
+  if (trustSaving() !== null) return;
+  if (currentlyEnabled) {
+    cancelTrustConfirm();
+    void applyTrustChange("claude_code", false, cwd);
+    return;
+  }
+  trustConfirmTool.set(null);
+  trustConfirmCwd.set(trustConfirmCwd() === cwd ? null : cwd);
+}
+
+export async function confirmClaudeCwdEnable(cwd: string): Promise<void> {
+  await applyTrustChange("claude_code", true, cwd);
 }
 
 // ---------------------------------------------------------------- 自动化（定时任务，对照 Mira）

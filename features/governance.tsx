@@ -1,4 +1,4 @@
-import { effect, Scroll, Text, View } from "nsh";
+import { effect, Scroll, signal, Text, View } from "nsh";
 import { Button as BaseButton, Switch } from "nsh/base";
 import { MONO } from "../ui/type";
 import { SHADOW_CARD } from "../ui/atmosphere";
@@ -6,14 +6,17 @@ import { Button } from "../ui/button";
 import {
   auditData,
   cancelTrustConfirm,
+  confirmClaudeCwdEnable,
   confirmTrustEnable,
   gatewayPolicy,
   governanceError,
   memoryData,
   memoryRevoking,
   refreshGovernance,
+  requestClaudeCwdToggle,
   requestTrustToggle,
   revokeMemoryEntry,
+  trustConfirmCwd,
   trustConfirmTool,
   trustSaving,
 } from "./store";
@@ -68,7 +71,11 @@ function ToolChip(props: { name: string; level: string }) {
   );
 }
 
-function TrustCandidateRow(props: { item: () => TrustCandidateDto }) {
+export function trustCwdTestKey(cwd: string): string {
+  return cwd.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function ToolTrustRow(props: { item: () => TrustCandidateDto }) {
   const t = props.item;
   const open = () => trustConfirmTool() === t().name;
   const busy = () => trustSaving() === t().name;
@@ -133,6 +140,141 @@ function TrustCandidateRow(props: { item: () => TrustCandidateDto }) {
   );
 }
 
+function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: () => Array<{ name: string; path: string }> }) {
+  const t = props.item;
+  const expanded = signal(false);
+  const cwds = () => t().cwds ?? [];
+  const dirList = () => {
+    const out: Array<{ name: string; path: string }> = [];
+    const seen = new Set<string>();
+    for (const p of props.projects()) {
+      if (!seen.has(p.path)) {
+        seen.add(p.path);
+        out.push({ name: p.name, path: p.path });
+      }
+    }
+    for (const cwd of cwds()) {
+      if (!seen.has(cwd)) {
+        seen.add(cwd);
+        out.push({ name: cwd.split("/").filter(Boolean).pop() ?? cwd, path: cwd });
+      }
+    }
+    return out;
+  };
+  const summary = () => {
+    if (cwds().length === 0) return "尚未放权任何项目目录。点右侧「项目目录」勾选要免审批的目录。";
+    const names = cwds().map((p) => p.split("/").filter(Boolean).pop() ?? p);
+    const shown = names.slice(0, 4).join("、");
+    return `已放权目录：${shown}${names.length > 4 ? ` 等 ${names.length} 个` : ""}`;
+  };
+
+  return (
+    <View
+      testID={`trust-row-${t().name}`}
+      class={`gap-3 rounded-2xl border px-4 py-3.5 transition-colors ${cwds().length > 0 ? "border-signal/35 bg-accent/45" : "border-border/55 bg-secondary/25"}`}
+    >
+      <View class="gap-1">
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Text class="text-small font-semibold text-foreground">{t().label}</Text>
+          <Text class="text-caption text-faint" style={{ fontFamily: MONO }}>{t().name}</Text>
+          <If when={cwds().length > 0}>
+            <View class="rounded-full bg-accent px-2 py-0.5">
+              <Text class="text-caption font-medium text-signal-ink">已放权 {cwds().length} 个目录</Text>
+            </View>
+          </If>
+        </View>
+        <Text class="text-caption leading-snug text-muted-foreground">
+          按项目目录精确放权：只对勾选目录本身生效，子目录与其他目录里的 Claude Code 仍然每次问你。
+        </Text>
+      </View>
+
+      <View class="flex-row items-center gap-3 rounded-xl bg-card/85 px-3.5 py-2.5">
+        <Text class={`min-w-0 flex-1 truncate text-caption ${cwds().length > 0 ? "text-signal-ink" : "text-faint"}`}>{summary()}</Text>
+        <Button
+          testID="trust-claude-expand"
+          label={expanded() ? "收起目录" : `项目目录（${dirList().length}）`}
+          variant="secondary"
+          size="xs"
+          onPress={() => expanded.set(!expanded())}
+        />
+      </View>
+
+      <If when={expanded()}>
+      <View class="gap-2" testID="trust-claude-dirs">
+        <Each of={dirList()} key={(d) => d.path}>
+          {(d) => {
+            const on = () => cwds().includes(d().path);
+            const key = () => trustCwdTestKey(d().path);
+            const confirmOpen = () => trustConfirmCwd() === d().path;
+            const busy = () => trustSaving() === `claude_code:${d().path}`;
+            return (
+              <View class={`rounded-xl border px-3.5 py-2.5 ${confirmOpen() || on() ? "border-signal/25 bg-card" : "border-border/45 bg-card/80"}`}>
+                <View class="flex-row items-center gap-3">
+                  <View class="min-w-0 flex-1 gap-0.5">
+                    <Text class="text-small font-medium text-foreground">{d().name}</Text>
+                    <Text class="truncate text-caption text-faint" style={{ fontFamily: MONO }}>{d().path}</Text>
+                  </View>
+                  <Switch
+                    testID={`trust-cwd-toggle-${key()}`}
+                    accessibilityLabel={on() ? `收回 ${d().name} 的 Claude Code 免审批` : `开启 ${d().name} 的 Claude Code 免审批`}
+                    checked={on()}
+                    onChange={() => requestClaudeCwdToggle(d().path, on())}
+                    class="shrink-0"
+                    trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+                    thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+                    thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+                  />
+                </View>
+
+                <If when={confirmOpen()}>
+                  <View class="mt-2.5 gap-2 rounded-lg border border-approval/35 bg-secondary/40 p-3" testID={`trust-cwd-card-${key()}`}>
+                    <Text class="text-small font-semibold text-foreground">只对「{d().name}」开启 Claude Code 免审批？</Text>
+                    <Text class="text-caption leading-relaxed text-muted-foreground">
+                      仅当调用的工作目录精确等于下面这个目录时才自动批准，其他目录与它的子目录仍然逐次问你：
+                    </Text>
+                    <Text class="text-caption text-signal-ink" style={{ fontFamily: MONO }}>{d().path}</Text>
+                    <Text class="text-caption leading-relaxed text-faint">{t().warning}正在等审批的同目录任务也会立即接着跑。</Text>
+                    <View class="flex-row items-center justify-end gap-2 pt-0.5">
+                      <Button
+                        testID={`trust-cwd-cancel-${key()}`}
+                        label="再想想"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy()}
+                        onPress={() => cancelTrustConfirm()}
+                      />
+                      <Button
+                        testID={`trust-cwd-confirm-${key()}`}
+                        label={busy() ? "开启中…" : "确认放权"}
+                        variant="primary"
+                        size="sm"
+                        disabled={trustSaving() !== null}
+                        onPress={() => void confirmClaudeCwdEnable(d().path)}
+                      />
+                    </View>
+                  </View>
+                </If>
+              </View>
+            );
+          }}
+        </Each>
+        <If when={dirList().length === 0}>
+          <Text class="text-caption text-faint">本机暂未扫到可选的项目目录，稍后再打开准则页刷新。</Text>
+        </If>
+      </View>
+      </If>
+    </View>
+  );
+}
+
+function TrustCandidateRow(props: { item: () => TrustCandidateDto; projects: () => Array<{ name: string; path: string }> }) {
+  return (
+    <If when={props.item().name === "claude_code"} else={<ToolTrustRow item={props.item} />}>
+      <ClaudeDirTrustCard item={props.item} projects={props.projects} />
+    </If>
+  );
+}
+
 function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
   const p = () => props.policy();
   const candidates = () => p()?.trust?.candidates ?? [];
@@ -174,7 +316,7 @@ function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
             <If when={p()?.trust !== undefined}>
               <View class="gap-2.5">
                 <Each of={candidates().slice()} key={(c) => c.name}>
-                  {(c) => <TrustCandidateRow item={c} />}
+                  {(c) => <TrustCandidateRow item={c} projects={() => p()?.trust?.projects ?? []} />}
                 </Each>
               </View>
             </If>

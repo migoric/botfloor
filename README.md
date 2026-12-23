@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 67 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 69 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -414,6 +414,17 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **批准人身份不冒充**：`session.tsx` `byLabel` 增加 `trust-policy → 放权自动批准`。真模型实测：开启 `screen_click` 放权后派发调用 `screen_click` 的任务，挂起约 0.7s 被自动批准并续跑，详情会话里显示「已批准 · 放权自动批准 · 等了 734ms」，审计同步落「按放权自动批准：点击屏幕元素」。验收后已收回测试放权，默认保持全人工。
 - **手机同步（`features/phone.tsx`）**：手机「管理 → 权限记录」下同样加入「免审批放权」卡，支持同样的原生 Switch + 内联二次确认，数据与桌面共用 `gatewayPolicy` 与 `store` 的放权函数。
 - **测试**：`App.test.tsx` `fakeSuperdesk` 桩补齐 `trust` 字段与有状态的 `POST /gateway/trust`（写内存集合并 `pushAudit`），新增 4 条用例覆盖桌面二次确认/取消不发请求/收回立即生效、400 红字报错不假装开启、`trust-policy` 标签展示，以及手机端二次确认开启。
+
+## v38「Claude Code 按项目目录精确放权 + 更名 SuperBot」
+
+在 v37 信任梯度之上收紧最高风险的 `claude_code` 放权粒度，并把应用显示名统一改为 **SuperBot**。`nsh check .` 0 错、`nsh test .` **69/69 通过**（v37 的 67 条基础上新增 2 条：桌面按目录二次确认全流程、手机顶栏 SuperBot 品牌）。
+
+- **`claude_code` 只能按项目目录放权，没有一刀切总开关**：
+  - 后端（superdesk `trust-policy.ts`）新增 `claudeCodeCwds` 白名单并落盘 `trust-policy.json`；`claude_code` 调 `setAutoApprove` 时不带绝对路径 `cwd` 直接抛错（HTTP 400），不支持全局裸开。放行判定要求 `input.cwd` 为绝对路径且 `resolve(cwd)` **精确命中**白名单：子目录不连带、`..` 拼路径越界不命中、尾斜杠归一；加载旧配置里的裸 `claude_code` 也不迁移成全目录放行。
+  - 桌面准则页（`features/governance.tsx` 的 `ClaudeDirTrustCard`）与手机管理页（`features/phone.tsx`）去掉 `claude_code` 总 Switch，改为「项目目录（N）」按钮展开目录列表（默认折叠，保持准则页清爽）。目录来自后端 `trust.projects`（`listProjects()` 真实本机项目）合并已放权目录。
+  - 勾选某个目录开启时原地弹该目录专属确认卡（`trust-cwd-card-*`），写明只对精确目录生效、子目录与其他目录仍需批准，点「确认放权」才发 `POST /gateway/trust { tool: "claude_code", enabled: true, cwd }`；收回直接生效。同一条工具的确认态用 `trustSaving = "claude_code:<cwd>"` 区分，互不串卡。
+  - 审计 reason 与动作带具体目录（`命中你的免审批放权：claude_code（限定目录 <path>）`），放权 / 收回审计 detail 同样记录 `cwd`。
+- **应用更名 SuperBot**：`nsh.json` `name` 与 `window.title` 改为 `SuperBot`，实测 macOS 菜单栏应用名、窗口标题均为 `SuperBot`；托盘 tooltip / 菜单项（`打开 SuperBot` / `退出 SuperBot`）与手机顶栏品牌文字同步更名。`id`（`com.example.botfloor`）与后端 `source: "botfloor"` 刻意保持不变，避免应用身份与 TCC 权限变动。
 
 ## v35「苹果原生效果全面落地」—— Liquid Glass、AppKit 材质、系统菜单、Haptics、原生弹簧与 GPU Shader
 

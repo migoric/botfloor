@@ -527,6 +527,8 @@ export interface TrustCandidateDto {
   warning: string;
   level: string;
   autoApprove: boolean;
+  /** 仅 claude_code：已放权的绝对项目目录（精确匹配 cwd） */
+  cwds?: string[];
 }
 
 /** GET /gateway/policy：L0-L3 工具网关分级表 + 按工具显式放权清单 */
@@ -535,6 +537,8 @@ export interface GatewayPolicyDto {
   tools: Array<{ name: string; level: string }>;
   trust?: {
     autoApprove: string[];
+    claudeCodeCwds?: string[];
+    projects?: Array<{ name: string; path: string }>;
     candidates: TrustCandidateDto[];
   };
 }
@@ -581,11 +585,12 @@ export async function fetchGatewayPolicy(): Promise<GatewayPolicyDto> {
 export async function postGatewayTrust(
   tool: string,
   enabled: boolean,
+  cwd?: string,
 ): Promise<{ ok: boolean; trust: NonNullable<GatewayPolicyDto["trust"]> }> {
   const res = await fetch(`${API_BASE}/gateway/trust`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ tool, enabled }),
+    body: JSON.stringify({ tool, enabled, ...(cwd !== undefined ? { cwd } : {}) }),
   });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as { ok: boolean; trust: NonNullable<GatewayPolicyDto["trust"]> };

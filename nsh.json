@@ -1,5 +1,5 @@
 {
-  "name": "BotFloor",
+  "name": "SuperBot",
   "id": "com.example.botfloor",
   "version": "1.0.0",
   "build": 1,
@@ -9,7 +9,7 @@
     "radius": { "sm": 8, "md": 12, "lg": 16 }
   },
   "window": {
-    "title": "BotFloor",
+    "title": "SuperBot",
     "defaultSize": {
       "width": 1180,
       "height": 760

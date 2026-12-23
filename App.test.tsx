@@ -499,15 +499,30 @@ function fakeSuperdesk(seed?: {
   ];
 
   const trustSet = new Set<string>();
+  const claudeCwds = new Set<string>();
+  const TRUST_PROJECTS = [
+    { name: "botfloor", path: "/Users/migor/Documents/development/software/botfloor" },
+    { name: "other-app", path: "/tmp/other-app" },
+  ];
   const TRUST_CATALOG = [
     { name: "screen_click", label: "点击屏幕元素", description: "在 Mac 前台窗口点击按钮、链接等控件", warning: "开启后，小助判断要点的位置会直接点下去，不再逐次问你。", level: "L2" },
     { name: "screen_set_text", label: "向输入框写入文本", description: "在 Mac 前台窗口的输入框里填入文字", warning: "开启后，会直接向前台输入框填入模型生成的文字。", level: "L2" },
-    { name: "claude_code", label: "Claude Code 改代码跑命令", description: "让本机 Claude Code 在项目目录改文件、执行命令", warning: "开启后，edit 模式会直接修改项目文件并运行 shell 命令。", level: "L2" },
+    { name: "claude_code", label: "Claude Code 改代码跑命令", description: "按项目目录放权：只对勾选目录里的 Claude Code 自动批准", warning: "开启后，该目录下的 edit 任务会直接修改文件并运行 shell 命令。", level: "L2" },
   ];
-  const trustPayload = () => ({
-    autoApprove: Array.from(trustSet),
-    candidates: TRUST_CATALOG.map((c) => ({ ...c, autoApprove: trustSet.has(c.name) })),
-  });
+  const trustPayload = () => {
+    const dirs = Array.from(claudeCwds).sort();
+    const isOn = (name: string) => (name === "claude_code" ? dirs.length > 0 : trustSet.has(name));
+    return {
+      autoApprove: TRUST_CATALOG.filter((c) => isOn(c.name)).map((c) => c.name),
+      claudeCodeCwds: dirs,
+      projects: TRUST_PROJECTS,
+      candidates: TRUST_CATALOG.map((c) => ({
+        ...c,
+        autoApprove: isOn(c.name),
+        ...(c.name === "claude_code" ? { cwds: dirs } : {}),
+      })),
+    };
+  };
 
   const board = () => {
     const recent = [...records].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
@@ -559,18 +574,31 @@ function fakeSuperdesk(seed?: {
       },
     }),
     [`POST ${BASE}/gateway/trust`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { tool?: string; enabled?: boolean };
+      const body = JSON.parse(request.body ?? "{}") as { tool?: string; enabled?: boolean; cwd?: string };
       const item = TRUST_CATALOG.find((c) => c.name === body.tool);
       if (!item || typeof body.enabled !== "boolean") {
         return { status: 400, body: { error: `工具「${body.tool ?? ""}」不在可放权清单里` } };
       }
-      if (body.enabled) trustSet.add(item.name);
-      else trustSet.delete(item.name);
-      pushAudit(
-        body.enabled ? `放权免审批：${item.label}` : `收回放权：${item.label}`,
-        body.enabled ? "allow" : "record",
-        { tool: item.name, autoApprove: body.enabled },
-      );
+      if (item.name === "claude_code") {
+        if (typeof body.cwd !== "string" || !body.cwd.startsWith("/")) {
+          return { status: 400, body: { error: "Claude Code 放权必须指定绝对路径项目目录" } };
+        }
+        if (body.enabled) claudeCwds.add(body.cwd);
+        else claudeCwds.delete(body.cwd);
+        pushAudit(
+          `${body.enabled ? "放权免审批" : "收回放权"}：Claude Code 目录 ${body.cwd}`,
+          body.enabled ? "allow" : "record",
+          { tool: item.name, cwd: body.cwd, autoApprove: body.enabled },
+        );
+      } else {
+        if (body.enabled) trustSet.add(item.name);
+        else trustSet.delete(item.name);
+        pushAudit(
+          body.enabled ? `放权免审批：${item.label}` : `收回放权：${item.label}`,
+          body.enabled ? "allow" : "record",
+          { tool: item.name, autoApprove: body.enabled },
+        );
+      }
       return { body: { ok: true, trust: trustPayload() } };
     },
     [`GET ${BASE}/audit`]: () => ({
@@ -2194,6 +2222,51 @@ test("手机：管理页能删专员规矩和定时任务，底部双 Tab 切换
   await app.press("id:phone-auto-del-auto_m");
   await app.waitFor("id:phone-auto-del-auto_m", { state: "gone" });
   expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/automations/auto_m"))).toBe(true);
+});
+
+test("桌面：Claude Code 无全局放权开关，按项目目录二次确认后才对指定目录放行", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  const proj = "/Users/migor/Documents/development/software/botfloor";
+  const key = proj.replace(/[^a-zA-Z0-9_-]/g, "_");
+  await app.waitFor("id:nav-governance");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:trust-claude-expand");
+
+  // 默认折叠目录列表保持页面清爽，点「项目目录」展开；没有一刀切总开关
+  expect(app.shows(`id:trust-cwd-toggle-${key}`)).toBe(false);
+  await app.press("id:trust-claude-expand");
+  await app.waitFor(`id:trust-cwd-toggle-${key}`);
+  expect(app.shows("id:trust-toggle-claude_code")).toBe(false);
+  const otherKey = "/tmp/other-app".replace(/[^a-zA-Z0-9_-]/g, "_");
+  expect(app.shows(`id:trust-cwd-toggle-${otherKey}`)).toBe(true);
+
+  // 拨目录开关先出确认卡、不发请求；确认后只对该项目目录 POST
+  await app.press(`id:trust-cwd-toggle-${key}`);
+  await app.waitFor(`id:trust-cwd-card-${key}`);
+  expect(app.texts().some((t) => t.includes("只对「botfloor」开启 Claude Code 免审批"))).toBe(true);
+  expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust")).length).toBe(0);
+
+  await app.press(`id:trust-cwd-confirm-${key}`);
+  await app.waitFor("text:已放权 1 个目录");
+  const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
+  expect(reqs.length).toBe(1);
+  expect(reqs[0]?.body).toBe(JSON.stringify({ tool: "claude_code", enabled: true, cwd: proj }));
+
+  // 拨回收回该目录：无需确认直接恢复该目录人工批准
+  await app.press(`id:trust-cwd-toggle-${key}`);
+  await app.waitFor("text:已放权 1 个目录", { state: "gone" });
+  const after = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
+  expect(after.length).toBe(2);
+  expect(after[1]?.body).toBe(JSON.stringify({ tool: "claude_code", enabled: false, cwd: proj }));
+});
+
+test("应用更名：手机顶栏显示 SuperBot，不再显示旧名 BotFloor", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await phone(routes);
+  await app.waitFor("id:phone-quick");
+  expect(app.texts()).toContain("SuperBot");
+  expect(app.texts()).not.toContain("BotFloor");
 });
 
 test("手机：管理页权限记录里可二次确认开启工具免审批", async () => {
