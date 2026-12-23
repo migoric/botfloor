@@ -1359,8 +1359,8 @@ test("桌面：coding 任务归属小码，步骤和审批卡说清用 Claude Co
   await app.waitFor("text:在 botfloor 里修复状态栏计数不更新的 bug");
   expect(app.texts()).toContain("小码");
   await app.press("id:task-task_code");
-  await app.waitFor("text:用你的 Claude Code 改 botfloor");
-  expect(app.texts()).toContain("用 Claude Code 改 botfloor");
+  await app.waitFor("text:用你的 Claude Code 改 SuperBot");
+  expect(app.texts()).toContain("用 Claude Code 改 SuperBot");
   // 审批卡把会执行的命令和目录原样摊开，步骤下有等宽小注说明模式与目录
   expect(app.texts()).toContain(
     'claude -p "修复状态栏计数不更新的 bug，并跑一遍 nsh test" --output-format json --dangerously-skip-permissions',
@@ -1371,9 +1371,9 @@ test("桌面：coding 任务归属小码，步骤和审批卡说清用 Claude Co
 test("桌面：批准 coding 任务的审批卡会 POST /tasks/:id/approve（tu_code）", async () => {
   const { routes } = fakeSuperdesk({ records: [doneRecord(), codingWaitingRecord()] });
   const app = await desktop(routes);
-  await app.waitFor("text:用你的 Claude Code 改 botfloor");
+  await app.waitFor("text:用你的 Claude Code 改 SuperBot");
   await app.press("role:button[批准]");
-  await app.waitFor("text:用你的 Claude Code 改 botfloor", { state: "gone" });
+  await app.waitFor("text:用你的 Claude Code 改 SuperBot", { state: "gone" });
   const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/approve"));
   expect(req?.url).toBe(`${BASE}/tasks/task_code/approve`);
   expect(req?.body).toContain('"tu_code":true');
@@ -1483,7 +1483,7 @@ test("桌面：详情是产品化的文档——短编号、落款，Claude Code
   const app = await desktop(routes);
   await app.waitFor("text:小码");
   await app.press("id:task-task_code");
-  await app.waitFor("text:用你的 Claude Code 改 botfloor");
+  await app.waitFor("text:用你的 Claude Code 改 SuperBot");
   expect(app.texts()).toContain("BF-CODE");
   expect(app.texts()).toContain('claude -p "修复状态栏计数不更新的 bug，并跑一遍 nsh test" --output-format json --dangerously-skip-permissions');
   expect(app.texts()).toContain("/Users/migor/Documents/development/software/botfloor");
@@ -2538,7 +2538,7 @@ test("桌面：多引擎 code_agent——Kimi 内置编程 Agent 就绪时不提
   await app.waitFor("text:小码");
   expect(app.shows("id:coder-hint")).toBe(false);
   await app.press("id:task-task_code");
-  await app.waitFor("text:用 Kimi Code 在 botfloor 改代码跑命令");
+  await app.waitFor("text:用 Kimi Code 在 SuperBot 改代码跑命令");
   expect(app.texts().some((t) => t.includes("引擎：Kimi Code"))).toBe(true);
   expect(app.texts().some((t) => t.includes("claude -p"))).toBe(false);
   expect(app.texts().some((t) => t.includes("codex exec"))).toBe(false);
@@ -2551,7 +2551,7 @@ test("桌面：多引擎 code_agent——Codex CLI 审批卡展示真实 codex e
   const app = await desktop(routes);
   await app.waitFor("text:小码");
   await app.press("id:task-task_code");
-  await app.waitFor("text:用 Codex 在 botfloor 改代码跑命令");
+  await app.waitFor("text:用 Codex 在 SuperBot 改代码跑命令");
   expect(app.texts().some((t) => t.includes('codex exec --sandbox workspace-write --full-auto'))).toBe(true);
 
   // engine=auto 的任务步骤标注「自动选引擎」，不承诺某一个具体引擎
@@ -2561,7 +2561,7 @@ test("桌面：多引擎 code_agent——Codex CLI 审批卡展示真实 codex e
   const app2 = await desktop(autoRoutes);
   await app2.waitFor("text:小码");
   await app2.press("id:task-task_code");
-  await app2.waitFor("text:让编程 Agent 只读分析 botfloor");
+  await app2.waitFor("text:让编程 Agent 只读分析 SuperBot");
   expect(app2.texts().some((t) => t.includes("自动选引擎"))).toBe(true);
 });
 

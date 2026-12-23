@@ -1,5 +1,5 @@
 /**
- * superdesk 的 HTTP 客户端。BotFloor 不自己造任务：列表从 GET /board 来，
+ * superdesk 的 HTTP 客户端。SuperBot 不自己造任务：列表从 GET /board 来，
  * 派活 POST /dispatch，批准/拒绝 POST /tasks/:id/approve。
  *
  * 服务默认跑在本机 8788（superdesk 的 .env.example 里的 PORT）。

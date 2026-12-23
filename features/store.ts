@@ -59,7 +59,7 @@ import {
 } from "./api";
 
 /**
- * BotFloor 的领域模型 —— 数据全部来自 superdesk 这个真实的统一入口。
+ * SuperBot 的领域模型 —— 数据全部来自 superdesk 这个真实的统一入口。
  *
  * 三件事：
  * 1. 把 superdesk 的 TaskRecord（状态机 + trace）翻译成界面要的 Task（谁在干、走到哪步、等谁批准）。
@@ -372,12 +372,13 @@ function toolUsesOf(rec: TaskRecord): Record<string, { tool: string; input: Reco
   return out;
 }
 
-/** 项目目录的短名：/Users/me/dev/botfloor → botfloor */
+/** 项目目录的展示短名：磁盘目录还叫 botfloor 时，界面与审批文案也显示 SuperBot */
 function projectName(cwd: unknown): string {
   const parts = String(cwd ?? "")
     .split("/")
     .filter(Boolean);
-  return parts.length > 0 ? parts[parts.length - 1] : "项目";
+  const last = parts.length > 0 ? parts[parts.length - 1] : "项目";
+  return last === "botfloor" ? "SuperBot" : last;
 }
 
 function toolStepLabel(tool: string, input: Record<string, unknown>): string {
@@ -1283,7 +1284,7 @@ export const DEFAULT_TEMPLATES: TemplateDto[] = [
   { id: "multi", label: "调研成稿", prompt: "帮我调研 NSH 的动效写法，再整理成一份周报", botIds: ["research", "writer"] },
   { id: "swarm", label: "并行调研", prompt: "同时帮我查一下 MCP 和 A2A 两个方向，并行对比后给我结论", botIds: ["research"] },
   { id: "translate", label: "翻译润色", prompt: "把“今天天气不错，适合出去走走。”翻译成地道的英文", botIds: ["translator"] },
-  { id: "bug", label: "修个 bug", prompt: "在 botfloor 里修一个示例 bug", botIds: ["coder"] },
+  { id: "bug", label: "代码排雷", prompt: "只读分析 SuperBot 前端项目最近的改动，找出最值得修的一处潜在问题并说明理由（先不改代码）", botIds: ["coder"] },
   { id: "ops", label: "本机操作", prompt: "帮我打开邮件写一封测试邮件", botIds: ["ops"] },
   { id: "rule", label: "记一条规矩", prompt: "以后翻译都保留术语，不要意译", botIds: ["translator"] },
   { id: "automate", label: "定时自动化", prompt: "每天早上 9 点，把昨天的工作区改动汇总成几句话发给我", botIds: ["assistant"] },
@@ -2317,7 +2318,7 @@ export function codeSummaryLabel(): string | null {
   if (codeEngine() === "auto" && codeMode() === "edit" && !codeCwd()) return null;
   const eng = codeEngine() === "auto" ? "自动选引擎" : codeEngine() === "claude" ? "Claude Code" : codeEngine() === "codex" ? "Codex" : codeEngine() === "kimi" ? "Kimi Code" : "DeepSeek";
   const mode = codeMode() === "plan" ? "只读方案" : "直接改";
-  const cwd = codeCwd() ? codeCwd().split("/").filter(Boolean).pop() ?? codeCwd() : "自动目录";
+  const cwd = codeCwd() ? projectName(codeCwd()) : "自动目录";
   return `${eng} · ${mode} · ${cwd}`;
 }
 
