@@ -68,6 +68,47 @@ export interface TaskRecord {
   pendingApprovals?: string[];
   approvals?: Record<string, ApprovalRecord>;
   usageTotal?: UsageTotal;
+  deliberation?: DeliberationViewDto;
+}
+
+/** 圆桌探讨：单次发言 */
+export interface DeliberationSpeechDto {
+  id: string;
+  round: number;
+  phase: "propose" | "critique" | "synthesize" | string;
+  botId: string;
+  name: string;
+  role: string;
+  hue: number;
+  ask: string;
+  text: string | null;
+  state: "queued" | "running" | "done" | "failed" | string;
+  at?: number;
+  finishedAt?: number;
+  error?: string;
+}
+
+export interface DeliberationRoundDto {
+  index: number;
+  phase: "propose" | "critique" | "synthesize" | string;
+  title: string;
+  subtitle: string;
+  speeches: DeliberationSpeechDto[];
+}
+
+export interface DeliberationViewDto {
+  id: string;
+  topic: string;
+  status: "running" | "succeeded" | "failed" | string;
+  roundsPlanned: number;
+  critiqueRounds: number;
+  currentRound: number;
+  participants: Array<{ botId: string; name: string; role: string; hue: number }>;
+  rounds: DeliberationRoundDto[];
+  finalText: string | null;
+  error?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface Board {
@@ -216,7 +257,7 @@ export async function fetchBoard(): Promise<Board> {
 
 export async function postDispatch(
   task: string,
-  opts?: { botId?: string; source?: string },
+  opts?: { botId?: string; source?: string; deliberate?: boolean; botIds?: string[] },
 ): Promise<{ taskId: string }> {
   const res = await fetch(`${API_BASE}/dispatch`, {
     method: "POST",
@@ -225,6 +266,8 @@ export async function postDispatch(
       task,
       source: opts?.source ?? "botfloor",
       ...(opts?.botId ? { botId: opts.botId } : {}),
+      ...(opts?.deliberate ? { deliberate: true } : {}),
+      ...(opts?.botIds && opts.botIds.length > 0 ? { botIds: opts.botIds } : {}),
     }),
   });
   if (!res.ok) throw new Error(await errorText(res));
@@ -412,11 +455,11 @@ export async function fetchHive(): Promise<HiveResponse> {
 }
 
 /** 派活预判：这句话大概交给谁、要不要批准 */
-export async function postRoute(task: string, botId?: string): Promise<RoutePlanDto> {
+export async function postRoute(task: string, botId?: string, deliberate?: boolean): Promise<RoutePlanDto> {
   const res = await fetch(`${API_BASE}/route`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ task, ...(botId ? { botId } : {}) }),
+    body: JSON.stringify({ task, ...(botId ? { botId } : {}), ...(deliberate ? { deliberate: true } : {}) }),
   });
   if (!res.ok) throw new Error(await errorText(res));
   return (await res.json()) as RoutePlanDto;

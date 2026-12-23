@@ -13,6 +13,7 @@ import { ProgressLine } from "../ui/progress";
 import { detailSpec, springRise, waveDelay } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
+import { RoundtablePanel } from "./deliberation";
 import {
   approve,
   botById,
@@ -342,7 +343,11 @@ export function TaskDetail(props: { task: () => Task }) {
                   <FailureBlock task={task} />
                 </If>
 
-                <If when={task().steps.length > 0}>
+                <If when={task().deliberation !== undefined}>
+                  <RoundtablePanel task={task} />
+                </If>
+
+                <If when={task().deliberation === undefined && task().steps.length > 0}>
                   <View>
                     <View class="mb-1 flex-row items-baseline gap-2">
                       <Text class="text-body font-semibold text-foreground">步骤</Text>
@@ -354,7 +359,7 @@ export function TaskDetail(props: { task: () => Task }) {
                   </View>
                 </If>
 
-                <If when={hasResult()}>
+                <If when={hasResult() && task().deliberation === undefined}>
                   <ResultSection task={task} copied={copied} onCopy={() => copyText(task().resultText ?? "")} />
                 </If>
               </View>

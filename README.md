@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 48 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 50 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -29,6 +29,15 @@ nsh run . --target ios            # iPhone 模拟器（同一份代码切到手�
 xcrun simctl io booted screenshot phone-list-light.png
 printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:phone-back"); await app.screenshot("/tmp/detail.png")' | nsh test --attach
 ```
+
+## 圆桌探讨（多 Bot 交锋）
+
+派活输入框右侧新增「圆桌」开关（快捷派活 `⇧⌘Space` 里也有一个），或直接说「圆桌探讨一下……」「头脑风暴一下……」自动触发：
+
+- 输入时 `/route`（带 `deliberate: true`）预判上桌席位，显示「圆桌 · 小研 小墨 小翻 · 交锋后小助定稿」，发送按钮变为「开圆桌」；派完自动复位开关，不影响下一次普通派活；
+- 详情「文档」页把整场交锋摊成分轮发言流（`features/deliberation.tsx`）：独立提案（头像呼吸/思考动效 + 骨架占位实时推进）→ 交叉质询（互相点名反驳、修正立场）→ 小助定稿卡（拆出共识 / 分歧与取舍 / 建议行动，一键复制定稿）；发言卡用 `springRise` 轻轻落位，运行中轮询不闪动；
+- 「会话」页保持原有会话流，自动把每位专员每次上台拆成独立的 delegate 会话卡；
+- 切换 `detailMode` / 选中任务沿用既有隔离逻辑，圆桌字段只在后端返回 `deliberation` 时出现，普通任务界面零变化。
 
 ## 接的是真实服务
 

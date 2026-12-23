@@ -8,6 +8,7 @@ import {
   botById,
   bots,
   composerRef,
+  deliberateMode,
   dispatch,
   draft,
   previewRouteSoon,
@@ -66,6 +67,7 @@ function RouteBar() {
   };
   const raw = () => routePlan();
   const special = () => raw()?.intent === "rule" || raw()?.intent === "automate";
+  const isDelib = () => deliberateMode() || raw()?.intent === "deliberate";
   const dupTitle = () => raw()?.duplicateOf?.title ?? "";
   const plan = () => routePlanActive();
   const steps = () => plan()?.steps ?? [];
@@ -75,6 +77,13 @@ function RouteBar() {
   const fallback = (): Bot | null => routePreview();
   const rows = () => {
     const list = steps();
+    if (list.length === 0 && isDelib()) {
+      return ["小研", "小墨", "小翻"].map((name, i) => ({
+        step: { botId: name, name, role: "", action: "", needsApproval: false },
+        i,
+        arrow: false,
+      }));
+    }
     return list.map((s, i) => ({ step: s, i, arrow: i < list.length - 1 }));
   };
 
@@ -101,13 +110,20 @@ function RouteBar() {
         <If
           when={special()}
           else={
-            <If when={multi()} else={<SingleLine fallback={fallback} hasTarget={() => target() !== undefined} />}>
+            <If
+              when={multi() || isDelib()}
+              else={<SingleLine fallback={fallback} hasTarget={() => target() !== undefined} />}
+            >
               <View testID="composer-plan" class="flex-row flex-wrap items-center gap-1">
-                <Text class="me-0.5 shrink-0 text-small text-muted-foreground">预计分工</Text>
+                <Text class="me-0.5 shrink-0 text-small text-muted-foreground">{isDelib() ? "圆桌" : "预计分工"}</Text>
                 <Each of={rows()} key={(r) => String(r.i)}>
-                  {(row) => <StepChip step={() => row().step} arrow={() => row().arrow} />}
+                  {(row) => (
+                    <StepChip step={() => row().step} arrow={() => !isDelib() && row().arrow} />
+                  )}
                 </Each>
-                <Text class="ms-1 shrink-0 text-caption text-muted-foreground">{parallel() ? "并行" : "顺次"}</Text>
+                <Text class="ms-1 shrink-0 text-caption text-muted-foreground">
+                  {isDelib() ? "交锋后小助定稿" : parallel() ? "并行" : "顺次"}
+                </Text>
                 <If
                   when={approvals() > 0}
                   else={<Text class="ms-1 shrink-0 text-caption font-medium text-done">无需批准</Text>}
@@ -232,9 +248,17 @@ function SendButton(props: { sending: () => boolean; label: () => string; onPres
 export function Composer() {
   const target = () => targetBotId();
   const hasDraft = () => draft().trim().length > 0;
-  const open = () => hasDraft() || target() !== null;
+  const open = () => hasDraft() || target() !== null || deliberateMode();
   const sendLabel = () =>
-    sending() ? "派活中…" : routePlan()?.intent === "rule" ? "记下" : routePlan()?.intent === "automate" ? "建自动化" : "派活";
+    sending()
+      ? "派活中…"
+      : deliberateMode() || routePlan()?.intent === "deliberate"
+        ? "开圆桌"
+        : routePlan()?.intent === "rule"
+          ? "记下"
+          : routePlan()?.intent === "automate"
+            ? "建自动化"
+            : "派活";
   effect(() => {
     previewRouteSoon(draft(), target());
   });
@@ -251,9 +275,26 @@ export function Composer() {
           }}
           submitBehavior="submit"
           returnKeyType="send"
-          placeholder="说一句话，交给你的团队…"
+          placeholder={deliberateMode() ? "抛出想争论清楚的议题…" : "说一句话，交给你的团队…"}
           class="h-9 min-w-0 flex-1 bg-transparent px-0 text-body text-foreground placeholder:text-faint"
         />
+        <BaseButton
+          testID="composer-deliberate"
+          accessibilityLabel="圆桌探讨开关"
+          onPress={() => {
+            const next = !deliberateMode();
+            deliberateMode.set(next);
+            previewRouteSoon(draft(), targetBotId());
+          }}
+          class={`h-7 shrink-0 flex-row items-center gap-1 rounded-full px-2.5 transition-colors duration-150 ${
+            deliberateMode() ? "bg-primary" : "bg-secondary/60 hover:bg-secondary"
+          }`}
+        >
+          <Icon name="sparkles" class={`size-3 ${deliberateMode() ? "tint-primary-foreground" : "tint-muted-foreground"}`} />
+          <Text class={`text-caption font-medium ${deliberateMode() ? "text-primary-foreground" : "text-muted-foreground"}`}>
+            圆桌
+          </Text>
+        </BaseButton>
         <If when={hasDraft()} else={<Kbd label="↵" />}>
           <SendButton sending={sending} label={sendLabel} onPress={() => void dispatch()} />
         </If>

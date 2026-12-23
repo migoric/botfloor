@@ -9,6 +9,7 @@ import { glassStyle } from "../ui/native";
 import {
   botById,
   closeQuick,
+  deliberateMode,
   previewQuickSoon,
   quickDraft,
   quickError,
@@ -83,13 +84,15 @@ function PlanLine() {
                     </If>
                   }
                 >
-                  <Text class="shrink-0 text-small font-semibold text-muted-foreground">预计分工</Text>
+                  <Text class="shrink-0 text-small font-semibold text-muted-foreground">
+                    {intent() === "deliberate" ? "圆桌" : "预计分工"}
+                  </Text>
                   <View class="min-w-0 flex-1 flex-row flex-wrap items-center gap-1">
                     <Each of={steps()} key={(s) => s.botId + s.action}>
                       {(step, i) => (
                         <View class="flex-row items-center gap-1">
                           <If when={i() > 0}>
-                            <Text class="text-caption text-faint">→</Text>
+                            <Text class="text-caption text-faint">{intent() === "deliberate" ? "·" : "→"}</Text>
                           </If>
                           <Text class="text-small font-medium text-foreground">{step().name}</Text>
                           <Text class="text-caption text-faint">{step().role}</Text>
@@ -213,7 +216,15 @@ const ON_PHONE = platform.os === "ios" || platform.os === "android";
 export function QuickPanel() {
   const hasDraft = () => quickDraft().trim().length > 0;
   const sendLabel = () =>
-    quickSending() ? "派活中…" : quickPlan()?.intent === "rule" ? "记下" : quickPlan()?.intent === "automate" ? "建自动化" : "派活";
+    quickSending()
+      ? "派活中…"
+      : deliberateMode() || quickPlan()?.intent === "deliberate"
+        ? "开圆桌"
+        : quickPlan()?.intent === "rule"
+          ? "记下"
+          : quickPlan()?.intent === "automate"
+            ? "建自动化"
+            : "派活";
   const pop = createMotion({
     enter: {
       spring: SPRING.breeze,
@@ -231,10 +242,11 @@ export function QuickPanel() {
     cleanup(() => clearTimeout(t));
   });
 
-  // 草稿 / 点名变了就重新预判分工（防抖 160ms）
+  // 草稿 / 点名 / 圆桌开关变了就重新预判分工（防抖 160ms）
   effect(() => {
     const text = quickDraft();
     const target = quickTarget();
+    deliberateMode();
     previewQuickSoon(text, target);
   });
 
@@ -285,6 +297,22 @@ export function QuickPanel() {
                 placeholder="说一句话，比如：帮我调研 NSH 的动效写法，再整理成一份周报"
                 class="min-h-[52px] min-w-0 flex-1 bg-transparent px-0 text-subhead leading-[1.5] text-foreground placeholder:text-faint"
               />
+              <BaseButton
+                testID="quick-deliberate"
+                accessibilityLabel="圆桌探讨开关"
+                onPress={() => {
+                  deliberateMode.set(!deliberateMode());
+                  previewQuickSoon(quickDraft(), quickTarget());
+                }}
+                class={`h-8 shrink-0 flex-row items-center gap-1 rounded-full px-2.5 transition-colors duration-150 ${
+                  deliberateMode() ? "bg-primary" : "bg-secondary/70 hover:bg-secondary"
+                }`}
+              >
+                <Icon name="sparkles" class={`size-3 ${deliberateMode() ? "tint-primary-foreground" : "tint-muted-foreground"}`} />
+                <Text class={`text-caption font-medium ${deliberateMode() ? "text-primary-foreground" : "text-muted-foreground"}`}>
+                  圆桌
+                </Text>
+              </BaseButton>
               <Button
                 testID="quick-send"
                 label={sendLabel()}

@@ -30,6 +30,7 @@ import {
   type GatewayPolicyDto,
   type MemoryDto,
   type ContentBlock,
+  type DeliberationViewDto,
   type HiveBotDto,
   type HiveResponse,
   type MarketDto,
@@ -135,6 +136,7 @@ export interface Task {
   pending: Approval[];
   error: string | null;
   resultText: string | null;
+  deliberation?: DeliberationViewDto;
 }
 
 export interface Bot {
@@ -688,6 +690,7 @@ function toTask(rec: TaskRecord): Task {
     pending: state === "needs_approval" ? d.pending : [],
     error: errorOf(rec),
     resultText: state === "done" && typeof rec.result?.finalText === "string" ? rec.result.finalText : null,
+    deliberation: rec.deliberation,
   };
 }
 
@@ -877,6 +880,9 @@ export const targetBotId = signal<string | null>(null);
 let routeSeq = 0;
 let routeTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** 圆桌模式开关：打开后下一句话交给多位专员互相交锋，再由小助定稿（派完自动复位） */
+export const deliberateMode = signal(false);
+
 /** 调 superdesk 的 /route 预判分工；本地 routePreview 立即先给结果，远端结果回来再替换 */
 export function previewRouteSoon(text: string, botId: string | null): void {
   if (routeTimer) clearTimeout(routeTimer);
@@ -886,13 +892,14 @@ export function previewRouteSoon(text: string, botId: string | null): void {
     routePlan.set(null);
     return;
   }
+  const forced = deliberateMode();
   routeTimer = setTimeout(() => {
     const seq = ++routeSeq;
-    void postRoute(q, botId ?? undefined)
+    void postRoute(q, botId ?? undefined, forced || undefined)
       .then((plan) => {
         if (seq !== routeSeq) return;
-        // 文本已经变了就不落旧结果
-        if (draft().trim() !== q) return;
+        // 文本或圆桌开关已经变了就不落旧结果
+        if (draft().trim() !== q || deliberateMode() !== forced) return;
         routePlan.set(plan);
       })
       .catch(() => {
@@ -966,11 +973,12 @@ export function previewQuickSoon(text: string, botId: string | null): void {
     quickPlan.set(null);
     return;
   }
+  const forced = deliberateMode();
   quickTimer = setTimeout(() => {
     const seq = ++quickSeq;
-    void postRoute(q, botId ?? undefined)
+    void postRoute(q, botId ?? undefined, forced || undefined)
       .then((plan) => {
-        if (seq === quickSeq && quickDraft().trim() === q) quickPlan.set(plan);
+        if (seq === quickSeq && quickDraft().trim() === q && deliberateMode() === forced) quickPlan.set(plan);
       })
       .catch(() => {
         if (seq === quickSeq) quickPlan.set(null);
@@ -985,7 +993,12 @@ export async function submitQuick(): Promise<void> {
   quickSending.set(true);
   quickError.set(null);
   try {
-    const res = await postDispatch(text, { botId: quickTarget() ?? undefined, source: "botfloor-quick" });
+    const res = await postDispatch(text, {
+      botId: quickTarget() ?? undefined,
+      source: "botfloor-quick",
+      deliberate: deliberateMode() || undefined,
+    });
+    deliberateMode.set(false);
     quickDraft.set("");
     quickOpen.set(false);
     if (view() !== "tasks") view.set("tasks");
@@ -1341,7 +1354,13 @@ export function progressOf(task: Task): number {
 }
 
 function squash(s: string): string {
-  return s.replace(/\s+/g, " ").trim();
+  return s
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\s[-•]\s/g, " · ")
+    .trim();
 }
 
 /** 把「Anthropic 请求失败: {"error":{...}}」里的 message 提出来，不在界面上甩原始 JSON */
@@ -1469,11 +1488,13 @@ export async function dispatch(): Promise<void> {
   sending.set(true);
   try {
     const botId = targetBotId();
-    const res = await postDispatch(text, { botId: botId ?? undefined });
+    const forced = deliberateMode();
+    const res = await postDispatch(text, { botId: botId ?? undefined, deliberate: forced || undefined });
     draft.set("");
     query.set("");
     targetBotId.set(null);
     routePlan.set(null);
+    deliberateMode.set(false);
     // 新任务如果不符合当前筛选或不在任务工作区，就先回到「全部」任务视图，保证它出现在屏幕上
     if (view() !== "tasks" || filter() === "done" || filter() === "approval") {
       view.set("tasks");
