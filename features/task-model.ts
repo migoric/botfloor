@@ -574,7 +574,17 @@ export function buildSessions(rec: TaskRecord, steps: Step[], botList: Bot[] = [
   let coder: AgentSession | null = null;
   let generic: AgentSession | null = null;
 
-  for (const id of order) {
+  // 按首次出现时间排序（无时间的排最后，同一时间或都缺时间保持发现顺序），保证会话与组内步骤都按时间推进
+  const sortedIds = order
+    .map((id, idx) => ({ id, idx }))
+    .sort((a, b) => {
+      const ta = raws[a.id].at ?? Number.POSITIVE_INFINITY;
+      const tb = raws[b.id].at ?? Number.POSITIVE_INFINITY;
+      return ta !== tb ? ta - tb : a.idx - b.idx;
+    })
+    .map((x) => x.id);
+
+  for (const id of sortedIds) {
     const r = raws[id];
     const step = stepById[id];
     const failed = r.resultError || r.ok === false;
@@ -735,15 +745,17 @@ export function squash(s: string): string {
 export function cleanErrorText(raw: string | null): string {
   if (!raw) return "";
   const s = squash(raw);
-  const decorate = (text: string): string => {
-    if (/Request not allowed|HTTP 403/i.test(text)) {
+  const decorate = (text: string, kind = ""): string => {
+    const probe = `${text} ${kind}`;
+    if (/Request not allowed|HTTP 403|permission_error/i.test(probe)) {
       const cleaned = text.replace(/\s*·?\s*Request not allowed/ig, "").trim();
-      return `${cleaned} — 模型网关额度或权限受限；已自动尝试备用模型，仍失败请检查网关套餐或调整 AGENTIA_MODEL`;
+      const hint = "模型网关额度或权限受限；已自动尝试备用模型，仍失败请检查网关套餐或调整 AGENTIA_MODEL";
+      return cleaned ? `${cleaned} — ${hint}` : hint;
     }
-    if (/HTTP 401|authentication_error|invalid x-api-key/i.test(text)) {
+    if (/HTTP 401|authentication_error|invalid x-api-key|Invalid API key/i.test(probe)) {
       return `${text} — 密钥无效或未填写访问密钥，请检查模型密钥或「设置 → 通用 → 访问密钥」`;
     }
-    if (/HTTP 429|rate_limit_error/i.test(text)) {
+    if (/HTTP 429|rate_limit_error/i.test(probe)) {
       return `${text} — 触发模型限流，请稍后重试`;
     }
     return text;
@@ -753,16 +765,19 @@ export function cleanErrorText(raw: string | null): string {
     const head = s.slice(0, brace).replace(/[:：\s]+$/, "");
     try {
       const parsed = JSON.parse(s.slice(brace)) as {
-        error?: { message?: string } | string;
+        error?: { type?: string; message?: string } | string;
+        type?: string;
         message?: string;
       };
+      const errObj = typeof parsed.error === "object" && parsed.error ? parsed.error : undefined;
       const inner =
-        typeof parsed.error === "object" && parsed.error
-          ? parsed.error.message
+        errObj && typeof errObj.message === "string"
+          ? errObj.message
           : typeof parsed.error === "string"
             ? parsed.error
             : parsed.message;
-      if (inner) return decorate(head ? `${head} · ${inner}` : inner);
+      const kind = errObj?.type ?? (typeof parsed.type === "string" ? parsed.type : "");
+      if (inner) return decorate(head ? `${head} · ${inner}` : inner, kind);
     } catch {
       // 截断过的非完整 JSON 则退回压缩后的单行
     }
