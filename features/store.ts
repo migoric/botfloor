@@ -2292,9 +2292,10 @@ export async function removeAutomation(id: string): Promise<void> {
   }
 }
 
-// ---------------------------------------------------------------- 编程显式参数（引擎 / 模式 / 项目目录）
+// ---------------------------------------------------------------- 设置弹窗与默认编程参数（引擎 / 模式 / 项目目录）
 
-export const codeOptionsOpen = signal(false);
+export const settingsOpen = signal(false);
+export const settingsTab = signal<"code" | "general">("code");
 export const codeEngine = signal("auto");
 export const codeMode = signal("edit");
 export const codeCwd = signal("");
@@ -2308,10 +2309,22 @@ export async function loadProjectsOnce(): Promise<void> {
   projectOptions.set(list);
 }
 
-export function toggleCodeOptions(): void {
-  const next = !codeOptionsOpen();
-  codeOptionsOpen.set(next);
-  if (next) void loadProjectsOnce();
+export function openSettings(tab: "code" | "general" = "code"): void {
+  settingsTab.set(tab);
+  settingsOpen.set(true);
+  void loadProjectsOnce();
+  void refreshCodersNow();
+}
+
+export function closeSettings(): void {
+  settingsOpen.set(false);
+  closeCoderKeyDialog();
+}
+
+export function resetCodeDefaults(): void {
+  codeEngine.set("auto");
+  codeMode.set("edit");
+  codeCwd.set("");
 }
 
 export function codeSummaryLabel(): string | null {

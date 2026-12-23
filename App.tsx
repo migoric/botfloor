@@ -16,6 +16,7 @@ import { Palette } from "./features/palette";
 import { PhoneApp } from "./features/phone";
 import { QuickPanel } from "./features/quick";
 import { Rail } from "./features/rail";
+import { SettingsPanel } from "./features/settings";
 import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
@@ -35,7 +36,9 @@ import {
   openBotForm,
   openMarket,
   openQuick,
+  openSettings,
   paletteOpen,
+  settingsOpen,
   quickOpen,
   refresh,
   startSearchSync,
@@ -296,6 +299,14 @@ function DesktopApp() {
         },
         { label: "打开 SuperBot", symbol: "square.grid.2x2", onSelect: showMain },
         {
+          label: "设置…",
+          symbol: "gearshape",
+          onSelect: () => {
+            showMain();
+            openSettings();
+          },
+        },
+        {
           label: "新建专员…",
           symbol: "person.badge.plus",
           onSelect: () => {
@@ -335,6 +346,10 @@ function DesktopApp() {
 
       <If when={paletteOpen()}>
         <Palette />
+      </If>
+
+      <If when={settingsOpen()}>
+        <SettingsPanel />
       </If>
     </View>
   );

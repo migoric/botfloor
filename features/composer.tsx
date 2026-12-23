@@ -7,10 +7,6 @@ import { SPRING } from "../ui/motion";
 import {
   botById,
   bots,
-  codeCwd,
-  codeEngine,
-  codeMode,
-  codeOptionsOpen,
   codeSummaryLabel,
   composerRef,
   currentDeliberateSeatIds,
@@ -19,10 +15,10 @@ import {
   deliberateMode,
   dispatch,
   draft,
+  openSettings,
   previewRouteSoon,
-  projectOptions,
+  resetCodeDefaults,
   resetDeliberateSeats,
-  toggleCodeOptions,
   toggleDeliberateSeat,
   routePlan,
   routePlanActive,
@@ -331,83 +327,6 @@ function SendButton(props: { sending: () => boolean; label: () => string; onPres
   );
 }
 
-const ENGINES: { id: string; label: string }[] = [
-  { id: "auto", label: "自动" },
-  { id: "claude", label: "Claude" },
-  { id: "codex", label: "Codex" },
-  { id: "kimi", label: "Kimi" },
-  { id: "deepseek", label: "DeepSeek" },
-];
-
-function CodeOptionsPanel() {
-  return (
-    <View testID="code-options-panel" class="mt-2 gap-2.5 rounded-xl border border-border/70 bg-card/90 p-3">
-      <View class="flex-row flex-wrap items-center gap-1.5">
-        <Text class="w-9 shrink-0 text-caption text-muted-foreground">引擎</Text>
-        <Each of={ENGINES} key={(e) => e.id}>
-          {(e) => (
-            <BaseButton
-              testID={`code-engine-${e().id}`}
-              onPress={() => codeEngine.set(e().id)}
-              class={`h-6 flex-row items-center rounded-full px-2.5 transition-colors ${
-                codeEngine() === e().id ? "bg-primary" : "border border-border/60 bg-secondary/40 hover:bg-secondary"
-              }`}
-            >
-              <Text class={`text-caption font-medium ${codeEngine() === e().id ? "text-primary-foreground" : "text-muted-foreground"}`}>{e().label}</Text>
-            </BaseButton>
-          )}
-        </Each>
-      </View>
-      <View class="flex-row flex-wrap items-center gap-1.5">
-        <Text class="w-9 shrink-0 text-caption text-muted-foreground">模式</Text>
-        <Each of={[{ id: "edit", label: "直接改" }, { id: "plan", label: "只读方案" }]} key={(m) => m.id}>
-          {(m) => (
-            <BaseButton
-              testID={`code-mode-${m().id}`}
-              onPress={() => codeMode.set(m().id)}
-              class={`h-6 flex-row items-center rounded-full px-2.5 transition-colors ${
-                codeMode() === m().id ? "bg-primary" : "border border-border/60 bg-secondary/40 hover:bg-secondary"
-              }`}
-            >
-              <Text class={`text-caption font-medium ${codeMode() === m().id ? "text-primary-foreground" : "text-muted-foreground"}`}>{m().label}</Text>
-            </BaseButton>
-          )}
-        </Each>
-      </View>
-      <If when={projectOptions().length > 0}>
-        <View class="flex-row flex-wrap items-center gap-1.5">
-          <Text class="w-9 shrink-0 text-caption text-muted-foreground">目录</Text>
-          <BaseButton
-            testID="code-cwd-auto"
-            onPress={() => codeCwd.set("")}
-            class={`h-6 flex-row items-center rounded-full px-2.5 transition-colors ${
-              codeCwd() === "" ? "bg-primary" : "border border-border/60 bg-secondary/40 hover:bg-secondary"
-            }`}
-          >
-            <Text class={`text-caption font-medium ${codeCwd() === "" ? "text-primary-foreground" : "text-muted-foreground"}`}>自动选目录</Text>
-          </BaseButton>
-          <Each of={projectOptions().slice(0, 6)} key={(p) => p.path}>
-            {(p, i) => (
-              <BaseButton
-                testID={`code-cwd-${i()}`}
-                onPress={() => codeCwd.set(p().path)}
-                class={`h-6 max-w-[160px] flex-row items-center rounded-full px-2.5 transition-colors ${
-                  codeCwd() === p().path ? "bg-primary" : "border border-border/60 bg-secondary/40 hover:bg-secondary"
-                }`}
-              >
-                <Text class={`truncate text-caption font-medium ${codeCwd() === p().path ? "text-primary-foreground" : "text-muted-foreground"}`}>{p().name}</Text>
-              </BaseButton>
-            )}
-          </Each>
-        </View>
-      </If>
-      <Text class="text-caption leading-snug text-faint">
-        编程参数只对编程类任务生效；不选择时保持默认，由小助按项目与审批放权决定。
-      </Text>
-    </View>
-  );
-}
-
 export function Composer() {
   const target = () => targetBotId();
   const hasDraft = () => draft().trim().length > 0;
@@ -467,19 +386,6 @@ export function Composer() {
             圆桌
           </Text>
         </BaseButton>
-        <BaseButton
-          testID="code-options-toggle"
-          accessibilityLabel="编程选项"
-          onPress={toggleCodeOptions}
-          class={`h-7 shrink-0 flex-row items-center gap-1 rounded-full px-2 transition-colors duration-150 ${
-            codeOptionsOpen() || codeSummaryLabel() !== null ? "bg-accent" : "hover:bg-secondary/80"
-          }`}
-        >
-          <Text class="text-caption font-medium text-muted-foreground">选项</Text>
-          <If when={codeSummaryLabel() !== null}>
-            <View class="size-1.5 rounded-full bg-signal" />
-          </If>
-        </BaseButton>
         <If when={hasDraft()} else={<Kbd label="↵" />}>
           <SendButton sending={sending} label={sendLabel} onPress={() => void dispatch()} />
         </If>
@@ -491,12 +397,26 @@ export function Composer() {
         revealSpring={{ stiffness: 320, damping: 30 }}
         content={<RouteBar />}
       />
-      <Collapsible
-        open={codeOptionsOpen()}
-        reveal
-        revealSpring={{ stiffness: 320, damping: 30 }}
-        content={<CodeOptionsPanel />}
-      />
+      <If when={codeSummaryLabel() !== null}>
+        <View class="mt-2 flex-row items-center gap-1.5 rounded-lg bg-accent/50 px-2.5 py-1.5">
+          <Icon name="terminal" class="size-3.5 shrink-0 tint-muted-foreground" />
+          <BaseButton
+            testID="code-active-summary"
+            onPress={() => openSettings("code")}
+            class="min-w-0 flex-1 flex-row items-center"
+          >
+            <Text class="truncate text-caption text-foreground">{`编程默认：${codeSummaryLabel() ?? ""}`}</Text>
+          </BaseButton>
+          <BaseButton
+            testID="code-active-reset"
+            accessibilityLabel="恢复默认编程参数"
+            onPress={resetCodeDefaults}
+            class="h-5 shrink-0 rounded-md px-1.5 transition-colors hover:bg-secondary"
+          >
+            <Text class="text-caption text-muted-foreground">重置</Text>
+          </BaseButton>
+        </View>
+      </If>
     </View>
   );
 }

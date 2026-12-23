@@ -12,6 +12,7 @@ import {
   openNow,
   openPalette,
   openQuick,
+  openSettings,
   openTaskView,
   view,
   type ViewId,
@@ -114,6 +115,19 @@ export function Rail() {
           }}
         >
           <Icon name="breeze-command" class="size-4 tint-muted-foreground" />
+        </BaseButton>
+
+        <BaseButton
+          testID="open-settings-side"
+          accessibilityLabel="设置"
+          onPress={() => openSettings()}
+          class="size-10 items-center justify-center rounded-xl border border-transparent transition-transform active:scale-95"
+          style={{
+            ...glassStyle({ kind: "clear", interactive: true, blur: 16 }),
+            transitionTimingFunction: CSS_SPRING.press,
+          }}
+        >
+          <Icon name="breeze-settings" class="size-[18px] tint-muted-foreground" />
         </BaseButton>
 
         <View class="mt-1.5 flex-row items-center gap-1.5" accessibilityLabel="连接状态">

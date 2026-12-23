@@ -2604,7 +2604,7 @@ test("桌面：结果区 Markdown 原生渲染——加粗、行内代码与代�
   expect(texts.some((t) => t.includes("const answer = 42"))).toBe(true);
 });
 
-test("桌面：准则页编程引擎卡可配置 DeepSeek 密钥（脱敏回显不泄露明文），清除后立即恢复未就绪", async () => {
+test("桌面：设置弹窗编程页可配置 DeepSeek 密钥（脱敏回显不泄露明文），准则页只留跳转入口，清除后立即恢复未就绪", async () => {
   const dsCoder = {
     id: "deepseek", label: "DeepSeek", kind: "api" as const, model: "deepseek-chat", bin: "", available: true, version: "deepseek-chat", ready: false,
     note: "未配置 DEEPSEEK_API_KEY",
@@ -2613,6 +2613,10 @@ test("桌面：准则页编程引擎卡可配置 DeepSeek 密钥（脱敏回显�
   const app = await desktop(routes);
   await app.waitFor("id:nav-governance");
   await app.press("id:nav-governance");
+  await app.waitFor("id:governance-open-settings");
+  expect(app.shows("id:coder-engines-card")).toBe(false);
+  await app.press("id:governance-open-settings");
+  await app.waitFor("id:settings-panel");
   await app.waitFor("id:coder-key-open-deepseek");
   await app.press("id:coder-key-open-deepseek");
   await app.waitFor("text:配置 DeepSeek 密钥");
@@ -2636,6 +2640,43 @@ test("桌面：准则页编程引擎卡可配置 DeepSeek 密钥（脱敏回显�
   await new Promise((r) => setTimeout(r, 500));
   expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/coders/credentials/deepseek"))).toBe(true);
   await app.waitFor("id:coder-key-open-deepseek");
+  await app.press("id:settings-close");
+  await app.waitFor("id:settings-panel", { state: "gone" });
+});
+
+test("桌面：设置弹窗支持左侧齿轮、⌘, 与命令面板打开，通用页展示真实连接与快捷键，派活框不再内嵌引擎面板", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:dispatch");
+  expect(app.shows("id:code-options-toggle")).toBe(false);
+  expect(app.shows("id:code-options-panel")).toBe(false);
+
+  await app.press("id:open-settings-side");
+  await app.waitFor("id:settings-panel");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-api-base");
+  expect(app.texts()).toContain("http://127.0.0.1:8788");
+  expect(app.texts()).toContain("键盘快捷键");
+  expect(app.texts()).toContain("打开设置");
+  await app.press("id:settings-close");
+  await app.waitFor("id:settings-panel", { state: "gone" });
+
+  await app.keyboard.press("mod+,");
+  await app.waitFor("id:settings-panel");
+  // 默认落在编程引擎页，而不是上次停留的通用页
+  await app.waitFor("id:code-options-panel");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-api-base");
+  await app.keyboard.press("escape");
+  await app.waitFor("id:settings-panel", { state: "gone" });
+
+  await app.keyboard.press("mod+k");
+  await app.waitFor("id:palette-settings");
+  await app.press("id:palette-settings");
+  await app.waitFor("id:settings-panel");
+  await app.waitFor("id:code-options-panel");
+  await app.press("id:settings-close");
+  await app.waitFor("id:settings-panel", { state: "gone" });
 });
 
 
@@ -2693,12 +2734,16 @@ test("桌面：编程选项默认不带 codeOpts，显式选 Kimi/只读方案/�
   ) as Record<string, unknown>;
   expect("codeOpts" in first).toBe(false);
 
-  await app.press("id:code-options-toggle");
+  await app.press("id:open-settings-side");
   await app.waitFor("id:code-options-panel");
   await app.waitFor("id:code-cwd-0");
   await app.press("id:code-engine-kimi");
   await app.press("id:code-mode-plan");
   await app.press("id:code-cwd-0");
+  await app.press("id:settings-close");
+  await app.waitFor("id:settings-panel", { state: "gone" });
+  await app.waitFor("id:code-active-summary");
+  expect(app.texts()).toContain("编程默认：Kimi Code · 只读方案 · SuperBot");
   await app.type("id:dispatch", "用 Kimi 只读分析 botfloor 登录模块");
   await app.press("role:button[派活]");
   await app.waitUntil(() =>
@@ -2713,9 +2758,8 @@ test("桌面：编程选项默认不带 codeOpts，显式选 Kimi/只读方案/�
     cwd: "/Users/migor/Documents/development/software/botfloor",
   });
 
-  await app.press("id:code-engine-auto");
-  await app.press("id:code-mode-edit");
-  await app.press("id:code-cwd-auto");
+  await app.press("id:code-active-reset");
+  await app.waitFor("id:code-active-summary", { state: "gone" });
   await app.type("id:dispatch", "再派一条默认参数的");
   await app.press("role:button[派活]");
   await app.waitUntil(() =>
@@ -2776,7 +2820,8 @@ test("桌面：右键可置顶、重命名（写 customTitle）与归档，归�
   ).toBe(true);
 
   await app.rightClick("id:task-task_meta_b");
-  await app.press("role:menuitem[归档]");
+  await app.waitFor("id:menu-archive-task_meta_b");
+  await app.press("id:menu-archive-task_meta_b");
   await app.waitFor("id:task-task_meta_b", { state: "gone" });
   expect(
     app.requests().some(

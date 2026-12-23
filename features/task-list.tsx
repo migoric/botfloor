@@ -226,7 +226,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
         <Icon name="breeze-grid" class="size-3.5 tint-muted-foreground" />
         <Text>重命名</Text>
       </MenuItem>
-      <MenuItem class={MENU_ITEM} onSelect={() => void toggleArchiveTask(task().id)}>
+      <MenuItem testID={`menu-archive-${task().id}`} class={MENU_ITEM} onSelect={() => void toggleArchiveTask(task().id)}>
         <Icon name="breeze-check" class="size-3.5 tint-muted-foreground" />
         <Text>{task().archived ? "取消归档" : "归档"}</Text>
       </MenuItem>

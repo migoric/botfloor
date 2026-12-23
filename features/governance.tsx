@@ -1,33 +1,21 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
-import { Button as BaseButton, Dialog, Input, Switch } from "nsh/base";
+import { Button as BaseButton, Switch } from "nsh/base";
 import { MONO } from "../ui/type";
-import { SHADOW_CARD, SHADOW_FLOAT } from "../ui/atmosphere";
+import { SHADOW_CARD } from "../ui/atmosphere";
 import { Button } from "../ui/button";
+import { Icon } from "../ui/icon";
 import {
   auditData,
   cancelTrustConfirm,
-  closeCoderKeyDialog,
-  coderCredentials,
-  coderKeyBaseUrl,
-  coderKeyDialogEngine,
-  coderKeyError,
-  coderKeyInput,
-  coderKeyModel,
-  coderKeySaving,
-  coderKeyClearing,
-  coders,
   confirmCodeCwdEnable,
   confirmTrustEnable,
   gatewayPolicy,
   governanceError,
   memoryData,
   memoryRevoking,
-  openCoderKeyDialog,
-  refreshCodersNow,
+  openSettings,
   refreshGovernance,
-  removeCoderKey,
   requestCodeCwdToggle,
-  submitCoderKey,
   requestTrustToggle,
   revokeMemoryEntry,
   trustConfirmCwd,
@@ -436,192 +424,24 @@ function AuditSection(props: { data: () => AuditDto | null }) {
   );
 }
 
-const CODER_FIELD =
-  "h-9 w-full rounded-xl border border-border/70 bg-secondary/45 px-3 text-small text-foreground transition-colors duration-200 placeholder:text-faint focus:border-signal/40 focus:bg-card";
-
-const ENGINE_FALLBACK: Array<{ id: string; label: string; kind: "cli" | "api" }> = [
-  { id: "claude", label: "Claude Code", kind: "cli" },
-  { id: "codex", label: "Codex", kind: "cli" },
-  { id: "kimi", label: "Kimi Code", kind: "api" },
-  { id: "deepseek", label: "DeepSeek", kind: "api" },
-];
-
-function CoderEnginesCard() {
-  const rows = () => {
-    const list = coders();
-    return ENGINE_FALLBACK.map((fb) => {
-      const found = list.find((c) => c.id === fb.id);
-      return { id: fb.id, label: found?.label ?? fb.label, kind: found?.kind ?? fb.kind, model: found?.model ?? null, ready: found?.ready ?? false, note: found?.note ?? null };
-    });
-  };
-  const credFor = (id: string) => {
-    if (id !== "kimi" && id !== "deepseek") return null;
-    return coderCredentials()?.[id] ?? null;
-  };
-
+function CoderEnginesEntry() {
   return (
-    <View class="rounded-[22px] border border-border/50 bg-card p-5" style={{ boxShadow: SHADOW_CARD }} testID="coder-engines-card">
-      <View class="mb-3 flex-row items-baseline gap-2.5 border-b border-border/60 pb-3">
-        <Text class="text-body font-semibold text-foreground">编程引擎</Text>
-        <View class="flex-1" />
-        <Text class="text-caption text-faint">任一引擎就绪即可派活 · 点名哪个就用哪个</Text>
+    <View class="flex-row items-center gap-3.5 rounded-[20px] border border-border/50 bg-card px-5 py-4" style={{ boxShadow: SHADOW_CARD }}>
+      <View class="size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+        <Icon name="terminal" class="size-[18px] tint-primary" />
       </View>
-      <View class="gap-2.5">
-        <Each of={rows()} key={(r) => r.id}>
-          {(r) => {
-            const cred = () => credFor(r().id);
-            const isApi = () => r().kind === "api";
-            return (
-              <View class="gap-2 rounded-2xl border border-border/60 px-4 py-3" testID={`coder-row-${r().id}`}>
-                <View class="flex-row items-center gap-2.5">
-                  <View class={`size-2 shrink-0 rounded-full ${r().ready ? "bg-done" : "bg-border"}`} />
-                  <Text class="text-small font-semibold text-foreground">{r().label}</Text>
-                  <View class="rounded-md bg-secondary/80 px-1.5 py-0.5">
-                    <Text class="text-caption text-muted-foreground">{isApi() ? "内置 Agent" : "本机 CLI"}</Text>
-                  </View>
-                  {r().model ? (
-                    <Text class="text-caption text-faint" style={{ fontFamily: MONO }}>{r().model}</Text>
-                  ) : null}
-                  <View class="flex-1" />
-                  {r().ready ? <Text class="text-caption font-medium text-done">已就绪</Text> : null}
-                  {isApi() ? (
-                    <Button
-                      testID={`coder-key-open-${r().id}`}
-                      label={cred()?.source === "saved" ? "更换密钥" : "配置密钥"}
-                      variant="secondary"
-                      size="sm"
-                      onPress={() => openCoderKeyDialog(r().id as "deepseek" | "kimi")}
-                    />
-                  ) : null}
-                  {cred()?.source === "saved" ? (
-                    <Button
-                      testID={`coder-key-clear-${r().id}`}
-                      label={coderKeyClearing() === r().id ? "清除中…" : "清除"}
-                      variant="ghost"
-                      size="sm"
-                      disabled={coderKeyClearing() !== null}
-                      onPress={() => void removeCoderKey(r().id as "deepseek" | "kimi")}
-                    />
-                  ) : null}
-                </View>
-                <Text class="pl-[18px] text-caption leading-relaxed text-muted-foreground">
-                  {cred()?.source === "saved"
-                    ? `本机已存密钥 ${cred()?.preview ?? ""} · 对所有指定该引擎的编程任务立即生效`
-                    : cred()?.source === "env"
-                      ? `使用环境变量密钥 ${cred()?.preview ?? ""} · 保存界面密钥可覆盖，清除后自动回退`
-                      : r().ready
-                        ? "本机已安装并登录，直接调用你的订阅额度"
-                        : r().note ?? (isApi() ? "未配置 API Key，点右侧「配置密钥」即可启用（无需安装 CLI）" : "未就绪")}
-                </Text>
-              </View>
-            );
-          }}
-        </Each>
+      <View class="min-w-0 flex-1 gap-0.5">
+        <Text class="text-small font-semibold text-foreground">编程引擎与 API 密钥</Text>
+        <Text class="text-caption text-muted-foreground">默认引擎、工作目录与 DeepSeek / Kimi 密钥已收进设置弹窗统一管理</Text>
       </View>
-      <If when={coderKeyError() !== null && coderKeyDialogEngine() === null}>
-        <Text testID="coder-key-card-error" class="mt-3 text-small text-destructive">{coderKeyError() ?? ""}</Text>
-      </If>
+      <Button testID="governance-open-settings" label="打开设置" variant="secondary" size="sm" onPress={() => openSettings("code")} />
     </View>
-  );
-}
-
-function CoderKeyDialog() {
-  const engine = () => coderKeyDialogEngine();
-  const isDeepSeek = () => engine() === "deepseek";
-  const title = () => (isDeepSeek() ? "配置 DeepSeek 密钥" : "配置 Kimi Code 密钥");
-  const cred = () => {
-    const e = engine();
-    return e ? coderCredentials()?.[e] ?? null : null;
-  };
-  return (
-    <Dialog
-      open={engine() !== null}
-      animation="fade"
-      onOpenChange={(e) => {
-        if (!e.open) closeCoderKeyDialog();
-      }}
-      backdropClass="bg-black/30"
-      accessibilityLabel="配置编程引擎密钥"
-      class="relative m-auto w-[480px] max-w-[94%]"
-    >
-      <View class="w-full gap-4 rounded-[26px] border border-border/60 bg-popover p-6" style={{ boxShadow: SHADOW_FLOAT }}>
-        <View class="gap-1.5 pe-4">
-          <Text class="text-title font-semibold tracking-[-0.02em] text-popover-foreground">{title()}</Text>
-          <Text class="text-small leading-relaxed text-muted-foreground">
-            密钥只保存在本机 coder-keys.json（0600 权限），界面和接口只回显尾号，保存后立即生效、不用重启后端。
-          </Text>
-        </View>
-        <If when={cred()?.source === "saved"}>
-          <View class="rounded-xl bg-secondary/60 px-3 py-2">
-            <Text class="text-caption text-muted-foreground">当前已保存密钥 {cred()?.preview ?? ""}；密钥框留空点保存可只改模型或接口地址。</Text>
-          </View>
-        </If>
-        <If when={cred()?.source === "env"}>
-          <View class="rounded-xl bg-secondary/60 px-3 py-2">
-            <Text class="text-caption text-muted-foreground">当前环境变量已提供密钥（{cred()?.preview ?? ""}）。在这里保存会优先使用界面保存的密钥，清除后自动回退环境变量。</Text>
-          </View>
-        </If>
-        <View class="gap-1.5">
-          <Text class="text-small font-medium text-foreground">API Key</Text>
-          <Input
-            testID="coder-key-input"
-            masked
-            value={coderKeyInput()}
-            onChange={({ value }) => coderKeyInput.set(value)}
-            onSubmit={() => void submitCoderKey()}
-            submitBehavior="submit"
-            placeholder={cred()?.source === "saved" ? "留空沿用已存密钥" : "粘贴 sk-… 密钥"}
-            autoComplete="off"
-            class={CODER_FIELD}
-          />
-        </View>
-        <View class="flex-row gap-3">
-          <View class="flex-1 gap-1.5">
-            <Text class="text-small font-medium text-foreground">模型</Text>
-            <Input
-              testID="coder-key-model"
-              value={coderKeyModel()}
-              onChange={({ value }) => coderKeyModel.set(value)}
-              placeholder={isDeepSeek() ? "deepseek-chat" : "kimi-k2.5"}
-              autoComplete="off"
-              class={CODER_FIELD}
-            />
-          </View>
-          <View class="flex-[1.4] gap-1.5">
-            <Text class="text-small font-medium text-foreground">接口地址（可选）</Text>
-            <Input
-              testID="coder-key-baseurl"
-              value={coderKeyBaseUrl()}
-              onChange={({ value }) => coderKeyBaseUrl.set(value)}
-              placeholder={isDeepSeek() ? "https://api.deepseek.com" : "默认 Anthropic 兼容地址"}
-              autoComplete="off"
-              class={CODER_FIELD}
-            />
-          </View>
-        </View>
-        <If when={coderKeyError() !== null}>
-          <Text testID="coder-key-error" class="text-small text-destructive">{coderKeyError() ?? ""}</Text>
-        </If>
-        <View class="flex-row items-center justify-end gap-2 pt-1">
-          <Button testID="coder-key-cancel" label="取消" variant="ghost" size="sm" disabled={coderKeySaving()} onPress={closeCoderKeyDialog} />
-          <Button
-            testID="coder-key-save"
-            label={coderKeySaving() ? "保存中…" : "保存并启用"}
-            variant="primary"
-            size="sm"
-            disabled={coderKeySaving()}
-            onPress={() => void submitCoderKey()}
-          />
-        </View>
-      </View>
-    </Dialog>
   );
 }
 
 export function GovernancePanel() {
   effect(() => {
     void refreshGovernance();
-    void refreshCodersNow();
   });
   return (
     <Scroll class="min-h-0 flex-1 bg-transparent" testID="governance-scroll">
@@ -633,12 +453,11 @@ export function GovernancePanel() {
             哪些操作可以直接跑、哪些必须你点头，你定下的长期规矩，以及每一次派活和拍板的真实记录。
           </Text>
         </View>
-        <CoderEnginesCard />
+        <CoderEnginesEntry />
         <GatewaySection policy={gatewayPolicy} />
         <MemorySection data={memoryData} />
         <AuditSection data={auditData} />
       </View>
-      <CoderKeyDialog />
     </Scroll>
   );
 }

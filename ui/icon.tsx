@@ -43,6 +43,7 @@ import breeze_x from "../assets/icons/breeze-x.svg";
 import breeze_alert from "../assets/icons/breeze-alert.svg";
 import breeze_command from "../assets/icons/breeze-command.svg";
 import breeze_more from "../assets/icons/breeze-more.svg";
+import breeze_settings from "../assets/icons/breeze-settings.svg";
 import role_router from "../assets/icons/role-router.svg";
 import role_research from "../assets/icons/role-research.svg";
 import role_writer from "../assets/icons/role-writer.svg";
@@ -101,6 +102,7 @@ const ICONS = {
   "breeze-alert": breeze_alert,
   "breeze-command": breeze_command,
   "breeze-more": breeze_more,
+  "breeze-settings": breeze_settings,
   "role-router": role_router,
   "role-research": role_research,
   "role-writer": role_writer,

@@ -18,6 +18,7 @@ import {
   openHive,
   openMarket,
   openQuick,
+  openSettings,
   paletteOpen,
   paletteQuery,
   paletteRef,
@@ -112,6 +113,17 @@ function buildCommands(): Cmd[] {
     run: () => {
       closePalette();
       openBotForm();
+    },
+  });
+  list.push({
+    id: "settings",
+    group: "动作",
+    label: "设置…",
+    icon: "breeze-settings",
+    hint: "⌘,",
+    run: () => {
+      closePalette();
+      openSettings();
     },
   });
   list.push({

@@ -1,0 +1,538 @@
+import { Notifications, Scroll, Text, View, effect, openUrl, signal } from "nsh";
+import { Button as BaseButton, Dialog, Input } from "nsh/base";
+import { API_BASE } from "./api";
+import { SHADOW_CARD, SHADOW_FLOAT } from "../ui/atmosphere";
+import { Button, IconButton } from "../ui/button";
+import { Icon, type IconName } from "../ui/icon";
+import { Kbd } from "../ui/kbd";
+import { MONO } from "../ui/type";
+import { riseIn } from "../ui/motion";
+import {
+  closeCoderKeyDialog,
+  closeSettings,
+  coderCredentials,
+  coderKeyBaseUrl,
+  coderKeyDialogEngine,
+  coderKeyError,
+  coderKeyInput,
+  coderKeyModel,
+  coderKeySaving,
+  coderKeyClearing,
+  coders,
+  codeCwd,
+  codeEngine,
+  codeMode,
+  codeSummaryLabel,
+  connection,
+  openGovernance,
+  openCoderKeyDialog,
+  projectOptions,
+  refresh,
+  removeCoderKey,
+  resetCodeDefaults,
+  settingsOpen,
+  settingsTab,
+  submitCoderKey,
+} from "./store";
+
+/**
+ * 设置弹窗（macOS 系统设置式双栏面板）：
+ * 左侧导航（编程引擎 / 通用），右侧分组卡片。
+ * 把原先塞在派活框里的引擎/模式/目录面板与准则页的密钥卡收拢到这里；
+ * 密钥配置用面板内下钻页而不是叠一层 Dialog，层级干净。
+ */
+
+const FIELD =
+  "h-9 w-full rounded-xl border border-border/70 bg-background/70 px-3 text-small text-foreground transition-colors duration-200 placeholder:text-faint focus:border-signal/40 focus:bg-card";
+
+const ENGINES: { id: string; label: string }[] = [
+  { id: "auto", label: "自动" },
+  { id: "claude", label: "Claude" },
+  { id: "codex", label: "Codex" },
+  { id: "kimi", label: "Kimi" },
+  { id: "deepseek", label: "DeepSeek" },
+];
+
+const ENGINE_FALLBACK: Array<{ id: string; label: string; kind: "cli" | "api" }> = [
+  { id: "claude", label: "Claude Code", kind: "cli" },
+  { id: "codex", label: "Codex", kind: "cli" },
+  { id: "kimi", label: "Kimi Code", kind: "api" },
+  { id: "deepseek", label: "DeepSeek", kind: "api" },
+];
+
+function NavItem(props: { id: "code" | "general"; label: string; icon: IconName; tileClass: string; iconTint: string }) {
+  const on = () => settingsTab() === props.id;
+  return (
+    <BaseButton
+      testID={`settings-tab-${props.id}`}
+      onPress={() => settingsTab.set(props.id)}
+      class={`h-10 w-full flex-row items-center gap-2.5 rounded-xl px-2.5 transition-all duration-150 ${
+        on() ? "bg-card shadow-[0_1px_3px_rgba(22,28,25,0.07)]" : "hover:bg-foreground/[0.04]"
+      }`}
+    >
+      <View class={`size-7 shrink-0 items-center justify-center rounded-lg ${props.tileClass}`}>
+        <Icon name={props.icon} class={`size-4 ${props.iconTint}`} />
+      </View>
+      <Text class={`text-small ${on() ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>
+        {props.label}
+      </Text>
+    </BaseButton>
+  );
+}
+
+function ChoiceChip(props: { testID: string; label: string; on: boolean; onPress: () => void }) {
+  return (
+    <BaseButton
+      testID={props.testID}
+      onPress={props.onPress}
+      class={`h-7 shrink-0 flex-row items-center rounded-lg border px-3 transition-colors duration-150 ${
+        props.on
+          ? "border-primary bg-primary"
+          : "border-border/60 bg-background/70 hover:bg-secondary"
+      }`}
+    >
+      <Text class={`text-small font-medium ${props.on ? "text-primary-foreground" : "text-muted-foreground"}`}>
+        {props.label}
+      </Text>
+    </BaseButton>
+  );
+}
+
+function CodeDefaultsCard() {
+  const selectedCwdPath = () => projectOptions().find((p) => p.path === codeCwd())?.path ?? codeCwd();
+  return (
+    <View
+      testID="code-options-panel"
+      class="gap-4 rounded-[20px] border border-border/60 bg-card p-5"
+      style={{ boxShadow: SHADOW_CARD }}
+    >
+      <View class="flex-row items-center gap-3 border-b border-border/60 pb-3.5">
+        <View class="min-w-0 flex-1 gap-0.5">
+          <Text class="text-body font-semibold text-foreground">默认编程参数</Text>
+          <Text class="text-caption text-muted-foreground">作为派活时的默认偏好发送，小助仍按任务内容与放权规则执行</Text>
+        </View>
+        <If when={codeSummaryLabel() !== null}>
+          <BaseButton
+            testID="code-reset-defaults"
+            onPress={resetCodeDefaults}
+            class="h-7 shrink-0 rounded-lg px-2.5 transition-colors hover:bg-secondary"
+          >
+            <Text class="text-caption font-medium text-muted-foreground">恢复默认</Text>
+          </BaseButton>
+        </If>
+      </View>
+
+      <View class="flex-row flex-wrap items-center gap-2">
+        <Text class="w-[72px] shrink-0 text-small font-medium text-foreground">默认引擎</Text>
+        <Each of={ENGINES} key={(e) => e.id}>
+          {(e) => (
+            <ChoiceChip
+              testID={`code-engine-${e().id}`}
+              label={e().label}
+              on={codeEngine() === e().id}
+              onPress={() => codeEngine.set(e().id)}
+            />
+          )}
+        </Each>
+      </View>
+
+      <View class="flex-row flex-wrap items-center gap-2">
+        <Text class="w-[72px] shrink-0 text-small font-medium text-foreground">默认模式</Text>
+        <ChoiceChip testID="code-mode-edit" label="直接改" on={codeMode() === "edit"} onPress={() => codeMode.set("edit")} />
+        <ChoiceChip testID="code-mode-plan" label="只读方案" on={codeMode() === "plan"} onPress={() => codeMode.set("plan")} />
+        <Text class="text-caption text-faint">只读方案只给分析建议，不改文件</Text>
+      </View>
+
+      <View class="gap-2.5 border-t border-border/50 pt-3.5">
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Text class="w-[72px] shrink-0 text-small font-medium text-foreground">默认目录</Text>
+          <ChoiceChip testID="code-cwd-auto" label="自动选目录" on={codeCwd() === ""} onPress={() => codeCwd.set("")} />
+          <Each of={projectOptions().slice(0, 12)} key={(p) => p.path}>
+            {(p, i) => (
+              <ChoiceChip
+                testID={`code-cwd-${i()}`}
+                label={p().name}
+                on={codeCwd() === p().path}
+                onPress={() => codeCwd.set(p().path)}
+              />
+            )}
+          </Each>
+        </View>
+        <If when={codeCwd() !== ""}>
+          <Text class="pl-[80px] truncate text-caption text-faint" style={{ fontFamily: MONO }}>
+            {selectedCwdPath()}
+          </Text>
+        </If>
+      </View>
+    </View>
+  );
+}
+
+function EngineList() {
+  const rows = () => {
+    const list = coders();
+    return ENGINE_FALLBACK.map((fb) => {
+      const found = list.find((c) => c.id === fb.id);
+      return { id: fb.id, label: found?.label ?? fb.label, kind: found?.kind ?? fb.kind, model: found?.model ?? null, ready: found?.ready ?? false, note: found?.note ?? null };
+    });
+  };
+  const credFor = (id: string) => {
+    if (id !== "kimi" && id !== "deepseek") return null;
+    return coderCredentials()?.[id] ?? null;
+  };
+  const readyCount = () => rows().filter((r) => r.ready).length;
+
+  return (
+    <View class="gap-3 rounded-[20px] border border-border/60 bg-card p-5" style={{ boxShadow: SHADOW_CARD }} testID="coder-engines-card">
+      <View class="flex-row items-baseline gap-2.5">
+        <Text class="text-body font-semibold text-foreground">引擎与密钥</Text>
+        <Text class="text-caption text-faint">{`${readyCount()} 个就绪`}</Text>
+        <View class="flex-1" />
+        <Text class="text-caption text-muted-foreground">CLI 走本机订阅 · API 用密钥即时启用</Text>
+      </View>
+      <View class="gap-2.5">
+        <Each of={rows()} key={(r) => r.id}>
+          {(r) => {
+            const cred = () => credFor(r().id);
+            const isApi = () => r().kind === "api";
+            return (
+              <View class="gap-2 rounded-2xl border border-border/60 bg-background/40 px-4 py-3" testID={`coder-row-${r().id}`}>
+                <View class="flex-row items-center gap-2.5">
+                  <View class={`size-2 shrink-0 rounded-full ${r().ready ? "bg-done" : "bg-border"}`} />
+                  <Text class="text-small font-semibold text-foreground">{r().label}</Text>
+                  <View class="rounded-md bg-secondary/80 px-1.5 py-0.5">
+                    <Text class="text-caption text-muted-foreground">{isApi() ? "内置 Agent" : "本机 CLI"}</Text>
+                  </View>
+                  <If when={r().model !== null}>
+                    <Text class="text-caption text-faint" style={{ fontFamily: MONO }}>{r().model ?? ""}</Text>
+                  </If>
+                  <View class="flex-1" />
+                  {r().ready ? <Text class="text-caption font-medium text-done">已就绪</Text> : null}
+                  {isApi() ? (
+                    <Button
+                      testID={`coder-key-open-${r().id}`}
+                      label={cred()?.source === "saved" ? "更换密钥" : "配置密钥"}
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => openCoderKeyDialog(r().id as "deepseek" | "kimi")}
+                    />
+                  ) : null}
+                  {cred()?.source === "saved" ? (
+                    <Button
+                      testID={`coder-key-clear-${r().id}`}
+                      label={coderKeyClearing() === r().id ? "清除中…" : "清除"}
+                      variant="ghost"
+                      size="sm"
+                      disabled={coderKeyClearing() !== null}
+                      onPress={() => void removeCoderKey(r().id as "deepseek" | "kimi")}
+                    />
+                  ) : null}
+                </View>
+                <Text class="pl-[18px] text-caption leading-relaxed text-muted-foreground">
+                  {cred()?.source === "saved"
+                    ? `本机已存密钥 ${cred()?.preview ?? ""} · 对所有指定该引擎的编程任务立即生效`
+                    : cred()?.source === "env"
+                      ? `使用环境变量密钥 ${cred()?.preview ?? ""} · 保存界面密钥可覆盖，清除后自动回退`
+                      : r().ready
+                        ? "本机已安装并登录，直接调用你的订阅额度"
+                        : r().note ?? (isApi() ? "未配置 API Key，点右侧「配置密钥」即可启用（无需安装 CLI）" : "未就绪")}
+                </Text>
+              </View>
+            );
+          }}
+        </Each>
+      </View>
+      <If when={coderKeyError() !== null && coderKeyDialogEngine() === null}>
+        <Text testID="coder-key-card-error" class="text-small text-destructive">{coderKeyError() ?? ""}</Text>
+      </If>
+    </View>
+  );
+}
+
+function KeyEditor() {
+  const engine = () => coderKeyDialogEngine();
+  const isDeepSeek = () => engine() === "deepseek";
+  const title = () => (isDeepSeek() ? "配置 DeepSeek 密钥" : "配置 Kimi Code 密钥");
+  const cred = () => {
+    const e = engine();
+    return e ? coderCredentials()?.[e] ?? null : null;
+  };
+  return (
+    <View class="w-full gap-4 rounded-[20px] border border-border/60 bg-card p-5" style={{ boxShadow: SHADOW_CARD }}>
+      <View class="gap-2">
+        <BaseButton
+          testID="coder-key-back"
+          onPress={closeCoderKeyDialog}
+          class="h-7 self-start flex-row items-center gap-1 rounded-lg px-2 transition-colors hover:bg-secondary"
+        >
+          <Icon name="breeze-chevron-left" class="size-3.5 tint-muted-foreground" />
+          <Text class="text-caption font-medium text-muted-foreground">返回引擎设置</Text>
+        </BaseButton>
+        <Text class="text-title font-semibold tracking-[-0.02em] text-foreground">{title()}</Text>
+        <Text class="text-small leading-relaxed text-muted-foreground">
+          密钥只保存在本机 coder-keys.json（0600 权限），界面和接口只回显尾号，保存后立即生效、不用重启后端。
+        </Text>
+      </View>
+      <If when={cred()?.source === "saved"}>
+        <View class="rounded-xl bg-secondary/60 px-3 py-2">
+          <Text class="text-caption text-muted-foreground">当前已保存密钥 {cred()?.preview ?? ""}；密钥框留空点保存可只改模型或接口地址。</Text>
+        </View>
+      </If>
+      <If when={cred()?.source === "env"}>
+        <View class="rounded-xl bg-secondary/60 px-3 py-2">
+          <Text class="text-caption text-muted-foreground">当前环境变量已提供密钥（{cred()?.preview ?? ""}）。在这里保存会优先使用界面保存的密钥，清除后自动回退环境变量。</Text>
+        </View>
+      </If>
+      <View class="gap-1.5">
+        <Text class="text-small font-medium text-foreground">API Key</Text>
+        <Input
+          testID="coder-key-input"
+          masked
+          value={coderKeyInput()}
+          onChange={({ value }) => coderKeyInput.set(value)}
+          onSubmit={() => void submitCoderKey()}
+          submitBehavior="submit"
+          placeholder={cred()?.source === "saved" ? "留空沿用已存密钥" : "粘贴 sk-… 密钥"}
+          autoComplete="off"
+          class={FIELD}
+        />
+      </View>
+      <View class="flex-row gap-3">
+        <View class="flex-1 gap-1.5">
+          <Text class="text-small font-medium text-foreground">模型</Text>
+          <Input
+            testID="coder-key-model"
+            value={coderKeyModel()}
+            onChange={({ value }) => coderKeyModel.set(value)}
+            placeholder={isDeepSeek() ? "deepseek-chat" : "kimi-k2.5"}
+            autoComplete="off"
+            class={FIELD}
+          />
+        </View>
+        <View class="flex-[1.4] gap-1.5">
+          <Text class="text-small font-medium text-foreground">接口地址（可选）</Text>
+          <Input
+            testID="coder-key-baseurl"
+            value={coderKeyBaseUrl()}
+            onChange={({ value }) => coderKeyBaseUrl.set(value)}
+            placeholder={isDeepSeek() ? "https://api.deepseek.com" : "默认 Anthropic 兼容地址"}
+            autoComplete="off"
+            class={FIELD}
+          />
+        </View>
+      </View>
+      <If when={coderKeyError() !== null}>
+        <Text testID="coder-key-error" class="text-small text-destructive">{coderKeyError() ?? ""}</Text>
+      </If>
+      <View class="flex-row items-center justify-end gap-2 pt-1">
+        <Button testID="coder-key-cancel" label="取消" variant="ghost" size="sm" disabled={coderKeySaving()} onPress={closeCoderKeyDialog} />
+        <Button
+          testID="coder-key-save"
+          label={coderKeySaving() ? "保存中…" : "保存并启用"}
+          variant="primary"
+          size="sm"
+          disabled={coderKeySaving()}
+          onPress={() => void submitCoderKey()}
+        />
+      </View>
+    </View>
+  );
+}
+
+function CodeTab() {
+  return (
+    <View class="gap-4 px-6 py-5">
+      <If when={coderKeyDialogEngine() === null} else={<KeyEditor />}>
+        <CodeDefaultsCard />
+        <EngineList />
+      </If>
+    </View>
+  );
+}
+
+const SHORTCUTS: Array<{ label: string; keys: string }> = [
+  { label: "快捷派活", keys: "⇧⌘Space" },
+  { label: "命令面板", keys: "⌘K" },
+  { label: "打开设置", keys: "⌘," },
+  { label: "聚焦派活框", keys: "⇧⌘K" },
+  { label: "搜索任务", keys: "⌘F" },
+  { label: "筛选全部 / 待批 / 进行 / 结束", keys: "⌘1–4" },
+  { label: "批准当前任务", keys: "⌘↵" },
+  { label: "拒绝当前任务", keys: "⌘⌫" },
+];
+
+function GeneralTab() {
+  const notifPerm = signal("unknown");
+  const syncing = signal(false);
+
+  const refreshNotif = async () => {
+    try {
+      notifPerm.set(await Notifications.permission());
+    } catch {
+      notifPerm.set("unsupported");
+    }
+  };
+  effect(() => {
+    if (settingsOpen()) void refreshNotif();
+  });
+
+  const statusText = () =>
+    connection() === "online" ? "已连接" : connection() === "offline" ? "未连接" : "连接中…";
+  const permLabel = () => {
+    switch (notifPerm()) {
+      case "granted":
+        return "已授权";
+      case "denied":
+        return "已在系统设置关闭";
+      case "default":
+        return "尚未决定";
+      case "unsupported":
+        return "当前环境不支持系统通知";
+      default:
+        return "读取中…";
+    }
+  };
+
+  return (
+    <View class="gap-3.5 px-6 py-4">
+      <View class="gap-2.5 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>
+        <Text class="text-body font-semibold text-foreground">服务连接</Text>
+        <View class="flex-row items-center gap-2.5 border-b border-border/50 pb-2.5">
+          <Text class="w-24 text-small text-muted-foreground">superdesk</Text>
+          <View class={`size-2 rounded-full ${connection() === "online" ? "bg-done" : connection() === "offline" ? "bg-failed" : "bg-faint"}`} />
+          <Text class="text-small font-medium text-foreground">{statusText()}</Text>
+          <View class="flex-1" />
+          <Button
+            testID="settings-reconnect"
+            label={syncing() ? "重连中…" : "重新连接"}
+            variant="secondary"
+            size="sm"
+            disabled={syncing()}
+            onPress={() => {
+              syncing.set(true);
+              void refresh().finally(() => syncing.set(false));
+            }}
+          />
+        </View>
+        <View class="flex-row items-center gap-2.5">
+          <Text class="w-24 shrink-0 text-small text-muted-foreground">接口地址</Text>
+          <Text testID="settings-api-base" class="min-w-0 flex-1 truncate text-caption text-muted-foreground" style={{ fontFamily: MONO }}>
+            {API_BASE}
+          </Text>
+        </View>
+        <View class="flex-row items-center border-t border-border/50 pt-2.5">
+          <Text class="min-w-0 flex-1 text-caption text-muted-foreground">审批放权、长期规矩与执行记录仍在「准则」里管理</Text>
+          <Button
+            testID="settings-open-governance"
+            label="打开准则"
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              closeSettings();
+              openGovernance();
+            }}
+          />
+        </View>
+      </View>
+
+      <View class="rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>
+        <View class="flex-row items-center gap-3">
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-body font-semibold text-foreground">系统通知</Text>
+            <Text class="text-caption text-muted-foreground">待批准或完成时发横幅提醒，点横幅直达任务</Text>
+          </View>
+          <Text class="text-caption font-medium text-muted-foreground">{permLabel()}</Text>
+          <If when={notifPerm() === "denied"} else={
+            <Button
+              testID="settings-notif-request"
+              label="授权通知"
+              variant="secondary"
+              size="sm"
+              onPress={() => {
+                void Notifications.requestPermission().then(() => refreshNotif()).catch(() => {});
+              }}
+            />
+          }>
+            <Button
+              testID="settings-notif-open"
+              label="去系统设置开启"
+              variant="secondary"
+              size="sm"
+              onPress={() => {
+                void openUrl("x-apple.systempreferences:com.apple.preference.notifications").catch(() => {});
+              }}
+            />
+          </If>
+        </View>
+      </View>
+
+      <View class="gap-2.5 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>
+        <Text class="text-body font-semibold text-foreground">键盘快捷键</Text>
+        <View class="flex-row flex-wrap gap-x-4 gap-y-1.5">
+          <Each of={SHORTCUTS} key={(s) => s.label}>
+            {(s) => (
+              <View class="w-[232px] flex-row items-center gap-2 py-0">
+                <Text class="min-w-0 flex-1 truncate text-small text-muted-foreground">{s().label}</Text>
+                <Kbd label={s().keys} />
+              </View>
+            )}
+          </Each>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function SettingsPanel() {
+  const pop = riseIn({ distance: 8, duration: 300 });
+  const title = () => (settingsTab() === "code" ? "编程引擎" : "通用");
+  return (
+    <Dialog
+      open={settingsOpen()}
+      animation="fade"
+      onOpenChange={(e) => {
+        if (!e.open) closeSettings();
+      }}
+      backdropClass="bg-black/30"
+      accessibilityLabel="设置"
+      class="relative m-auto w-[780px] max-w-[95%]"
+    >
+      <View
+        testID="settings-panel"
+        class="h-[576px] w-full flex-row overflow-hidden rounded-[26px] border border-border/60 bg-popover"
+        style={{ ...pop.style, boxShadow: SHADOW_FLOAT }}
+      >
+        <View class="w-[198px] shrink-0 flex-col border-r border-border/60 bg-secondary/40 px-3 pb-4 pt-5">
+          <Text class="px-2.5 pb-3 text-title font-semibold tracking-[-0.02em] text-foreground">设置</Text>
+          <View class="gap-1">
+            <NavItem id="code" label="编程引擎" icon="terminal" tileClass="bg-primary/12" iconTint="tint-primary" />
+            <NavItem id="general" label="通用" icon="breeze-settings" tileClass="bg-foreground/[0.08]" iconTint="tint-muted-foreground" />
+          </View>
+          <View class="mt-auto flex-row items-center gap-2 px-2.5">
+            <View class={`size-1.5 rounded-full ${connection() === "online" ? "bg-done" : connection() === "offline" ? "bg-failed" : "bg-faint"}`} />
+            <Text class="text-caption text-muted-foreground">
+              {connection() === "online" ? "superdesk 在线" : connection() === "offline" ? "superdesk 离线" : "连接中"}
+            </Text>
+          </View>
+        </View>
+
+        <View class="min-w-0 flex-1 flex-col">
+          <View class="h-[58px] shrink-0 flex-row items-center gap-3 border-b border-border/60 px-6">
+            <View class="min-w-0 flex-1 flex-row items-baseline gap-2.5">
+              <Text class="text-title font-semibold tracking-[-0.02em] text-popover-foreground">{title()}</Text>
+              <If when={settingsTab() === "code"}>
+                <Text class="text-caption text-muted-foreground">引擎、默认参数与密钥</Text>
+              </If>
+            </View>
+            <IconButton testID="settings-close" icon="x" label="关闭设置" size="sm" onPress={closeSettings} />
+          </View>
+          <Scroll class="min-h-0 flex-1" fadingEdgeLength={10}>
+            <If when={settingsTab() === "code"} else={<GeneralTab />}>
+              <CodeTab />
+            </If>
+          </Scroll>
+        </View>
+      </View>
+    </Dialog>
+  );
+}
