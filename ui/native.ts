@@ -1,4 +1,4 @@
-import { colorScheme, LayoutAnimation, reduceMotion } from "nsh";
+import { colorScheme } from "nsh";
 import type { ViewStyle } from "nsh";
 import { Haptics } from "nsh/mobile";
 
@@ -8,7 +8,6 @@ import { Haptics } from "nsh/mobile";
  *   无触感硬件或无权限的环境（含无头测试宿主）安全静默。
  * - glassStyle：Liquid Glass（iOS 26 / macOS 26+），interactive 在 iOS 26 / macOS 27+ 支持按压膨胀高光；
  *   始终附带 backdropFilter 模糊与不透明背景色回退。
- * - animateLayoutNext：原生 LayoutAnimation 弹簧布局过渡，尊重系统「减弱动态效果」。
  */
 
 export function hapticSelection(): void {
@@ -59,18 +58,4 @@ export function glassStyle(options?: {
           ? "rgba(30, 34, 32, 0.46)"
           : "rgba(255, 255, 255, 0.44)"),
   };
-}
-
-export function animateLayoutNext(): void {
-  try {
-    if (reduceMotion()) return;
-    LayoutAnimation.configureNext({
-      duration: 320,
-      update: { type: "spring", stiffness: 280, damping: 28, mass: 1 },
-      create: { type: "spring", stiffness: 280, damping: 28, property: "opacity" },
-      delete: { type: "easeOut", duration: 160, property: "opacity" },
-    });
-  } catch {
-    // 无原生布局动画引擎时保持普通切换
-  }
 }

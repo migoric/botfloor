@@ -7,7 +7,7 @@ import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { detailSpec, riseIn, waveDelay } from "../ui/motion";
-import { animateLayoutNext, glassStyle, hapticSelection } from "../ui/native";
+import { glassStyle, hapticSelection } from "../ui/native";
 import { ProgressLine } from "../ui/progress";
 import {
   approve,
@@ -113,7 +113,6 @@ function PhoneTab(props: { id: FilterId; label: string }) {
       testID={`phone-tab-${props.id}`}
       onPress={() => {
         if (!selected()) hapticSelection();
-        animateLayoutNext();
         setFilter(props.id);
       }}
       class="h-10 flex-col justify-end"

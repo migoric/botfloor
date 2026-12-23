@@ -5,7 +5,7 @@ import { BotAvatar } from "../ui/avatar";
 import { ProgressiveBlur } from "../ui/blur";
 import { Icon } from "../ui/icon";
 import { springRise, waveDelay } from "../ui/motion";
-import { animateLayoutNext, hapticSelection } from "../ui/native";
+import { hapticSelection } from "../ui/native";
 import {
   approve,
   botById,
@@ -78,7 +78,6 @@ function TaskRow(props: { task: () => Task; index: number }) {
       openTaskInDesktop(task().id);
     } else if (id === "filter-bot") {
       hapticSelection();
-      animateLayoutNext();
       botFilter.set(botFilter() === task().botId ? null : task().botId);
     }
   };
@@ -183,7 +182,6 @@ function TaskRow(props: { task: () => Task; index: number }) {
       <MenuItem
         class={MENU_ITEM}
         onSelect={() => {
-          animateLayoutNext();
           botFilter.set(botFilter() === task().botId ? null : task().botId);
         }}
       >

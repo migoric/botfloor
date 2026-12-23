@@ -1,4 +1,4 @@
-import { cleanup, effect, mount, Notifications, platform, reduceMotion, ShaderTransition, Text, View } from "nsh";
+import { cleanup, createMotion, effect, mount, Notifications, platform, Text, View } from "nsh";
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import hexagonIcon from "./assets/icons/hexagon.svg";
@@ -20,7 +20,7 @@ import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
 import { SHADOW_CARD } from "./ui/atmosphere";
-import { CSS_SPRING } from "./ui/motion";
+import { CSS_SPRING, SPRING } from "./ui/motion";
 import { glassStyle, hapticImpact, hapticSelection } from "./ui/native";
 import {
   botFilter,
@@ -193,41 +193,56 @@ function TasksWorkspace() {
   );
 }
 
-/** 视图切换的 GPU 交叉溶解（WGSL，画面在 GPU 上插值，不经 JS 逐帧驱动） */
-const VIEW_DISSOLVE_WGSL = /* wgsl */ `
-fn shade(uv: vec2f) -> vec4f {
-  let t = smoothstep(0.0, 1.0, nsh.progress);
-  return mix(sample_from(uv), sample_to(uv), t);
+/**
+ * 单个视图落位容器：每次挂载做一次干净的原生弹簧淡入上浮。
+ * 旧分支在 view 变化时立即卸载，不做旧帧快照交叉溶解，避免两屏半透明叠印产生元素停留重影。
+ */
+function StagePane(props: { children: any }) {
+  const enter = createMotion({
+    enter: {
+      spring: SPRING.snappy,
+      keyframes: [
+        { opacity: 0, translateY: 6 },
+        { opacity: 1, translateY: 0 },
+      ],
+    },
+  });
+  return (
+    <View class="min-h-0 flex-1 flex-col" style={enter.style}>
+      {props.children}
+    </View>
+  );
 }
-`;
 
-/** 视图舞台：切换时用 GPU ShaderTransition 柔和交叉溶解，尊重系统减弱动态效果 */
+/** 视图舞台：切页只对新视图做短促弹簧落位，旧视图立即撤下 */
 function ViewStage() {
   return (
     <View class="min-h-0 flex-1 flex-col">
-      <ShaderTransition
-        value={view()}
-        source={VIEW_DISSOLVE_WGSL}
-        fallback="fade"
-        duration={reduceMotion() ? 0 : 240}
-        style={{ flex: 1, minHeight: 0, flexDirection: "column" }}
-      >
-        <If when={view() === "hive"}>
+      <If when={view() === "hive"}>
+        <StagePane>
           <HiveView />
-        </If>
-        <If when={view() === "automations"}>
+        </StagePane>
+      </If>
+      <If when={view() === "automations"}>
+        <StagePane>
           <AutomationsView />
-        </If>
-        <If when={view() === "governance"}>
+        </StagePane>
+      </If>
+      <If when={view() === "governance"}>
+        <StagePane>
           <GovernancePanel />
-        </If>
-        <If when={view() === "now"}>
+        </StagePane>
+      </If>
+      <If when={view() === "now"}>
+        <StagePane>
           <NowView />
-        </If>
-        <If when={view() === "tasks"}>
+        </StagePane>
+      </If>
+      <If when={view() === "tasks"}>
+        <StagePane>
           <TasksWorkspace />
-        </If>
-      </ShaderTransition>
+        </StagePane>
+      </If>
     </View>
   );
 }

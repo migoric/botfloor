@@ -11,7 +11,7 @@ import { PaperGrain } from "../ui/paper-grain";
 import { MONO } from "../ui/type";
 import { ProgressLine } from "../ui/progress";
 import { detailSpec, springRise, waveDelay } from "../ui/motion";
-import { animateLayoutNext, hapticSelection } from "../ui/native";
+import { hapticSelection } from "../ui/native";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
 import {
   approve,
@@ -264,7 +264,6 @@ export function TaskDetail(props: { task: () => Task }) {
     else if (id === "copy-result" && task().resultText) copyText(task().resultText ?? "");
     else if (id === "filter-bot") {
       hapticSelection();
-      animateLayoutNext();
       botFilter.set(botFilter() === task().botId ? null : task().botId);
       if (view() !== "tasks") view.set("tasks");
     }

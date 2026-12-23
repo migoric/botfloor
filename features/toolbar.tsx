@@ -2,7 +2,7 @@ import { createMotion, Text, View } from "nsh";
 import { Button as BaseButton, Input, Tab, Tabs } from "nsh/base";
 import { Icon } from "../ui/icon";
 import { CSS_SPRING } from "../ui/motion";
-import { animateLayoutNext, hapticSelection } from "../ui/native";
+import { hapticSelection } from "../ui/native";
 import { botById, botFilter, filter, query, refresh, searchRef, setFilter, visibleTasks, type FilterId } from "./store";
 
 /**
@@ -42,7 +42,6 @@ export function Toolbar() {
                   selected={on()}
                   onPress={() => {
                     hapticSelection();
-                    animateLayoutNext();
                     botFilter.set(null);
                     setFilter(f().id);
                   }}

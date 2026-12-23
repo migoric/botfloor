@@ -381,13 +381,13 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **Haptics 触感**（`Haptics` 在 iOS 走 `UIFeedbackGenerator`、macOS 走触控板 `NSHapticFeedbackManager`，无触感硬件环境静默）：
   - 分段筛选、Rail 导航、任务选中、开关、文档/会话切换触发 `Haptics.selection()`；普通与主按钮按压触发 `Haptics.impact("light" | "medium")`；`store.ts` 的审批通过 / 拒绝在请求成功后触发 `Haptics.notification("success" | "warning")`、失败触发 `"error"`，保证键盘、菜单栏、右键、手机按钮所有入口一致。
 - **原生弹簧、布局动画、轮廓投影与循环动效**：
-  - 新增 `animateLayoutNext()`（`LayoutAnimation.configureNext` 物理弹簧 `stiffness 280 / damping 28`，尊重系统 `reduceMotion`），接入任务筛选切换与专员过滤切换。
+  - ~~`animateLayoutNext()`（`LayoutAnimation.configureNext`）~~ 后续已在 v35.1 移除：实测其 `delete` 淡出会让被筛掉的任务行在屏上停留渐隐，筛选列表改为即时替换。
   - 玩偶头像外层加 `filter: "drop-shadow(...)"`，沿透明绒毛轮廓投柔和阴影；实屏连拍验证加投影后 APNG 仍逐帧播放（BrandMark 0.35s 窗最大变化 411 像素、列表头像 217 像素）。
   - `BrandMark` 叠加原生 UI 线程 MotionPreset `"float"` 慢浮动（3.2s 周期，`reduceMotion` 时静止、卸载 `stop()`）；手机标签下划线改 `spring(420, 30)`。
 - **Dock 角标、提醒弹跳与全局唤起**：
   - `nsh.json` 增加 `"notifications": true` 能力；`Root` 里 `Notifications.setBadge(counts().approval)`（拒绝时 `.catch` 静默，不主动弹系统授权框），清掉待批即归零；窗口在后台且有新审批到达时 `Window.get("main").requestAttention()` 让 Dock 图标轻弹跳一次。已有全局热键 `shift+mod+space` 唤起快捷派活保留并实测通过。
 - **克制的 GPU Shader（Metal / wgpu 原生）**：
-  - 视图切换由 JS 弹簧位移改为 `<ShaderTransition>`（自定义 WGSL `smoothstep` 交叉溶解，`fallback="fade"`，`reduceMotion` 时 `duration=0`），GPU 上对前后两帧画面插值，不经 JS 逐帧。
+  - ~~视图切换 `<ShaderTransition>` 交叉溶解~~ 后续已在 v35.1 撤回：`sample_from` 是旧页面整张快照，布局差异大的两页交叉溶解会把旧卡片/旧文字半透明叠印在新页面上，看起来像元素没走；现改为 `StagePane` 只对新视图做一次原生弹簧淡入上浮（`SPRING.snappy`、位移 6px），旧分支立即卸载。GPU Shader 保留在静态纸面颗粒 `<Shader>` 场景。
   - 新增 `ui/paper-grain.tsx`（`<Shader>` + `shadersAvailable()` 判断）：静态细颗粒纸面 + 同色系淡薄荷晨光，`paused` 不读 `nsh.time`（只在尺寸/主题变化时画一次，零常驻 GPU 开销），用在任务详情空态背景。刻意不做彩色极光/霓虹光晕，避免「AI 味」。
   - `nativeComponent` 原生视图桥未接：官方要求应用自带 Rust crate 注册宿主视图，而本仓是纯 TSX 宿主，为嵌 Lottie 引入自定义 Rust 宿主成本与风险不成比例，留作后续真要交互式 Live2D/Rive 玩偶时再上。
 
@@ -703,3 +703,4 @@ screenshot-v28-tasks.png         任务工作区（v28）：去选中轨，玻�
 53. **`glassEffect` / `glassTintColor` 细节**：`glassTintColor` 的 TS 类型只收 `string | undefined`（传 `null` 报 TS2322，恢复默认直接不传该键）；带 `glassEffect` 的 View 不能写不透明 `bg-card` / `bg-popover` 类（内联 `backgroundColor` 会画在玻璃**上面**把它盖住），玻璃面板必须配 `backdropFilter` 与低 alpha 半透明底色。
 54. **`ios.backdropMaterial` 深色兜底**：`backdropMaterial: "regular" | "thin"` 叠 `backdropFilter` 在 iOS 27 深色模式下实测渲染偏浅灰，深底浅字会糊成一团；解法是在该 View 上再叠 `colorScheme()` 自适应的半透明背景色（深 `rgba(20,24,22,0.76)` / 浅 `rgba(250,251,250,0.72)`），既保住原生材质 API 又保证对比度。
 55. **原生菜单与 `simctl` 截图验收**：`MenuButton` 在桌面弹的是系统 `Menu.popup`（在指针处弹，菜单浮窗常超出主窗口右边缘但仍在屏幕内），只截窗口矩形会误以为菜单被截断，要看全屏；`MenuButton` 弹菜单后第一次自绘鼠标点击可能被窗口重新激活吞掉，驱动验收优先用 `nsh test --attach` 的 `app.press("id:…")`。`xcrun simctl io booted screenshot` 直接覆写工作区已有 PNG 可能报 `NSCocoaErrorDomain 513`，先写 `/tmp` 再 `cp` 覆盖即可。
+56. **切页/筛选「旧元素停留」的两个隐形来源**：① `<ShaderTransition>` 的 `sample_from(uv)` 是**切换前画面的整张 GPU 快照**，并非共享元素过渡——当新旧两页布局差异大（如双板工作台 ↔ 专员画廊），交叉溶解期间旧卡片、旧文字会半透明叠印在新页上，组件树早已卸载但视觉上像残留；主页面切换应改为旧分支立即卸载 + 新分支单容器弹簧淡入。② 对筛选列表调 `LayoutAnimation.configureNext` 时，`delete: { property: "opacity" }` 会让被筛掉的行在原地停留 160–320ms 渐隐，新行同时浮入造成「切筛选有旧行停留」；筛选结果替换应即时更新，把动效留给分段控件自身的选中胶囊滑动。
