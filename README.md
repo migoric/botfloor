@@ -364,7 +364,9 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 
 ## v34「Bloub 毛绒角色与移动端精修」—— 参考 MeowSora 官方头像引擎重做角色动画
 
-本机未找到 MeowSora 安装包，改用其 GitHub 官方开源库 **Bloub**（`meowsora/bloub`，MIT，`@meowsora/bloub@next` 3.0.0-rc.2）——MeowSora 自己的头像正是由它的 `PlushBot` 引擎驱动。v34 直接用官方 `PlushBot` 组件与绒毛贴图在无头 Chrome 中按 `frozenAt` 精确逐帧采样，紧凑裁切渲染成原生循环 GIF（160×160，透明背景，28 个状态共约 4.4 MB），在 NSH 里走原生 `<Image>` 逐帧播放，不依赖 JS 定时器或彩底方块：
+本机未找到 MeowSora 安装包，改用其 GitHub 官方开源库 **Bloub**（`meowsora/bloub`，MIT，`@meowsora/bloub@next` 3.0.0-rc.2）——MeowSora 自己的头像正是由它的 `PlushBot` 引擎驱动。v34 直接用官方 `PlushBot` 组件与绒毛贴图在无头 Chrome 中按 `frozenAt` 精确逐帧采样，从 640×640 RGBA 高清原帧紧凑裁切、缩放成单帧 192×192 的全彩横向精灵雪碧图（28 张共约 4.05 MB，比 GIF 更小且保留平滑绒毛渐变）。
+
+**关键实现修订（为什么不用 GIF / Canvas `drawImage`）**：NSH 的 `<Image>` 底层走静态解码器，只解 GIF 首帧（GIF 实机根本不播放）；而 `<Canvas drawImage>` 的 `sx` 与 `interpolate` 派生节点、`Easing.steps` 对象在原生动画链上均不会驱动重绘。最终采用**原生 `translate` 图层位移方案**：外层固定尺寸 `overflow-hidden` 裁剪框，内层雪碧图 `<Image>` 绑定 `translate: frame.mul(-px())`，其中 `frame` 由原生 `Animated.loop(Animated.sequence(...))` 按「停留 stepMs−1ms → 1ms 跳到下一整数帧」步骤链驱动——全程在 UI 线程合成位移，不跑 JS 定时器、不重解码图片、不串帧（已用真实屏幕间隔采样验证稳态像素逐帧变化）。
 
 - **7 个专属毛绒角色**：小助 → 青碧小幽灵（`ghost`）、小研 → 蓝云朵（`cloud`）、小墨 → 珊瑚章鱼（`octopus`）、小操 → 琥珀鹅卵石（`pebble`）、小码 → 靛蓝水滴（`droplet`）、小翻 → 粉胶囊（`capsule`）、兜底 → 紫水母（`jellyfish`）；`BrandMark` 同步由青碧小幽灵出任门面。
 - **4 种原生情绪动画**：`idle` 缓慢呼吸 + 眨眼（2.4s）、`working` 对应 Bloub `thinking`（目光上扬、头顶浮起角色同色的三颗思考点，去掉了旧版重复的工作角标）、`waiting` 对应 `wide`（睁大圆眼等你拍板，右下角一枚琥珀小点）、`failed` 收紧的眼睛 + 红色小点。
