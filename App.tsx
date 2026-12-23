@@ -32,6 +32,7 @@ import {
   connection,
   counts,
   ensureNotificationPermission,
+  hydrateCodeDefaults,
   marketOpen,
   openBotForm,
   openMarket,
@@ -359,6 +360,11 @@ const IS_PHONE = platform.os === "ios" || platform.os === "android";
 
 export function Root() {
   startSearchSync();
+
+  // 启动时从 superdesk 恢复落盘的默认编程参数（每次挂载一次，不随看板轮询重刷）
+  effect(() => {
+    void hydrateCodeDefaults();
+  });
 
   // 系统通知：点横幅打开对应任务详情；首次询问权限，未签名包 / 不支持平台静默降级
   effect(() => {

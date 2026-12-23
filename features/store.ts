@@ -8,6 +8,7 @@ import {
   fetchAutomations,
   fetchBoard,
   fetchBots,
+  fetchCodeDefaults,
   fetchCoders,
   fetchHive,
   fetchProjects,
@@ -20,6 +21,7 @@ import {
   revokeMemory,
   patchAutomation,
   patchBot,
+  patchCodeDefaults,
   postAutomation,
   postAutomationRun,
   postAutomationStructured,
@@ -36,6 +38,7 @@ import {
   type AuditDto,
   type AutomationDto,
   type AutomationScheduleDto,
+  type CodeDefaultsDto,
   type CodeOptsDto,
   type ProjectDto,
   type BotDto,
@@ -2299,6 +2302,8 @@ export const settingsTab = signal<"code" | "general">("code");
 export const codeEngine = signal("auto");
 export const codeMode = signal("edit");
 export const codeCwd = signal("");
+export const codeDefaultsSaving = signal(false);
+export const codeDefaultsError = signal<string | null>(null);
 export const projectOptions = signal<ProjectDto[]>([]);
 let projectsLoaded = false;
 
@@ -2321,10 +2326,60 @@ export function closeSettings(): void {
   closeCoderKeyDialog();
 }
 
+function applyCodeDefaults(d: CodeDefaultsDto): void {
+  if (["auto", "claude", "codex", "kimi", "deepseek"].includes(d.engine)) codeEngine.set(d.engine);
+  if (d.mode === "edit" || d.mode === "plan") codeMode.set(d.mode);
+  if (typeof d.cwd === "string") codeCwd.set(d.cwd);
+}
+
+/** App 挂载时从 superdesk 拉一次落盘的默认参数；只在挂载 effect 里调用一次，不随轮询覆盖用户点击 */
+export async function hydrateCodeDefaults(): Promise<void> {
+  const d = await fetchCodeDefaults().catch(() => null);
+  if (d) applyCodeDefaults(d);
+}
+
+let codeSaveChain: Promise<void> = Promise.resolve();
+let codeSavePending = 0;
+
+/** 串行队列发送 PATCH：连点几个 chip 时保证最后落盘的总是最后一次点击 */
+function persistCodeDefaultsNow(): void {
+  const snapshot: CodeDefaultsDto = { engine: codeEngine(), mode: codeMode(), cwd: codeCwd() };
+  codeSavePending += 1;
+  codeDefaultsSaving.set(true);
+  codeDefaultsError.set(null);
+  codeSaveChain = codeSaveChain.then(async () => {
+    try {
+      const saved = await patchCodeDefaults(snapshot);
+      if (codeSavePending === 1) applyCodeDefaults(saved);
+    } catch (e) {
+      codeDefaultsError.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      codeSavePending -= 1;
+      if (codeSavePending === 0) codeDefaultsSaving.set(false);
+    }
+  });
+}
+
+export function setCodeEngine(id: string): void {
+  codeEngine.set(id);
+  persistCodeDefaultsNow();
+}
+
+export function setCodeMode(mode: string): void {
+  codeMode.set(mode);
+  persistCodeDefaultsNow();
+}
+
+export function setCodeCwd(cwd: string): void {
+  codeCwd.set(cwd);
+  persistCodeDefaultsNow();
+}
+
 export function resetCodeDefaults(): void {
   codeEngine.set("auto");
   codeMode.set("edit");
   codeCwd.set("");
+  persistCodeDefaultsNow();
 }
 
 export function codeSummaryLabel(): string | null {

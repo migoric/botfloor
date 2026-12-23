@@ -386,6 +386,30 @@ export async function fetchProjects(): Promise<ProjectDto[]> {
   return body.projects ?? [];
 }
 
+export interface CodeDefaultsDto {
+  engine: string;
+  mode: string;
+  cwd: string;
+}
+
+export async function fetchCodeDefaults(): Promise<CodeDefaultsDto> {
+  const res = await fetch(`${API_BASE}/settings/code-defaults`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { codeDefaults?: CodeDefaultsDto };
+  return body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" };
+}
+
+export async function patchCodeDefaults(input: Partial<CodeDefaultsDto>): Promise<CodeDefaultsDto> {
+  const res = await fetch(`${API_BASE}/settings/code-defaults`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { codeDefaults?: CodeDefaultsDto };
+  return body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" };
+}
+
 /** 单条任务详情：含 result.trace（列表已剥离 trace）与完整 deliberation，供详情步骤/会话/圆桌渲染 */
 export async function fetchTask(taskId: string): Promise<TaskRecord> {
   const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}`, { headers: { accept: "application/json" } });

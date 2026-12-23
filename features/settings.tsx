@@ -20,6 +20,8 @@ import {
   coderKeyClearing,
   coders,
   codeCwd,
+  codeDefaultsError,
+  codeDefaultsSaving,
   codeEngine,
   codeMode,
   codeSummaryLabel,
@@ -30,6 +32,9 @@ import {
   refresh,
   removeCoderKey,
   resetCodeDefaults,
+  setCodeCwd,
+  setCodeEngine,
+  setCodeMode,
   settingsOpen,
   settingsTab,
   submitCoderKey,
@@ -109,8 +114,9 @@ function CodeDefaultsCard() {
       <View class="flex-row items-center gap-3 border-b border-border/60 pb-3.5">
         <View class="min-w-0 flex-1 gap-0.5">
           <Text class="text-body font-semibold text-foreground">默认编程参数</Text>
-          <Text class="text-caption text-muted-foreground">作为派活时的默认偏好发送，小助仍按任务内容与放权规则执行</Text>
+          <Text class="text-caption text-muted-foreground">自动保存到 superdesk，重开 App 沿用；小助仍按任务内容与放权规则执行</Text>
         </View>
+        <Text class="shrink-0 text-caption text-faint">{codeDefaultsSaving() ? "保存中…" : "已自动保存"}</Text>
         <If when={codeSummaryLabel() !== null}>
           <BaseButton
             testID="code-reset-defaults"
@@ -130,7 +136,7 @@ function CodeDefaultsCard() {
               testID={`code-engine-${e().id}`}
               label={e().label}
               on={codeEngine() === e().id}
-              onPress={() => codeEngine.set(e().id)}
+              onPress={() => setCodeEngine(e().id)}
             />
           )}
         </Each>
@@ -138,26 +144,29 @@ function CodeDefaultsCard() {
 
       <View class="flex-row flex-wrap items-center gap-2">
         <Text class="w-[72px] shrink-0 text-small font-medium text-foreground">默认模式</Text>
-        <ChoiceChip testID="code-mode-edit" label="直接改" on={codeMode() === "edit"} onPress={() => codeMode.set("edit")} />
-        <ChoiceChip testID="code-mode-plan" label="只读方案" on={codeMode() === "plan"} onPress={() => codeMode.set("plan")} />
+        <ChoiceChip testID="code-mode-edit" label="直接改" on={codeMode() === "edit"} onPress={() => setCodeMode("edit")} />
+        <ChoiceChip testID="code-mode-plan" label="只读方案" on={codeMode() === "plan"} onPress={() => setCodeMode("plan")} />
         <Text class="text-caption text-faint">只读方案只给分析建议，不改文件</Text>
       </View>
 
       <View class="gap-2.5 border-t border-border/50 pt-3.5">
         <View class="flex-row flex-wrap items-center gap-2">
           <Text class="w-[72px] shrink-0 text-small font-medium text-foreground">默认目录</Text>
-          <ChoiceChip testID="code-cwd-auto" label="自动选目录" on={codeCwd() === ""} onPress={() => codeCwd.set("")} />
+          <ChoiceChip testID="code-cwd-auto" label="自动选目录" on={codeCwd() === ""} onPress={() => setCodeCwd("")} />
           <Each of={projectOptions().slice(0, 12)} key={(p) => p.path}>
             {(p, i) => (
               <ChoiceChip
                 testID={`code-cwd-${i()}`}
                 label={p().name}
                 on={codeCwd() === p().path}
-                onPress={() => codeCwd.set(p().path)}
+                onPress={() => setCodeCwd(p().path)}
               />
             )}
           </Each>
         </View>
+        <If when={codeDefaultsError() !== null}>
+          <Text testID="code-defaults-error" class="text-caption text-destructive">{codeDefaultsError() ?? ""}</Text>
+        </If>
         <If when={codeCwd() !== ""}>
           <Text class="pl-[80px] truncate text-caption text-faint" style={{ fontFamily: MONO }}>
             {selectedCwdPath()}

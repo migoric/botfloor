@@ -444,7 +444,9 @@ function fakeSuperdesk(seed?: {
   automations?: Array<Record<string, unknown>>;
   changes?: Record<string, unknown>;
   diffs?: Record<string, string>;
+  codeDefaults?: { engine: string; mode: string; cwd: string };
 }) {
+  const codeDefaults = { engine: "auto", mode: "edit", cwd: "", ...(seed?.codeDefaults ?? {}) };
   const changesFixtures: Record<string, unknown> = { ...(seed?.changes ?? {}) };
   const diffFixtures: Record<string, string> = { ...(seed?.diffs ?? {}) };
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
@@ -1202,9 +1204,26 @@ function fakeSuperdesk(seed?: {
         ],
       },
     }),
+    [`GET ${BASE}/settings/code-defaults`]: () => ({ body: { codeDefaults: { ...codeDefaults } } }),
+    [`PATCH ${BASE}/settings/code-defaults`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as Partial<{ engine: string; mode: string; cwd: string }>;
+      if (body.engine !== undefined && !["auto", "claude", "codex", "kimi", "deepseek"].includes(body.engine)) {
+        return { status: 400, body: { error: "非法引擎" } };
+      }
+      if (body.mode !== undefined && body.mode !== "edit" && body.mode !== "plan") {
+        return { status: 400, body: { error: "非法模式" } };
+      }
+      if (body.cwd !== undefined && typeof body.cwd !== "string") {
+        return { status: 400, body: { error: "cwd 必须是字符串" } };
+      }
+      if (body.engine !== undefined) codeDefaults.engine = body.engine;
+      if (body.mode !== undefined) codeDefaults.mode = body.mode;
+      if (body.cwd !== undefined) codeDefaults.cwd = body.cwd;
+      return { body: { codeDefaults: { ...codeDefaults } } };
+    },
   };
 
-  return { routes, records, botList, autoList, changesFixtures, diffFixtures };
+  return { routes, records, botList, autoList, changesFixtures, diffFixtures, codeDefaults };
 }
 
 function desktop(network: any) {
@@ -2769,6 +2788,36 @@ test("桌面：编程选项默认不带 codeOpts，显式选 Kimi/只读方案/�
     app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).pop()?.body ?? "{}",
   ) as Record<string, unknown>;
   expect("codeOpts" in third).toBe(false);
+});
+
+test("桌面：默认编程参数启动时从 superdesk 恢复，修改与重置即时落盘持久化", async () => {
+  const fake = fakeSuperdesk({
+    records: [doneRecord()],
+    codeDefaults: { engine: "codex", mode: "plan", cwd: "/Users/migor/Documents/development/software/superdesk" },
+  });
+  const app = await desktop(fake.routes);
+  // 不开设置页，主界面直接恢复服务端存好的默认参数摘要
+  await app.waitFor("text:编程默认：Codex · 只读方案 · superdesk");
+  expect(fake.codeDefaults.engine).toBe("codex");
+
+  await app.press("id:open-settings-side");
+  await app.waitFor("id:code-options-panel");
+  await app.press("id:code-engine-kimi");
+  await app.press("id:code-cwd-auto");
+  await app.waitUntil(
+    () => fake.codeDefaults.engine === "kimi" && fake.codeDefaults.cwd === "" && fake.codeDefaults.mode === "plan",
+  );
+  const patches = app.requests().filter((r) => r.method === "PATCH" && r.url.endsWith("/settings/code-defaults"));
+  expect(patches.length).toBeGreaterThanOrEqual(2);
+  expect(app.texts()).toContain("已自动保存");
+
+  await app.press("id:settings-close");
+  await app.waitFor("id:settings-panel", { state: "gone" });
+  await app.press("id:code-active-reset");
+  await app.waitUntil(
+    () => fake.codeDefaults.engine === "auto" && fake.codeDefaults.mode === "edit" && fake.codeDefaults.cwd === "",
+  );
+  await app.waitFor("id:code-active-summary", { state: "gone" });
 });
 
 test("桌面：右键可置顶、重命名（写 customTitle）与归档，归档筛选能重新看到归档任务", async () => {
