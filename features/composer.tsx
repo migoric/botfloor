@@ -137,8 +137,8 @@ function RouteBar() {
   const rows = () => {
     const list = steps();
     if (list.length === 0 && isDelib()) {
-      return ["小研", "小墨", "小翻"].map((name, i) => ({
-        step: { botId: name, name, role: "", action: "", needsApproval: false },
+      return currentDeliberateSeatIds().map((id, i) => ({
+        step: { botId: id, name: botById(id)?.name ?? id, role: "", action: "", needsApproval: false },
         i,
         arrow: false,
       }));
