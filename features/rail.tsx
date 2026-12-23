@@ -1,8 +1,9 @@
-import { Text, View } from "nsh";
+import { platform, Text, View } from "nsh";
 import { Button as BaseButton, Tab, Tabs } from "nsh/base";
 import { BrandMark } from "../ui/brand";
 import { Icon, type IconName } from "../ui/icon";
 import { CSS_SPRING } from "../ui/motion";
+import { glassStyle, hapticSelection } from "../ui/native";
 import {
   connection,
   openAutomations,
@@ -33,7 +34,11 @@ export function Rail() {
     connection() === "online" ? "bg-done" : connection() === "offline" ? "bg-failed" : "bg-faint";
 
   return (
-    <View class="z-10 w-[80px] shrink-0 flex-col items-center border-r border-border/70 bg-sidebar">
+    <View
+      class="z-10 w-[80px] shrink-0 flex-col items-center border-r border-border/60 bg-sidebar"
+      macos={{ backdrop: { material: "sidebar", blending: "withinWindow", state: "followsWindowActiveState" } }}
+      style={{ backgroundColor: platform.os === "macos" ? "transparent" : undefined }}
+    >
       <View class="h-[50px] w-full shrink-0" desktop={{ windowDrag: true }} />
 
       <View class="pb-6 pt-0.5" desktop={{ windowDrag: true }}>
@@ -54,7 +59,10 @@ export function Rail() {
               <Tab
                 testID={item().testID}
                 selected={active()}
-                onPress={() => item().go()}
+                onPress={() => {
+                  if (!active()) hapticSelection();
+                  item().go();
+                }}
                 class="h-[52px] w-full flex-col items-center justify-center gap-1 rounded-xl transition-transform"
                 style={{ transitionTimingFunction: CSS_SPRING.press }}
               >
@@ -80,21 +88,30 @@ export function Rail() {
           testID="quick-open-rail"
           accessibilityLabel="快捷派活"
           onPress={() => openQuick()}
-          class="size-10 items-center justify-center rounded-xl bg-primary transition-transform"
+          class="size-10 items-center justify-center rounded-xl border border-primary/15 transition-transform active:scale-95"
           style={{
+            ...glassStyle({
+              kind: "regular",
+              interactive: true,
+              blur: 20,
+              tint: "rgba(22, 170, 140, 0.34)",
+              background: "rgba(22, 170, 140, 0.12)",
+            }),
             transitionTimingFunction: CSS_SPRING.press,
-            boxShadow: "0 2px 6px -1px rgba(11, 127, 107, 0.28)",
           }}
         >
-          <Icon name="breeze-send" class="size-[17px] tint-primary-foreground" />
+          <Icon name="breeze-send" class="size-[17px] tint-primary" />
         </BaseButton>
 
         <BaseButton
           testID="open-palette-side"
           accessibilityLabel="命令面板"
           onPress={() => openPalette()}
-          class="size-10 items-center justify-center rounded-xl transition-transform hover:bg-foreground/[0.05]"
-          style={{ transitionTimingFunction: CSS_SPRING.press }}
+          class="size-10 items-center justify-center rounded-xl border border-transparent transition-transform active:scale-95"
+          style={{
+            ...glassStyle({ kind: "clear", interactive: true, blur: 16 }),
+            transitionTimingFunction: CSS_SPRING.press,
+          }}
         >
           <Icon name="breeze-command" class="size-4 tint-muted-foreground" />
         </BaseButton>

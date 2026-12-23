@@ -51,23 +51,23 @@ export function installCommands() {
       {
         label: "任务",
         submenu: [
-          { label: "快捷派活…", shortcut: "shift+mod+space", onSelect: () => openQuick() },
-          { label: "命令面板…", shortcut: "mod+k", onSelect: togglePalette },
-          { label: "派活…", shortcut: "mod+shift+k", onSelect: focusComposer },
-          { label: "搜索任务…", shortcut: "mod+f", onSelect: focusSearch },
+          { label: "快捷派活…", symbol: "sparkles", shortcut: "shift+mod+space", onSelect: () => openQuick() },
+          { label: "命令面板…", symbol: "command", shortcut: "mod+k", onSelect: togglePalette },
+          { label: "派活…", symbol: "square.and.pencil", shortcut: "mod+shift+k", onSelect: focusComposer },
+          { label: "搜索任务…", symbol: "magnifyingglass", shortcut: "mod+f", onSelect: focusSearch },
           { type: "separator" },
-          { label: "批准当前任务", shortcut: "mod+enter", disabled: !canApprove, onSelect: approveSelected },
-          { label: "拒绝当前任务", shortcut: "mod+backspace", disabled: !canApprove, onSelect: rejectSelected },
+          { label: "批准当前任务", symbol: "checkmark.circle", shortcut: "mod+enter", disabled: !canApprove, onSelect: approveSelected },
+          { label: "拒绝当前任务", symbol: "xmark.circle", shortcut: "mod+backspace", disabled: !canApprove, onSelect: rejectSelected },
         ],
       },
       {
         label: "蜂巢",
         submenu: [
-          { label: "打开蜂巢", checked: view() === "hive", onSelect: openHive },
-          { label: "打开自动化", checked: view() === "automations", onSelect: openAutomations },
-          { label: "回到任务工作区", checked: view() === "tasks", onSelect: openTaskView },
+          { label: "打开蜂巢", symbol: "hexagon", checked: view() === "hive", onSelect: openHive },
+          { label: "打开自动化", symbol: "clock", checked: view() === "automations", onSelect: openAutomations },
+          { label: "回到任务工作区", symbol: "square.grid.2x2", checked: view() === "tasks", onSelect: openTaskView },
           { type: "separator" },
-          { label: "助手市场…", onSelect: openMarket },
+          { label: "助手市场…", symbol: "bag", onSelect: openMarket },
           { type: "separator" },
           ...bots().map((b) =>
             b.id === "assistant"

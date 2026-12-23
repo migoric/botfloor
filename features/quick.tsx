@@ -5,6 +5,7 @@ import { Icon } from "../ui/icon";
 import { Kbd } from "../ui/kbd";
 import { SHADOW_FLOAT } from "../ui/atmosphere";
 import { SPRING, springRise } from "../ui/motion";
+import { glassStyle } from "../ui/native";
 import {
   botById,
   closeQuick,
@@ -246,7 +247,8 @@ export function QuickPanel() {
       }}
       backdropClass="bg-black/30"
       accessibilityLabel="快捷派活"
-      class="relative mx-auto mt-[64px] w-[92%] max-w-[620px] overflow-hidden rounded-[26px] border border-border/60 bg-popover md:mt-[84px]"
+      class="relative mx-auto mt-[64px] w-[92%] max-w-[620px] overflow-hidden rounded-[26px] border border-white/40 md:mt-[84px]"
+      style={glassStyle({ kind: "regular", blur: 32 })}
     >
       <View class="w-full flex-col" style={{ ...pop.style, boxShadow: SHADOW_FLOAT }}>
 
@@ -268,7 +270,7 @@ export function QuickPanel() {
         </View>
 
         <View class="px-5 pb-1 pt-2">
-          <View class="overflow-hidden rounded-xl border border-border bg-card transition-colors duration-150 focus-within:border-signal/40">
+          <View class="overflow-hidden rounded-xl border border-border/70 bg-card/75 transition-colors duration-150 focus-within:border-signal/40">
             <View class="min-h-[54px] flex-row items-center gap-2.5 px-4">
               <Input
                 ref={quickRef}

@@ -1,12 +1,13 @@
-import { createMotion, effect, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
-import { Input } from "nsh/base";
+import { colorScheme, createMotion, effect, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
+import { ContextMenu, Input, MenuButton, MenuItem, MenuSeparator } from "nsh/base";
+import type { MenuButtonItem } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { StatusBadge } from "../ui/badge";
 import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { SETTLE } from "../ui/atmosphere";
 import { detailSpec, riseIn, waveDelay } from "../ui/motion";
+import { animateLayoutNext, glassStyle, hapticSelection } from "../ui/native";
 import { ProgressLine } from "../ui/progress";
 import {
   approve,
@@ -26,6 +27,7 @@ import {
   previewRouteSoon,
   progressOf,
   quickOpen,
+  redispatch,
   reject,
   routePlan,
   routePlanActive,
@@ -109,7 +111,11 @@ function PhoneTab(props: { id: FilterId; label: string }) {
   return (
     <View
       testID={`phone-tab-${props.id}`}
-      onPress={() => setFilter(props.id)}
+      onPress={() => {
+        if (!selected()) hapticSelection();
+        animateLayoutNext();
+        setFilter(props.id);
+      }}
       class="h-10 flex-col justify-end"
     >
       <View class="flex-row items-center gap-1">
@@ -123,10 +129,10 @@ function PhoneTab(props: { id: FilterId; label: string }) {
         </If>
       </View>
       <View
-        class={`mt-1 h-[2px] w-full origin-left rounded-full bg-signal transition-transform duration-200 ${
+        class={`mt-1 h-[2px] w-full origin-left rounded-full bg-signal transition-transform ${
           selected() ? "scale-x-100" : "scale-x-0"
         }`}
-        style={{ transitionTimingFunction: `cubic-bezier(${SETTLE.join(", ")})` }}
+        style={{ transitionTimingFunction: "spring(420, 30)", transitionDuration: 260 }}
       />
     </View>
   );
@@ -139,8 +145,26 @@ function PhoneCard(props: { task: () => Task; index: number }) {
   const quiet = () => task().state === "done" || task().state === "failed";
   const enter = riseIn({ delay: waveDelay(props.index, 30), distance: 6, duration: 380 });
 
-  return (
-    <View class="border-b border-border" style={enter.style}>
+  const menuItems = (): MenuButtonItem[] => [
+    ...(task().state === "needs_approval"
+      ? [
+          { id: "approve", label: "批准", icon: "checkmark.circle" },
+          { id: "reject", label: "拒绝", icon: "xmark.circle", destructive: true },
+        ]
+      : []),
+    ...(task().state === "failed" ? [{ id: "redispatch", label: "再派一次", icon: "arrow.clockwise" }] : []),
+    { id: "detail", label: "查看详情", icon: "doc.text.magnifyingglass" },
+  ];
+
+  const onMenuSelect = ({ id }: { id: string }) => {
+    if (id === "approve") approve(task().id);
+    else if (id === "reject") reject(task().id);
+    else if (id === "redispatch") void redispatch(task().id);
+    else if (id === "detail") selectTask(task().id);
+  };
+
+  const card = (
+    <View class="bg-background" style={enter.style}>
       <View
         testID={`phone-task-${task().id}`}
         onPress={() => selectTask(task().id)}
@@ -174,6 +198,30 @@ function PhoneCard(props: { task: () => Task; index: number }) {
         </View>
       </If>
     </View>
+  );
+
+  // iOS：UIContextMenuInteraction 长按抬起卡片预览 + 原生触感 + SF Symbol 菜单
+  return (
+    <ContextMenu
+      items={menuItems()}
+      title={task().title}
+      onSelect={onMenuSelect}
+      presentation="sheet"
+      trigger={card}
+    >
+      <If when={task().state === "needs_approval"}>
+        <MenuItem class="h-11 flex-row items-center px-4 text-body text-foreground" onSelect={() => approve(task().id)}>
+          <Text>批准</Text>
+        </MenuItem>
+        <MenuItem class="h-11 flex-row items-center px-4 text-body text-destructive" onSelect={() => reject(task().id)}>
+          <Text>拒绝</Text>
+        </MenuItem>
+        <MenuSeparator class="mx-3 my-1 h-px bg-border/70" />
+      </If>
+      <MenuItem class="h-11 flex-row items-center px-4 text-body text-foreground" onSelect={() => selectTask(task().id)}>
+        <Text>查看详情</Text>
+      </MenuItem>
+    </ContextMenu>
   );
 }
 
@@ -236,7 +284,27 @@ function PhoneDetail(props: { task: () => Task }) {
         </View>
         <View class="flex-1" />
         <ModeSwitch />
-        <View class="w-1.5" />
+        <MenuButton
+          testID="phone-task-more"
+          accessibilityLabel="更多任务操作"
+          items={[
+            ...(task().state === "needs_approval"
+              ? [
+                  { id: "approve", label: "批准", icon: "checkmark.circle" },
+                  { id: "reject", label: "拒绝", icon: "xmark.circle", destructive: true },
+                ]
+              : []),
+            ...(task().state === "failed" ? [{ id: "redispatch", label: "再派一次", icon: "arrow.clockwise" }] : []),
+          ]}
+          onSelect={({ id }) => {
+            if (id === "approve") approve(task().id);
+            else if (id === "reject") reject(task().id);
+            else if (id === "redispatch") void redispatch(task().id);
+          }}
+          class="h-8 w-8 flex-row items-center justify-center rounded-full"
+        >
+          <Icon name="breeze-more" class="size-5 tint-foreground" />
+        </MenuButton>
         <StatusBadge state={task().state} pulse={task().state === "running"} />
         <View class="w-2" />
       </View>
@@ -342,7 +410,14 @@ function PhoneComposer() {
     previewRouteSoon(draft(), targetBotId());
   });
   return (
-    <View class="gap-1.5 border-t border-border bg-background px-3 pb-2 pt-2">
+    <View
+      class="gap-1.5 border-t border-border/60 px-3 pb-2 pt-2"
+      ios={{ backdropMaterial: "thin" }}
+      style={{
+        backdropFilter: "blur(22px)",
+        backgroundColor: colorScheme() === "dark" ? "rgba(20, 24, 22, 0.78)" : "rgba(250, 251, 250, 0.78)",
+      }}
+    >
       <If when={offline()}>
         <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
       </If>
@@ -406,8 +481,18 @@ function PhoneHeader() {
       <View
         testID="phone-quick"
         accessibilityLabel="快捷派活"
-        onPress={() => openQuick()}
-        class="h-8 flex-row items-center rounded-lg bg-primary px-2.5 transition-colors duration-150 ease-out active:bg-primary/90"
+        onPress={() => {
+          hapticSelection();
+          openQuick();
+        }}
+        class="h-8 flex-row items-center rounded-full border border-primary/15 px-3 transition-transform active:scale-95"
+        style={glassStyle({
+          kind: "regular",
+          interactive: true,
+          blur: 20,
+          tint: "rgba(16, 148, 122, 0.82)",
+          background: "rgba(16, 148, 122, 0.16)",
+        })}
       >
         <Text class="text-small font-medium text-primary-foreground">快捷派活</Text>
       </View>
@@ -474,11 +559,20 @@ export function PhoneApp() {
 function PhoneHeaderAndList() {
   return (
     <View class="flex-1">
-      <PhoneHeader />
-      <View class="flex-row items-center gap-7 border-b border-border px-4">
-        <Each of={TABS} key={(t) => t.id}>
-          {(tab) => <PhoneTab id={tab().id} label={tab().label} />}
-        </Each>
+      {/* iOS 原生 UIBlurEffect 系统材质顶栏（regular）+ 深浅色自适应半透明压色 */}
+      <View
+        ios={{ backdropMaterial: "regular" }}
+        style={{
+          backdropFilter: "blur(24px)",
+          backgroundColor: colorScheme() === "dark" ? "rgba(20, 24, 22, 0.76)" : "rgba(250, 251, 250, 0.72)",
+        }}
+      >
+        <PhoneHeader />
+        <View class="flex-row items-center gap-7 border-b border-border/50 px-4">
+          <Each of={TABS} key={(t) => t.id}>
+            {(tab) => <PhoneTab id={tab().id} label={tab().label} />}
+          </Each>
+        </View>
       </View>
       <PhoneList />
     </View>

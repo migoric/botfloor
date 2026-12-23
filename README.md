@@ -366,7 +366,7 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 
 本机未找到 MeowSora 安装包，改用其 GitHub 官方开源库 **Bloub**（`meowsora/bloub`，MIT，`@meowsora/bloub@next` 3.0.0-rc.2）——MeowSora 自己的头像正是由它的 `PlushBot` 引擎驱动。v34 直接用官方 `PlushBot` 组件与绒毛贴图在无头 Chrome 中按 `frozenAt` 精确逐帧采样，从 640×640 RGBA 高清原帧紧凑裁切、缩放成单帧 192×192 的全彩横向精灵雪碧图（28 张共约 4.05 MB，比 GIF 更小且保留平滑绒毛渐变）。
 
-**关键实现修订（为什么不用 GIF / 原生动画节点 / Canvas `drawImage`）**：NSH 的 `<Image>` 底层走静态解码器，只解 GIF 首帧（GIF 实机根本不播放）；而 `Easing.steps` 对象、`interpolate` 派生节点与大量含毫秒级跳帧步骤的 `Animated.sequence` 在原生动画链上要么不执行、要么跨测试引擎累积开销压垮调度。最终采用**共享帧时钟 + 原生 `translate` 图层位移方案**：外层固定尺寸 `overflow-hidden` 裁剪框，内层雪碧图 `<Image>` 的 `translate` 绑定整数帧位移；全应用共享唯一一个 50ms 轻量信号时钟（带引用计数，无头像挂载时自动 `clearInterval`），按 `Date.now()` 精确算出整数帧号。切帧不换 `src`、不重解码图片、不串帧，头像宿主 CPU 实测约 1%，已用真实屏幕间隔采样验证所有玩偶稳态逐帧变化。
+**最终定稿（纯原生 `<Image>` 播放 APNG）**：查阅 NSH 官网文档（`https://nsh.dev/docs/images-and-assets#animated-images` 与 `/elements/image`）确认：官方 `<Image>` 本身就支持 **Animated GIF、WebP、APNG 自动原生播放**（iOS 走原生关键帧动画最多 600 帧、macOS 遵循文件 `loop=0` 循环次数，苹果 ImageIO / CoreAnimation 解码播放）。早先 GIF 不动的真正原因是多传了未声明的 `key` prop（日志 `warn unsupported prop key`，干扰了原生 Image 视图更新），而非 NSH 不支持动图。最终素材从 640×640 RGBA 原帧直接导出 **192×192 全彩无损 APNG**（`.png` 扩展名，无 GIF 256 色色带，毫秒级帧间隔，7 角色 × 4 状态共 28 张约 7.1 MB），`BotAvatar` 只做 `<Image src={...} style={{ width, height }} />`——不传 `key`、不传 `tintColor`（iOS 着色会令动图退化为首帧），零 JS 定时器、零雪碧图偏移计算，已在 macOS 实屏逐帧采样验证 7 角色不串图且持续播放，`nsh check` 0 错、`nsh test` 48/48 通过。
 
 - **7 个专属毛绒角色**：小助 → 青碧小幽灵（`ghost`）、小研 → 蓝云朵（`cloud`）、小墨 → 珊瑚章鱼（`octopus`）、小操 → 琥珀鹅卵石（`pebble`）、小码 → 靛蓝水滴（`droplet`）、小翻 → 粉胶囊（`capsule`）、兜底 → 紫水母（`jellyfish`）；`BrandMark` 同步由青碧小幽灵出任门面。
 - **4 种原生情绪动画**：`idle` 缓慢呼吸 + 眨眼（2.4s）、`working` 对应 Bloub `thinking`（目光上扬、头顶浮起角色同色的三颗思考点，去掉了旧版重复的工作角标）、`waiting` 对应 `wide`（睁大圆眼等你拍板，右下角一枚琥珀小点）、`failed` 收紧的眼睛 + 红色小点。
@@ -669,3 +669,6 @@ screenshot-v28-tasks.png         任务工作区（v28）：去选中轨，玻�
 52. **批量替换 class 时别把 `px` 吃掉**：`re.sub(r'text-\[([0-9.]+)px\]', …)` 的 group 是数字，拼接时必须把 `px` 写回去；替换完用 `nsh check .` 看有没有 `unknown class text-[11]` 这类 warn（类型检查本身不会报）。
 
 
+53. **`glassEffect` / `glassTintColor` 细节**：`glassTintColor` 的 TS 类型只收 `string | undefined`（传 `null` 报 TS2322，恢复默认直接不传该键）；带 `glassEffect` 的 View 不能写不透明 `bg-card` / `bg-popover` 类（内联 `backgroundColor` 会画在玻璃**上面**把它盖住），玻璃面板必须配 `backdropFilter` 与低 alpha 半透明底色。
+54. **`ios.backdropMaterial` 深色兜底**：`backdropMaterial: "regular" | "thin"` 叠 `backdropFilter` 在 iOS 27 深色模式下实测渲染偏浅灰，深底浅字会糊成一团；解法是在该 View 上再叠 `colorScheme()` 自适应的半透明背景色（深 `rgba(20,24,22,0.76)` / 浅 `rgba(250,251,250,0.72)`），既保住原生材质 API 又保证对比度。
+55. **原生菜单与 `simctl` 截图验收**：`MenuButton` 在桌面弹的是系统 `Menu.popup`（在指针处弹，菜单浮窗常超出主窗口右边缘但仍在屏幕内），只截窗口矩形会误以为菜单被截断，要看全屏；`MenuButton` 弹菜单后第一次自绘鼠标点击可能被窗口重新激活吞掉，驱动验收优先用 `nsh test --attach` 的 `app.press("id:…")`。`xcrun simctl io booted screenshot` 直接覆写工作区已有 PNG 可能报 `NSCocoaErrorDomain 513`，先写 `/tmp` 再 `cp` 覆盖即可。

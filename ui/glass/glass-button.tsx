@@ -1,6 +1,7 @@
 import { Text } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Icon, type IconName } from "../icon";
+import { hapticImpact } from "../native";
 import { GLASS_SIZE, SPRING } from "./tokens";
 
 /**
@@ -47,7 +48,11 @@ export function GlassButton(props: {
   return (
     <BaseButton
       testID={props.testID}
-      onPress={props.onPress}
+      onPress={() => {
+        if (disabled()) return;
+        hapticImpact("light");
+        props.onPress();
+      }}
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel}
       class={`flex-row items-center justify-center font-medium tracking-[-0.01em] focus-visible:border-ring ${PRESS} ${
@@ -89,7 +94,10 @@ export function GlassIconButton(props: {
     <BaseButton
       testID={props.testID}
       accessibilityLabel={props.label}
-      onPress={props.onPress}
+      onPress={() => {
+        hapticImpact("light");
+        props.onPress();
+      }}
       class={`shrink-0 flex-row items-center justify-center rounded-full transition-transform duration-200 hover:bg-foreground/[0.05] active:scale-90 ${box()} ${props.class ?? ""}`}
       style={{ transitionTimingFunction: SPRING.press }}
     >

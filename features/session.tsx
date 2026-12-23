@@ -5,6 +5,7 @@ import { StatusBadge } from "../ui/badge";
 import { MONO } from "../ui/type";
 import { SETTLE } from "../ui/atmosphere";
 import { enterSpec, riseIn, waveDelay } from "../ui/motion";
+import { glassStyle, hapticSelection } from "../ui/native";
 import {
   approve,
   botById,
@@ -46,10 +47,11 @@ export function ModeSwitch() {
   });
   return (
     <View class="relative h-8 flex-row items-center rounded-lg bg-secondary p-0.5">
-      {/* 滑块：白瓷小块 + 柔和投影，原生弹簧位移 */}
+      {/* 滑块：Liquid Glass 透镜 + 原生弹簧位移 */}
       <View
-        class="absolute left-0.5 top-0.5 h-7 w-[50px] rounded-md bg-card"
+        class="absolute left-0.5 top-0.5 h-7 w-[50px] rounded-md border border-foreground/[0.06]"
         style={{
+          ...glassStyle({ kind: "clear", blur: 12, background: "rgba(255,255,255,0.32)" }),
           translate: [x, 0],
           pointerEvents: "none",
           boxShadow: "0 2px 6px rgba(13, 52, 43, 0.10), 0 1px 2px rgba(13,52,43,0.06)",
@@ -57,7 +59,10 @@ export function ModeSwitch() {
       />
       <View
         testID="detail-mode-doc"
-        onPress={() => setDetailMode("doc")}
+        onPress={() => {
+          if (detailMode() !== "doc") hapticSelection();
+          setDetailMode("doc");
+        }}
         class="relative h-7 w-[50px] flex-row items-center justify-center active:scale-[0.96] transition-transform duration-150 ease-out motion-reduce:active:scale-100"
       >
         <Text class={`text-small leading-4 ${detailMode() === "doc" ? "font-semibold text-signal-ink" : "text-muted-foreground"}`}>
@@ -66,7 +71,10 @@ export function ModeSwitch() {
       </View>
       <View
         testID="detail-mode-session"
-        onPress={() => setDetailMode("session")}
+        onPress={() => {
+          if (detailMode() !== "session") hapticSelection();
+          setDetailMode("session");
+        }}
         class="relative h-7 w-[50px] flex-row items-center justify-center active:scale-[0.96] transition-transform duration-150 ease-out motion-reduce:active:scale-100"
       >
         <Text

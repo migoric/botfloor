@@ -1,5 +1,6 @@
 import { computed, signal, type InputRef } from "nsh";
 import { platform } from "nsh";
+import { hapticNotify } from "../ui/native";
 import {
   deleteAutomation,
   deleteBotRule,
@@ -1520,8 +1521,10 @@ async function decide(id: string, allow: boolean): Promise<void> {
   for (const p of task.pending) decisions[p.id] = allow;
   try {
     await postDecision(id, decisions, HOST_PHONE ? "phone" : "mac");
+    hapticNotify(allow ? "success" : "warning");
     await refresh();
   } catch (e) {
+    hapticNotify("error");
     connection.set("offline");
     syncError.set(messageOf(e));
   }

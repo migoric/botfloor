@@ -32,6 +32,7 @@
     },
     "windows": true,
     "application": true,
+    "notifications": true,
     "clipboard": true
   }
 }

@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { glassStyle, hapticSelection } from "../native";
 import { SPRING } from "./tokens";
 
 /**
@@ -34,13 +35,19 @@ export function GlassTabs(props: {
         {(item: () => TabItem) => (
           <BaseButton
             testID={item().testID}
-            onPress={() => props.onSelect(item().id)}
+            onPress={() => {
+              if (props.selected !== item().id) hapticSelection();
+              props.onSelect(item().id);
+            }}
             class={`relative min-h-9 flex-row items-center gap-2.5 rounded-md px-3 py-2 transition-[transform,background-color] duration-200 active:scale-[0.98] motion-reduce:active:scale-100 ${
               props.selected === item().id
-                ? "glass backdrop-blur-xl border border-foreground/10 text-foreground"
+                ? "border border-foreground/10 text-foreground"
                 : "text-muted-foreground hover:bg-foreground/[0.045]"
             }`}
-            style={{ transitionTimingFunction: SPRING.travel }}
+            style={{
+              transitionTimingFunction: SPRING.travel,
+              ...(props.selected === item().id ? glassStyle({ kind: "regular", blur: 18 }) : {}),
+            }}
           >
             <Text
               class={`text-small ${props.selected === item().id ? "font-semibold" : "font-medium"}`}

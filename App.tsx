@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, mount, platform, Text, View } from "nsh";
+import { cleanup, effect, mount, Notifications, platform, reduceMotion, ShaderTransition, Text, View } from "nsh";
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import hexagonIcon from "./assets/icons/hexagon.svg";
@@ -20,7 +20,8 @@ import { TaskList } from "./features/task-list";
 import { Toolbar } from "./features/toolbar";
 import { Button } from "./ui/button";
 import { SHADOW_CARD } from "./ui/atmosphere";
-import { CSS_SPRING, SPRING } from "./ui/motion";
+import { CSS_SPRING } from "./ui/motion";
+import { glassStyle, hapticImpact, hapticSelection } from "./ui/native";
 import {
   botFilter,
   botFormOpen,
@@ -82,18 +83,32 @@ function ContextAction(props: {
   kind?: "plain" | "outline" | "primary";
 }) {
   const kind = () => props.kind ?? "plain";
+  const canGlass = platform.os === "macos" || platform.os === "ios" || platform.os === "android";
+  const glassPrimary = (): Record<string, string | undefined> =>
+    kind() === "primary" && canGlass
+      ? (glassStyle({
+          kind: "regular",
+          interactive: true,
+          blur: 20,
+          tint: "rgba(16, 148, 122, 0.86)",
+          background: "rgba(16, 148, 122, 0.14)",
+        }) as Record<string, string | undefined>)
+      : {};
   return (
     <BaseButton
       testID={props.testID}
-      onPress={props.onPress}
-      class={`h-8 flex-row items-center justify-center rounded-lg px-3 transition-all ${
+      onPress={() => {
+        if (kind() === "primary") hapticImpact("medium");
+        props.onPress();
+      }}
+      class={`h-8 flex-row items-center justify-center px-3.5 transition-all ${
         kind() === "primary"
-          ? "bg-primary hover:opacity-95"
+          ? `${canGlass ? "rounded-full border border-primary/20" : "rounded-lg bg-primary"} hover:opacity-95`
           : kind() === "outline"
-            ? "border border-border bg-card hover:bg-secondary/70"
-            : "hover:bg-foreground/[0.05]"
+            ? "rounded-lg border border-border bg-card hover:bg-secondary/70"
+            : "rounded-lg hover:bg-foreground/[0.05]"
       }`}
-      style={{ transitionTimingFunction: CSS_SPRING.press }}
+      style={{ transitionTimingFunction: CSS_SPRING.press, ...glassPrimary() }}
     >
       <Text
         class={`text-small font-medium ${
@@ -109,7 +124,11 @@ function ContextAction(props: {
 function ContextBar() {
   const section = () => SECTION_NAME[view()] ?? "任务工作台";
   return (
-    <TitleBar class="h-[52px] shrink-0 flex-row items-center gap-2 px-5" style={{ backgroundColor: "transparent" }}>
+    <TitleBar
+      class="h-[52px] shrink-0 flex-row items-center gap-2 px-5"
+      macos={{ backdrop: { material: "headerView", blending: "withinWindow", state: "followsWindowActiveState" } }}
+      style={{ backgroundColor: platform.os === "macos" ? "transparent" : undefined }}
+    >
       <View class="min-w-0 flex-1 flex-row items-center gap-2.5">
         <Text class="text-subhead font-semibold tracking-[-0.01em] text-foreground">{section()}</Text>
       </View>
@@ -141,7 +160,10 @@ function TasksWorkspace() {
                 return (
                   <BaseButton
                     testID={`roster-filter-${b().id}`}
-                    onPress={() => botFilter.set(active() ? null : b().id)}
+                    onPress={() => {
+                      hapticSelection();
+                      botFilter.set(active() ? null : b().id);
+                    }}
                     class={`h-6 flex-row items-center rounded-md px-2 transition-all ${
                       active() ? "bg-secondary" : "hover:bg-secondary/60"
                     }`}
@@ -171,49 +193,59 @@ function TasksWorkspace() {
   );
 }
 
-/** 视图舞台：切换时用可中断弹簧从下方轻轻浮起，轮询刷新不重播 */
+/** 视图切换的 GPU 交叉溶解（WGSL，画面在 GPU 上插值，不经 JS 逐帧驱动） */
+const VIEW_DISSOLVE_WGSL = /* wgsl */ `
+fn shade(uv: vec2f) -> vec4f {
+  let t = smoothstep(0.0, 1.0, nsh.progress);
+  return mix(sample_from(uv), sample_to(uv), t);
+}
+`;
+
+/** 视图舞台：切换时用 GPU ShaderTransition 柔和交叉溶解，尊重系统减弱动态效果 */
 function ViewStage() {
-  const enter = createMotion({
-    initial: { opacity: 0, translateY: 12 },
-    spring: SPRING.breeze,
-  });
-  let last = "";
-  effect(() => {
-    const cur = view();
-    if (cur === last) return;
-    const mounted = last !== "";
-    last = cur;
-    void enter.play({
-      spring: SPRING.breeze,
-      keyframes: [
-        { opacity: mounted ? 0 : 0.6, translateY: mounted ? 12 : 6 },
-        { opacity: 1, translateY: 0 },
-      ],
-    });
-  });
   return (
-    <View class="min-h-0 flex-1 flex-col" style={enter.style}>
-      <If when={view() === "hive"}>
-        <HiveView />
-      </If>
-      <If when={view() === "automations"}>
-        <AutomationsView />
-      </If>
-      <If when={view() === "governance"}>
-        <GovernancePanel />
-      </If>
-      <If when={view() === "now"}>
-        <NowView />
-      </If>
-      <If when={view() === "tasks"}>
-        <TasksWorkspace />
-      </If>
+    <View class="min-h-0 flex-1 flex-col">
+      <ShaderTransition
+        value={view()}
+        source={VIEW_DISSOLVE_WGSL}
+        fallback="fade"
+        duration={reduceMotion() ? 0 : 240}
+        style={{ flex: 1, minHeight: 0, flexDirection: "column" }}
+      >
+        <If when={view() === "hive"}>
+          <HiveView />
+        </If>
+        <If when={view() === "automations"}>
+          <AutomationsView />
+        </If>
+        <If when={view() === "governance"}>
+          <GovernancePanel />
+        </If>
+        <If when={view() === "now"}>
+          <NowView />
+        </If>
+        <If when={view() === "tasks"}>
+          <TasksWorkspace />
+        </If>
+      </ShaderTransition>
     </View>
   );
 }
 
 function DesktopApp() {
   installCommands();
+
+  // 新到审批且窗口在后台时，Dock 图标轻弹跳一次提醒拍板（不循环轰炸）
+  let lastApproval = -1;
+  effect(() => {
+    const n = counts().approval;
+    const w = Window.get("main");
+    const focused = w?.state()?.focused ?? true;
+    if (lastApproval >= 0 && n > lastApproval && !focused) {
+      w?.requestAttention({ critical: false });
+    }
+    lastApproval = n;
+  });
 
   effect(() => {
     Application.setQuitMode("explicit");
@@ -237,14 +269,16 @@ function DesktopApp() {
       menu: [
         {
           label: "快捷派活…",
+          symbol: "sparkles",
           onSelect: () => {
             showMain();
             openQuick();
           },
         },
-        { label: "打开 BotFloor", onSelect: showMain },
+        { label: "打开 BotFloor", symbol: "square.grid.2x2", onSelect: showMain },
         {
           label: "新建专员…",
+          symbol: "person.badge.plus",
           onSelect: () => {
             showMain();
             openBotForm();
@@ -290,6 +324,12 @@ function DesktopApp() {
 const IS_PHONE = platform.os === "ios" || platform.os === "android";
 
 export function Root() {
+  // Dock / 主屏幕图标角标跟随待批数量（用户清掉待批即归零；权限未授予时静默忽略）
+  effect(() => {
+    const pending = counts().approval;
+    void Notifications.setBadge(pending).catch(() => {});
+  });
+
   effect(() => {
     void refresh();
     const poll = setInterval(() => {

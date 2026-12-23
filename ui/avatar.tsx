@@ -108,7 +108,15 @@ export function BotAvatar(props: {
         : "";
 
   return (
-    <View class="relative shrink-0 items-center justify-center" style={{ width: px(), height: px() }}>
+    <View
+      class="relative shrink-0 items-center justify-center"
+      style={{
+        width: px(),
+        height: px(),
+        // 沿玩偶透明轮廓的柔和投影（非矩形 boxShadow），让角色像小摆件浮在纸面上
+        filter: `drop-shadow(0 ${Math.max(2, Math.round(px() * 0.09))}px ${Math.max(4, Math.round(px() * 0.16))}px rgba(18, 34, 29, 0.14))`,
+      }}
+    >
       <Image src={src()} style={{ width: px(), height: px() }} />
       <If when={dot() !== ""}>
         <View

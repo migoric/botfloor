@@ -1,17 +1,22 @@
 import { createMotion, effect, Scroll, signal, Text, View } from "nsh";
 import type { ScrollRef } from "nsh";
+import { MenuButton } from "nsh/base";
+import type { MenuButtonItem } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { StatusBadge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
+import { PaperGrain } from "../ui/paper-grain";
 import { MONO } from "../ui/type";
 import { ProgressLine } from "../ui/progress";
 import { detailSpec, springRise, waveDelay } from "../ui/motion";
+import { animateLayoutNext, hapticSelection } from "../ui/native";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
 import {
   approve,
   botById,
+  botFilter,
   botMood,
   detailMode,
   detailOpen,
@@ -19,9 +24,11 @@ import {
   formatClock,
   formatTokens,
   progressOf,
+  redispatch,
   reject,
   selectedTask,
   taskCode,
+  view,
   type StepState,
   type Task,
 } from "./store";
@@ -237,6 +244,32 @@ export function TaskDetail(props: { task: () => Task }) {
     void body.play(detailSpec());
   });
 
+  // 系统原生下拉菜单（macOS Menu.popup / iOS UIMenu），iOS 菜单项带 SF Symbols
+  const moreItems = (): MenuButtonItem[] => [
+    ...(task().state === "needs_approval"
+      ? [
+          { id: "approve", label: "批准任务", icon: "checkmark.circle" },
+          { id: "reject", label: "拒绝任务", icon: "xmark.circle", destructive: true },
+        ]
+      : []),
+    ...(task().state === "failed" ? [{ id: "redispatch", label: "再派一次", icon: "arrow.clockwise" }] : []),
+    { id: "copy-result", label: "复制结果", icon: "doc.on.doc", disabled: !task().resultText },
+    { id: "filter-bot", label: bot()?.name ? `只看 ${bot()!.name}` : "筛选这位专员", icon: "person.crop.circle" },
+  ];
+
+  const onMoreSelect = ({ id }: { id: string }) => {
+    if (id === "approve") approve(task().id);
+    else if (id === "reject") reject(task().id);
+    else if (id === "redispatch") void redispatch(task().id);
+    else if (id === "copy-result" && task().resultText) copyText(task().resultText ?? "");
+    else if (id === "filter-bot") {
+      hapticSelection();
+      animateLayoutNext();
+      botFilter.set(botFilter() === task().botId ? null : task().botId);
+      if (view() !== "tasks") view.set("tasks");
+    }
+  };
+
   return (
     <View class="min-h-0 flex-1 bg-card">
       <View class="h-[52px] shrink-0 flex-row items-center gap-2.5 border-b border-border/60 px-6">
@@ -255,6 +288,16 @@ export function TaskDetail(props: { task: () => Task }) {
           {`${formatClock(task().createdAt)} 创建`}
         </Text>
         <ModeSwitch />
+        <MenuButton
+          testID="task-more"
+          accessibilityLabel="更多任务操作"
+          items={moreItems()}
+          title={task().title}
+          onSelect={onMoreSelect}
+          class="size-8 flex-row items-center justify-center rounded-full border border-border/60 bg-secondary/45 transition-transform active:scale-95"
+        >
+          <Icon name="breeze-more" class="size-4 tint-foreground" />
+        </MenuButton>
       </View>
 
       <Scroll testID="detail-scroll" ref={detailScroll} class="min-h-0 flex-1" fadingEdgeLength={12}>
@@ -340,8 +383,9 @@ function KeyHint(props: { keys: string; label: string }) {
 function EmptyInspector() {
   const enter = springRise({ distance: 8 });
   return (
-    <View class="flex-1 items-center justify-center px-10" style={enter.style}>
-      <View class="w-full max-w-[360px] items-center px-8 py-10">
+    <View class="relative flex-1 items-center justify-center overflow-hidden px-10" style={enter.style}>
+      <PaperGrain />
+      <View class="relative w-full max-w-[360px] items-center px-8 py-10">
         <Icon name="breeze-spark" class="size-5 tint-faint" />
         <Text class="mt-3 text-title font-semibold tracking-[-0.02em] text-foreground">挑一件事细看</Text>
         <Text class="mt-2 text-center text-small leading-relaxed text-muted-foreground">
