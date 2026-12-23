@@ -2,23 +2,23 @@ import { cleanup, createMotion, effect, mount, Notifications, platform, signal, 
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import hexagonIcon from "./assets/icons/hexagon.svg";
-import { API_BASE } from "./features/api";
-import { AutomationsView } from "./features/automations";
-import { BotForm } from "./features/bot-form";
-import { installCommands } from "./features/commands";
-import { Composer } from "./features/composer";
-import { GovernancePanel } from "./features/governance";
-import { HiveView } from "./features/hive";
-import { Inspector } from "./features/inspector";
-import { MarketPanel } from "./features/market";
-import { NowView } from "./features/now";
-import { Palette } from "./features/palette";
-import { PhoneApp } from "./features/phone";
-import { QuickPanel } from "./features/quick";
-import { Rail } from "./features/rail";
-import { SettingsPanel } from "./features/settings";
-import { TaskList } from "./features/task-list";
-import { Toolbar } from "./features/toolbar";
+import { API_BASE } from "./features/core/api";
+import { AutomationsView } from "./features/automations/index";
+import { BotForm } from "./features/bots/bot-form";
+import { installCommands } from "./features/dispatch/commands";
+import { Composer } from "./features/dispatch/composer";
+import { GovernancePanel } from "./features/governance/index";
+import { HiveView } from "./features/bots/hive";
+import { Inspector } from "./features/board/inspector";
+import { MarketPanel } from "./features/bots/market";
+import { NowView } from "./features/board/now";
+import { Palette } from "./features/dispatch/palette";
+import { PhoneApp } from "./features/mobile/phone";
+import { QuickPanel } from "./features/dispatch/quick";
+import { Rail } from "./features/board/rail";
+import { SettingsPanel } from "./features/settings/index";
+import { TaskList } from "./features/board/task-list";
+import { Toolbar } from "./features/board/toolbar";
 import { Button } from "./ui/button";
 import { SHADOW_CARD } from "./ui/atmosphere";
 import { CSS_SPRING, SPRING } from "./ui/motion";
@@ -46,7 +46,7 @@ import {
   tasks,
   tick,
   view,
-} from "./features/store";
+} from "./features/state/store";
 
 /**
  * SuperBot —— 一个入口派活，superdesk 在背后分派给一群 bot。
@@ -421,7 +421,7 @@ export function Root() {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = async () => {
-      const { ensureApiBaseHydrated } = await import("./features/api");
+      const { ensureApiBaseHydrated } = await import("./features/core/api");
       await ensureApiBaseHydrated();
       await refresh();
       if (!alive) return;

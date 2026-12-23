@@ -4,7 +4,7 @@ import {
   GlassIconButton,
   type GlassVariant,
   type GlassSize,
-} from "./glass";
+} from "./glass/index";
 
 /**
  * 按钮门面（v26）：保留原有 API 签名，内部委托给玻璃组件。

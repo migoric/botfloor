@@ -1337,11 +1337,11 @@ function fakeSuperdesk(seed?: {
 }
 
 function desktop(network: any) {
-  return open("./App.tsx", { platform: "macos", width: 1180, height: 760, network });
+  return open("../App.tsx", { platform: "macos", width: 1180, height: 760, network });
 }
 
 function phone(network: any) {
-  return open("./App.tsx", { platform: "ios", width: 390, height: 844, network });
+  return open("../App.tsx", { platform: "ios", width: 390, height: 844, network });
 }
 
 // ------------------------------------------------------------------ 桌面

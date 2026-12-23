@@ -4,12 +4,12 @@
   "version": "1.0.0",
   "build": 1,
   "icon": {
-    "macos": "assets/icons/app-icon-macos.png",
-    "ios": "assets/icons/app-icon.png",
-    "android": "assets/icons/app-icon.png",
-    "windows": "assets/icons/app-icon.png",
-    "linux": "assets/icons/app-icon.png",
-    "web": "assets/icons/app-icon.png"
+    "macos": "assets/brand/app-icon-macos.png",
+    "ios": "assets/brand/app-icon.png",
+    "android": "assets/brand/app-icon.png",
+    "windows": "assets/brand/app-icon.png",
+    "linux": "assets/brand/app-icon.png",
+    "web": "assets/brand/app-icon.png"
   },
   "theme": "theme.json",
   "tailwind": {
@@ -71,7 +71,13 @@
       "http": [
         {
           "host": "*",
-          "methods": ["GET", "POST", "PATCH", "PUT", "DELETE"]
+          "methods": [
+            "GET",
+            "POST",
+            "PATCH",
+            "PUT",
+            "DELETE"
+          ]
         }
       ]
     },
