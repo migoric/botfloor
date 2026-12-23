@@ -8,10 +8,14 @@ import {
   botById,
   bots,
   composerRef,
+  currentDeliberateSeatIds,
+  deliberateBotIds,
   deliberateMode,
   dispatch,
   draft,
   previewRouteSoon,
+  resetDeliberateSeats,
+  toggleDeliberateSeat,
   routePlan,
   routePlanActive,
   routePreview,
@@ -59,8 +63,63 @@ function StepChip(props: { step: () => RouteStepDto; arrow: () => boolean }) {
   );
 }
 
+function SeatPicker() {
+  const warn = signal("");
+  let warnTimer: ReturnType<typeof setTimeout> | null = null;
+  const textBots = () => bots().filter((b) => b.id !== "assistant" && b.kind !== "ops" && b.kind !== "code");
+  const rows = () => {
+    const cur = currentDeliberateSeatIds();
+    return textBots().map((b, i) => ({ b, i, on: cur.includes(b.id) }));
+  };
+  const count = () => currentDeliberateSeatIds().length;
+  return (
+    <View testID="composer-deliberate-seats" class="gap-2 rounded-xl border border-border/70 bg-card/80 p-2.5">
+      <View class="flex-row items-center gap-2">
+        <Text class="min-w-0 flex-1 text-caption text-muted-foreground">{`勾选上桌专员（2–5 位 · 已选 ${count()} 位）`}</Text>
+        <If when={deliberateBotIds() !== null}>
+          <BaseButton
+            testID="composer-deliberate-seats-reset"
+            onPress={resetDeliberateSeats}
+            class="h-5 rounded-md px-1.5 transition-colors hover:bg-secondary"
+          >
+            <Text class="text-caption font-medium text-signal-ink">默认三席</Text>
+          </BaseButton>
+        </If>
+      </View>
+      <View class="flex-row flex-wrap gap-1.5">
+        <Each of={rows()} key={(r) => r.b.id}>
+          {(r) => (
+            <BaseButton
+              testID={`composer-seat-${r().b.id}`}
+              onPress={() => {
+                const msg = toggleDeliberateSeat(r().b.id);
+                warn.set(msg);
+                if (warnTimer) clearTimeout(warnTimer);
+                if (msg) warnTimer = setTimeout(() => warn.set(""), 2200);
+              }}
+              class={`h-7 flex-row items-center gap-1.5 rounded-full border px-2.5 transition-colors duration-150 ${
+                r().on ? "border-primary/35 bg-accent" : "border-border/70 bg-background/60"
+              }`}
+            >
+              <View class={`size-1.5 rounded-full ${r().on ? "bg-primary" : "bg-faint/40"}`} />
+              <Text class={`text-small ${r().on ? "font-medium text-foreground" : "text-muted-foreground"}`}>{r().b.name}</Text>
+            </BaseButton>
+          )}
+        </Each>
+      </View>
+      <If when={warn() !== ""}>
+        <Text class="text-caption font-medium text-approval">{warn()}</Text>
+      </If>
+      <Text class="text-caption leading-snug text-faint">
+        小操、小码要动本机或改代码、过审批闸，不上纯文本圆桌。自选席位在后续圆桌保持，可点「默认三席」复位。
+      </Text>
+    </View>
+  );
+}
+
 function RouteBar() {
   const pick = signal(false);
+  const seatsOpen = signal(false);
   const target = () => {
     const id = targetBotId();
     return id ? botById(id) : undefined;
@@ -139,6 +198,21 @@ function RouteBar() {
 
         <View class="flex-1" />
 
+        <If when={isDelib()}>
+          <BaseButton
+            testID="composer-deliberate-seats-toggle"
+            accessibilityLabel="选择圆桌席位"
+            onPress={() => seatsOpen.update((v) => !v)}
+            class={`h-6 shrink-0 flex-row items-center rounded-full px-2 transition-colors duration-150 ${
+              seatsOpen() || deliberateBotIds() !== null ? "bg-accent" : "hover:bg-card/80"
+            }`}
+          >
+            <Text class="text-caption font-medium text-muted-foreground">
+              {deliberateBotIds() !== null ? `已选 ${currentDeliberateSeatIds().length} 席` : "选席位"}
+            </Text>
+          </BaseButton>
+        </If>
+
         <BaseButton
           testID="composer-target"
           accessibilityLabel="点名交给某位专员"
@@ -191,6 +265,10 @@ function RouteBar() {
             <Text class="text-small text-muted-foreground">让小助自己分</Text>
           </BaseButton>
         </View>
+      </If>
+
+      <If when={seatsOpen() && isDelib()}>
+        <SeatPicker />
       </If>
     </View>
   );

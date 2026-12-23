@@ -386,10 +386,15 @@ const SAMPLE_FINAL = [
   "- 先做一键通过 / 驳回 / 追问的最小闭环。",
 ].join("\n");
 
-function sampleDeliberation(topic: string): Record<string, unknown> {
+function sampleDeliberation(topic: string, seatIds?: string[], allBots?: FakeBot[]): Record<string, unknown> {
   const mk = (id: string, round: number, phase: string, botId: string, name: string, role: string, hue: number, text: string) => ({
     id, round, phase, botId, name, role, hue, ask: topic, text, state: "done", at: 30000, finishedAt: 36000,
   });
+  const wanted = seatIds && seatIds.length >= 2 ? seatIds : ["research", "writer", "translator"];
+  const seats = wanted
+    .map((id) => (allBots ?? builtinBots()).find((b) => b.id === id))
+    .filter((b): b is FakeBot => Boolean(b))
+    .map((b, i) => ({ botId: b.id, name: b.name, role: b.role, hue: b.hue || i + 1 }));
   return {
     id: "rt_test_1",
     topic,
@@ -397,27 +402,19 @@ function sampleDeliberation(topic: string): Record<string, unknown> {
     roundsPlanned: 3,
     critiqueRounds: 1,
     currentRound: 3,
-    participants: [
-      { botId: "research", name: "小研", role: "调研分析", hue: 1 },
-      { botId: "writer", name: "小墨", role: "写稿整理", hue: 2 },
-      { botId: "translator", name: "小翻", role: "翻译", hue: 3 },
-    ],
+    participants: seats,
     rounds: [
       {
         index: 1, phase: "propose", title: "独立提案", subtitle: "各自独立判断，先不互相带偏",
-        speeches: [
-          mk("s1", 1, "propose", "research", "小研", "调研分析", 1, "独立提案原文：先做任务派单与审批台，产出可追踪。"),
-          mk("s2", 1, "propose", "writer", "小墨", "写稿整理", 2, "独立提案原文：派单台是看得见的抓手。"),
-          mk("s3", 1, "propose", "translator", "小翻", "翻译", 3, "独立提案原文：派单与审批是两个概念，先拆开。"),
-        ],
+        speeches: seats.map((s, i) =>
+          mk(`s1_${s.botId}`, 1, "propose", s.botId, s.name, s.role, s.hue, `${s.name}的提案${i + 1}：独立提案观点（先做任务派单与审批台，产出可追踪）。`),
+        ),
       },
       {
         index: 2, phase: "critique", title: "交叉质询", subtitle: "看到彼此发言后点名挑错、回应质疑、修正立场",
-        speeches: [
-          mk("s4", 2, "critique", "research", "小研", "调研分析", 1, "交叉质询原文：回应小翻的拆分建议，我接受派单与审批独立迭代。"),
-          mk("s5", 2, "critique", "writer", "小墨", "写稿整理", 2, "交叉质询原文：不同意小研的因果链，审批必须默认通过制。"),
-          mk("s6", 2, "critique", "translator", "小翻", "翻译", 3, "交叉质询原文：小研说的日志不等于训练标注，这个论据不成立。"),
-        ],
+        speeches: seats.map((s, i) =>
+          mk(`s2_${s.botId}`, 2, "critique", s.botId, s.name, s.role, s.hue, `${s.name}的质询${i + 1}：交叉质询回应与反驳（接受部分修正、指出对方论据缺口）。`),
+        ),
       },
       {
         index: 3, phase: "synthesize", title: "小助定稿", subtitle: "收敛共识，摆清未决分歧，给出下一步",
@@ -712,10 +709,14 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
       };
     },
     [`POST ${BASE}/route`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string; deliberate?: boolean };
+      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string; deliberate?: boolean; botIds?: string[] };
       const p = fakePlan(body.task ?? "", botList, body.botId);
       if (body.deliberate === true || /圆桌|头脑风暴|辩论一下/.test(body.task ?? "")) {
-        const seats = botList.filter((b) => ["research", "writer", "translator"].includes(b.id)).slice(0, 3);
+        const wanted = body.botIds && body.botIds.length >= 2 ? body.botIds : ["research", "writer", "translator"];
+        const seats = wanted
+          .map((id) => botList.find((b) => b.id === id))
+          .filter((b): b is FakeBot => Boolean(b))
+          .filter((b) => b.kind === "text" || !b.kind);
         p.intent = "deliberate";
         p.steps = seats.map((b) => ({ botId: b.id, name: b.name, role: b.role, action: "上桌探讨", needsApproval: false }));
         p.approvals = 0;
@@ -758,7 +759,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
       },
     }),
     [`POST ${BASE}/dispatch`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string; deliberate?: boolean };
+      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string; deliberate?: boolean; botIds?: string[] };
       const task = body.task ?? "";
       const id = `task_new_${records.length}`;
       if (body.deliberate === true || /圆桌|头脑风暴|辩论一下/.test(task)) {
@@ -770,7 +771,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
           finishedAt: 51000 + records.length,
           spec: { messages: [{ role: "user", content: task }] },
           result: { finalText: SAMPLE_FINAL },
-          deliberation: sampleDeliberation(task),
+          deliberation: sampleDeliberation(task, body.botIds, botList),
         };
         records.push(rec);
         return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, deliberate: true } };
@@ -1696,8 +1697,8 @@ test("桌面：打开「圆桌」开关后预判多位上桌专员，派发带 d
   await app.type("id:dispatch", "个人 AI 工作台先做审批台还是同事圈");
   await app.press("role:button[开圆桌]");
   await app.waitFor("id:delib-panel");
-  await app.waitFor("text:独立提案原文：先做任务派单与审批台，产出可追踪。");
-  expect(app.texts()).toContain("交叉质询原文：回应小翻的拆分建议，我接受派单与审批独立迭代。");
+  expect(app.texts().some((t) => t.includes("小研的提案1"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("小翻的质询3"))).toBe(true);
   expect(app.texts()).toContain("共识");
   expect(app.texts()).toContain("分歧与取舍");
   expect(app.texts()).toContain("建议行动");
@@ -1715,9 +1716,55 @@ test("桌面：直接说「圆桌探讨」关键词也会自动触发，并在�
   await app.waitFor("id:dispatch");
   await app.type("id:dispatch", "圆桌探讨一下：先做审批台还是同事圈");
   await app.press("role:button[开圆桌]");
-  await app.waitFor("text:交叉质询原文：小研说的日志不等于训练标注，这个论据不成立。");
+  await app.waitFor("id:delib-panel");
+  expect(app.texts().some((t) => t.includes("小翻的质询3"))).toBe(true);
   expect(app.texts()).toContain("圆桌探讨");
   expect(app.texts()).toContain("各自独立判断，先不互相带偏");
   await app.press("id:delib-copy");
   await app.waitFor("text:已复制");
+});
+
+test("桌面：自选上桌席位限制 2–5 位且排除本机/代码专员，预览与派活都带上所选 botIds", async () => {
+  const { routes } = fakeSuperdesk({
+    bots: [
+      ...builtinBots(),
+      { id: "bot_ops_copy", name: "小核", role: "事实核查", brief: "核查事实与数据。", hue: 4, kind: "text", builtin: false },
+    ],
+  });
+  const app = await desktop(routes);
+  await app.waitFor("id:composer-deliberate");
+  await app.press("id:composer-deliberate");
+  await app.press("id:composer-deliberate-seats-toggle");
+  await app.waitFor("id:composer-deliberate-seats");
+  expect(app.shows("id:composer-seat-ops")).toBe(false);
+  expect(app.shows("id:composer-seat-coder")).toBe(false);
+  // 取消小翻：小研/小墨/自建小核上场前先只留 2 人时测试下限保护
+  await app.press("id:composer-seat-translator");
+  await app.waitFor("text:勾选上桌专员（2–5 位 · 已选 2 位）");
+  // 2 位时再取消其中 1 位会被拦下并给出提示
+  await app.press("id:composer-seat-research");
+  await app.waitFor("text:圆桌至少留 2 位专员上桌");
+  // 加选自建专员小核，再补回小翻（共 3 位：小研、小墨、小核）
+  await app.press("id:composer-seat-bot_ops_copy");
+  await app.waitFor("text:勾选上桌专员（2–5 位 · 已选 3 位）");
+  await app.type("id:dispatch", "团队该先做深还是铺宽？");
+  await app.waitFor("text:交锋后小助定稿");
+  await app.press("role:button[开圆桌]");
+  await app.waitFor("id:delib-panel");
+  const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  const last = JSON.parse(reqs[reqs.length - 1]?.body ?? "{}") as { botIds?: string[]; deliberate?: boolean };
+  expect(last.deliberate).toBe(true);
+  expect(last.botIds).toEqual(["research", "writer", "bot_ops_copy"]);
+  expect(app.texts().some((t) => t.includes("小核的提案"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("小翻的提案"))).toBe(false);
+  // 自选席位在派完后保留，可一键恢复默认三席
+  await app.press("id:composer-deliberate");
+  await app.waitFor("text:已选 3 席");
+  if (!app.shows("id:composer-deliberate-seats")) {
+    await app.press("id:composer-deliberate-seats-toggle");
+  }
+  await app.waitFor("id:composer-deliberate-seats-reset");
+  await app.press("id:composer-deliberate-seats-reset");
+  await app.waitFor("text:选席位");
+  expect(app.shows("id:composer-deliberate-seats-reset")).toBe(false);
 });

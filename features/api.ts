@@ -455,11 +455,20 @@ export async function fetchHive(): Promise<HiveResponse> {
 }
 
 /** 派活预判：这句话大概交给谁、要不要批准 */
-export async function postRoute(task: string, botId?: string, deliberate?: boolean): Promise<RoutePlanDto> {
+export async function postRoute(
+  task: string,
+  botId?: string,
+  opts?: { deliberate?: boolean; botIds?: string[] },
+): Promise<RoutePlanDto> {
   const res = await fetch(`${API_BASE}/route`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ task, ...(botId ? { botId } : {}), ...(deliberate ? { deliberate: true } : {}) }),
+    body: JSON.stringify({
+      task,
+      ...(botId ? { botId } : {}),
+      ...(opts?.deliberate ? { deliberate: true } : {}),
+      ...(opts?.botIds && opts.botIds.length > 0 ? { botIds: opts.botIds } : {}),
+    }),
   });
   if (!res.ok) throw new Error(await errorText(res));
   return (await res.json()) as RoutePlanDto;

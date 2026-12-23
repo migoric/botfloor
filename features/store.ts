@@ -882,6 +882,43 @@ let routeTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** 圆桌模式开关：打开后下一句话交给多位专员互相交锋，再由小助定稿（派完自动复位） */
 export const deliberateMode = signal(false);
+/** 自选上桌席位（null = 默认三席或点名的专员优先；数组 = 用户显式勾选的 2–5 位，会话内保留） */
+export const deliberateBotIds = signal<string[] | null>(null);
+
+/** 当前选中的席位 botId：未自选时回落到默认三席（若名单未就绪则用现有纯文本专员补齐） */
+export function currentDeliberateSeatIds(): string[] {
+  const custom = deliberateBotIds();
+  if (custom) return custom;
+  const textBots = bots().filter((b) => b.id !== "assistant" && b.kind !== "ops" && b.kind !== "code");
+  const def = ["research", "writer", "translator"]
+    .map((id) => textBots.find((b) => b.id === id)?.id)
+    .filter((id): id is string => Boolean(id));
+  for (const b of textBots) {
+    if (def.length >= 3) break;
+    if (!def.includes(b.id)) def.push(b.id);
+  }
+  return def;
+}
+
+/** 切换一位专员的上桌状态；返回提示语（空串 = 已切换成功，非空 = 触及 2–5 位边界未改动） */
+export function toggleDeliberateSeat(botId: string): string {
+  const cur = currentDeliberateSeatIds();
+  if (cur.includes(botId)) {
+    if (cur.length <= 2) return "圆桌至少留 2 位专员上桌";
+    deliberateBotIds.set(cur.filter((id) => id !== botId));
+  } else {
+    if (cur.length >= 5) return "最多 5 位专员同时上桌";
+    deliberateBotIds.set([...cur, botId]);
+  }
+  deliberateMode.set(true);
+  previewRouteSoon(draft(), targetBotId());
+  return "";
+}
+
+export function resetDeliberateSeats(): void {
+  deliberateBotIds.set(null);
+  previewRouteSoon(draft(), targetBotId());
+}
 
 /** 调 superdesk 的 /route 预判分工；本地 routePreview 立即先给结果，远端结果回来再替换 */
 export function previewRouteSoon(text: string, botId: string | null): void {
@@ -893,13 +930,14 @@ export function previewRouteSoon(text: string, botId: string | null): void {
     return;
   }
   const forced = deliberateMode();
+  const customSeats = deliberateBotIds();
   routeTimer = setTimeout(() => {
     const seq = ++routeSeq;
-    void postRoute(q, botId ?? undefined, forced || undefined)
+    void postRoute(q, botId ?? undefined, { deliberate: forced || undefined, botIds: customSeats ?? undefined })
       .then((plan) => {
         if (seq !== routeSeq) return;
-        // 文本或圆桌开关已经变了就不落旧结果
-        if (draft().trim() !== q || deliberateMode() !== forced) return;
+        // 文本、圆桌开关或自选席位已经变了就不落旧结果
+        if (draft().trim() !== q || deliberateMode() !== forced || deliberateBotIds() !== customSeats) return;
         routePlan.set(plan);
       })
       .catch(() => {
@@ -974,11 +1012,13 @@ export function previewQuickSoon(text: string, botId: string | null): void {
     return;
   }
   const forced = deliberateMode();
+  const customSeats = deliberateBotIds();
   quickTimer = setTimeout(() => {
     const seq = ++quickSeq;
-    void postRoute(q, botId ?? undefined, forced || undefined)
+    void postRoute(q, botId ?? undefined, { deliberate: forced || undefined, botIds: customSeats ?? undefined })
       .then((plan) => {
-        if (seq === quickSeq && quickDraft().trim() === q && deliberateMode() === forced) quickPlan.set(plan);
+        if (seq === quickSeq && quickDraft().trim() === q && deliberateMode() === forced && deliberateBotIds() === customSeats)
+          quickPlan.set(plan);
       })
       .catch(() => {
         if (seq === quickSeq) quickPlan.set(null);
@@ -997,6 +1037,7 @@ export async function submitQuick(): Promise<void> {
       botId: quickTarget() ?? undefined,
       source: "botfloor-quick",
       deliberate: deliberateMode() || undefined,
+      botIds: deliberateBotIds() ?? undefined,
     });
     deliberateMode.set(false);
     quickDraft.set("");
@@ -1489,7 +1530,11 @@ export async function dispatch(): Promise<void> {
   try {
     const botId = targetBotId();
     const forced = deliberateMode();
-    const res = await postDispatch(text, { botId: botId ?? undefined, deliberate: forced || undefined });
+    const res = await postDispatch(text, {
+      botId: botId ?? undefined,
+      deliberate: forced || undefined,
+      botIds: deliberateBotIds() ?? undefined,
+    });
     draft.set("");
     query.set("");
     targetBotId.set(null);
