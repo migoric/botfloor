@@ -1333,6 +1333,24 @@ let loadedExtraRecords = new Map<string, TaskRecord>();
 let loadedRecentCount = 0;
 let didInitialExtras = false;
 let lastSlowFetchAt = 0;
+let lastBotsRaw = "";
+let lastAutosRaw = "";
+let lastHiveRaw = "";
+let lastTemplatesRaw = "";
+let lastAsksRaw = "";
+const taskRawCache = new Map<string, string>();
+const taskObjCache = new Map<string, Task>();
+
+/** 切换后端接口地址时调用：清空按内容指纹复用的渲染缓存，确保新服务的数据一定刷进界面 */
+export function resetRefreshCaches(): void {
+  lastBotsRaw = "";
+  lastAutosRaw = "";
+  lastHiveRaw = "";
+  lastTemplatesRaw = "";
+  lastAsksRaw = "";
+  taskRawCache.clear();
+  taskObjCache.clear();
+}
 
 function isHttpClientError(e: unknown): boolean {
   const status = (e as { status?: unknown } | null)?.status;
@@ -1341,6 +1359,7 @@ function isHttpClientError(e: unknown): boolean {
 
 export async function refreshBotsNow(): Promise<void> {
   const serverBots = await fetchBots();
+  lastBotsRaw = JSON.stringify(serverBots);
   bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
 }
 
@@ -1390,20 +1409,61 @@ export async function refresh(): Promise<void> {
     for (const rec of loadedExtraRecords.values()) seen[rec.taskId] = rec;
     for (const rec of board.recent) seen[rec.taskId] = rec;
     for (const rec of board.needsAction) seen[rec.taskId] = rec;
-    const mapped = Object.keys(seen).map((id) => toTask(seen[id]));
+    // 内容指纹未变的任务复用旧 Task 对象引用，减少整棵列表/卡片的重渲染
+    for (const key of Array.from(taskRawCache.keys())) {
+      if (!(key in seen)) {
+        taskRawCache.delete(key);
+        taskObjCache.delete(key);
+      }
+    }
+    const mapped = Object.keys(seen).map((id) => {
+      const rawJson = JSON.stringify(seen[id]);
+      const prevObj = taskObjCache.get(id);
+      if (prevObj && taskRawCache.get(id) === rawJson) return prevObj;
+      const nextObj = toTask(seen[id]);
+      taskRawCache.set(id, rawJson);
+      taskObjCache.set(id, nextObj);
+      return nextObj;
+    });
     mapped.sort((a, b) => b.createdAt - a.createdAt);
     if (loadedRecentCount === 0) loadedRecentCount = board.recent.length;
     hasMoreOlder.set(mapped.length < (board.summary?.total ?? mapped.length));
 
-    bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
-    if (hive) hiveData.set(hive);
-    if (autos) automations.set(autos);
+    const botsRaw = JSON.stringify(serverBots);
+    if (botsRaw !== lastBotsRaw) {
+      lastBotsRaw = botsRaw;
+      bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
+    }
+    if (hive) {
+      const hiveRaw = JSON.stringify(hive);
+      if (hiveRaw !== lastHiveRaw) {
+        lastHiveRaw = hiveRaw;
+        hiveData.set(hive);
+      }
+    }
+    if (autos) {
+      const autosRaw = JSON.stringify(autos);
+      if (autosRaw !== lastAutosRaw) {
+        lastAutosRaw = autosRaw;
+        automations.set(autos);
+      }
+    }
     if (serverCoders) applyCodersPayload(serverCoders);
     if (suggestions) {
-      templates.set(suggestions.templates);
-      recentAsks.set(suggestions.recent);
+      const tplRaw = JSON.stringify(suggestions.templates);
+      const asksRaw = JSON.stringify(suggestions.recent);
+      if (tplRaw !== lastTemplatesRaw) {
+        lastTemplatesRaw = tplRaw;
+        templates.set(suggestions.templates);
+      }
+      if (asksRaw !== lastAsksRaw) {
+        lastAsksRaw = asksRaw;
+        recentAsks.set(suggestions.recent);
+      }
     }
-    tasks.set(mapped);
+    const prevTasks = tasks();
+    const tasksUnchanged = prevTasks.length === mapped.length && mapped.every((t, i) => prevTasks[i] === t);
+    if (!tasksUnchanged) tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
     trackTaskNotifications(mapped);
@@ -1451,6 +1511,26 @@ export async function loadOlderTasks(): Promise<void> {
     await refresh();
   } catch (e) {
     syncError.set(messageOf(e));
+  }
+}
+
+export const archivingFailed = signal(false);
+/** 批量归档当前已加载列表里所有未归档的失败任务（每批并发 8 条，完成后统一刷新） */
+export async function archiveFailedTasks(): Promise<number> {
+  if (archivingFailed()) return 0;
+  const targets = tasks().filter((t) => t.state === "failed" && !t.archived);
+  if (targets.length === 0) return 0;
+  archivingFailed.set(true);
+  try {
+    for (let i = 0; i < targets.length; i += 8) {
+      await Promise.all(
+        targets.slice(i, i + 8).map((t) => postTaskMeta(t.id, { archived: true }).catch(() => null)),
+      );
+    }
+    await refresh();
+    return targets.length;
+  } finally {
+    archivingFailed.set(false);
   }
 }
 
@@ -1792,7 +1872,8 @@ export async function loadTaskDetail(taskId: string): Promise<void> {
  * 没结束的（running / 待批准）算到此刻；读 tick() 让界面每秒重算。
  */
 export function elapsed(task: Task): string {
-  tick();
+  // 已结束任务的时间固定不变，不订阅每秒时钟，避免整列历史卡片每秒重渲染
+  if (task.finishedAt == null) tick();
   const start = task.startedAt ?? task.createdAt;
   const end = task.finishedAt ?? Date.now();
   const s = Math.max(0, Math.round((end - start) / 1000));
@@ -1824,6 +1905,19 @@ function squash(s: string): string {
 export function cleanErrorText(raw: string | null): string {
   if (!raw) return "";
   const s = squash(raw);
+  const decorate = (text: string): string => {
+    if (/Request not allowed|HTTP 403/i.test(text)) {
+      const cleaned = text.replace(/\s*·?\s*Request not allowed/ig, "").trim();
+      return `${cleaned} — 模型网关额度或权限受限；已自动尝试备用模型，仍失败请检查网关套餐或调整 AGENTIA_MODEL`;
+    }
+    if (/HTTP 401|authentication_error|invalid x-api-key/i.test(text)) {
+      return `${text} — 密钥无效或未填写访问密钥，请检查模型密钥或「设置 → 通用 → 访问密钥」`;
+    }
+    if (/HTTP 429|rate_limit_error/i.test(text)) {
+      return `${text} — 触发模型限流，请稍后重试`;
+    }
+    return text;
+  };
   const brace = s.indexOf("{");
   if (brace >= 0) {
     const head = s.slice(0, brace).replace(/[:：\s]+$/, "");
@@ -1838,12 +1932,12 @@ export function cleanErrorText(raw: string | null): string {
           : typeof parsed.error === "string"
             ? parsed.error
             : parsed.message;
-      if (inner) return head ? `${head} · ${inner}` : inner;
+      if (inner) return decorate(head ? `${head} · ${inner}` : inner);
     } catch {
       // 截断过的非完整 JSON 则退回压缩后的单行
     }
   }
-  return s;
+  return decorate(s);
 }
 
 /** 列表行第二行：这条任务在干什么 / 干成了什么 / 为什么卡住，一眼扫完 */
@@ -1852,7 +1946,9 @@ export function summaryOf(task: Task): string {
   if (task.state === "queued") return "排队中";
   if (task.state === "running") {
     const cur = [...task.steps].reverse().find((s) => s.state === "running" || s.state === "blocked");
-    return cur ? cur.label : "正在执行";
+    if (!cur) return "正在思考与分派…";
+    const note = cur.note ? squash(cur.note) : "";
+    return note ? `${cur.label} · ${note.slice(0, 32)}` : cur.label;
   }
   if (task.state === "failed") return cleanErrorText(task.error) || "执行失败";
   return squash(task.resultText ?? "") || "已完成";
@@ -1864,13 +1960,13 @@ export function formatTokens(n: number): string {
 }
 
 /**
- * 任务的人类可读编号：task_1cc43654-b0bd-… → BF-1CC4（Linear 式短号）。
+ * 任务的人类可读编号：task_1cc43654-b0bd-… → SB-1CC4（Linear 式短号）。
  * 取 task_ 之后的前 4 个字母数字，大写；列表行尾和详情文档条都用它。
  */
 export function taskCode(id: string): string {
   const raw = id.replace(/^task[_-]?/i, "").replace(/[^a-zA-Z0-9]/g, "");
   const head = raw.slice(0, 4).toUpperCase();
-  return `BF-${head || "0000"}`;
+  return `SB-${head || "0000"}`;
 }
 
 /** 时间点 → 「14:02」（本地时区，24 小时制） */

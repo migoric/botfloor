@@ -126,7 +126,7 @@ function HiveHeader() {
     <View class="shrink-0 px-6 pb-4 pt-4">
       <View class="flex-row items-center gap-4">
         <View class="min-w-0 flex-1 gap-1">
-          <Text class="text-caption text-faint">HIVE · 蜂巢调度台</Text>
+          <Text class="text-caption text-faint">TEAM · 团队协作</Text>
           <View class="flex-row items-baseline gap-3">
             <Text class="text-[26px] font-semibold leading-8 tracking-[-0.025em] text-foreground">专员名册</Text>
             <Text class="text-small text-muted-foreground">
@@ -215,7 +215,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         </If>
         <BaseButton
           testID="hive-detail-close"
-          accessibilityLabel="返回此刻的蜂巢"
+          accessibilityLabel="关闭专员详情"
           onPress={() => focusHiveBot(null)}
           class="size-7 items-center justify-center rounded-full bg-secondary/60 transition-colors duration-150 hover:bg-secondary"
         >

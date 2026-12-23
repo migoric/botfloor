@@ -1613,7 +1613,7 @@ test("桌面：详情是产品化的文档——短编号、落款，Claude Code
   await app.waitFor("text:小码");
   await app.press("id:task-task_code");
   await app.waitFor("text:用你的 Claude Code 改 SuperBot");
-  expect(app.texts()).toContain("BF-CODE");
+  expect(app.texts()).toContain("SB-CODE");
   expect(app.texts()).toContain('claude -p "修复状态栏计数不更新的 bug，并跑一遍 nsh test" --output-format json --dangerously-skip-permissions');
   expect(app.texts()).toContain("/Users/migor/Documents/development/software/botfloor");
   // 选已完成的那条：结果是一张带落款与复制按钮的纸卡
@@ -1734,7 +1734,7 @@ test("桌面：侧栏「蜂巢」进入专员蜂窝，点小翻出档案，再�
   const app = await desktop(routes);
   await app.waitFor("text:给李伟回复报价邮件");
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   expect(app.shows("id:hive-cell-assistant")).toBe(true);
   expect(app.shows("id:hive-cell-research")).toBe(true);
   expect(app.shows("id:hive-cell-translator")).toBe(true);
@@ -1818,7 +1818,7 @@ test("桌面：新建专员可以填「会的本事」，随 /bots 提交并在�
   expect(req?.body).toContain('"skills":["中英互译","保留术语"]');
   // 蜂巢里多了这位自建专员，点开档案能看到它的本事
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
   expect(app.texts()).toContain("中英互译");
@@ -1830,7 +1830,7 @@ test("桌面：蜂巢里点在飞任务直接跳回任务工作区并打开详�
   const app = await desktop(routes);
   await app.waitFor("text:给李伟回复报价邮件");
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   await app.waitFor("id:hive-task-task_wait");
   await app.press("id:hive-task-task_wait");
   await app.waitFor("text:需要你批准");
@@ -1874,7 +1874,7 @@ test("桌面：蜂巢档案显示助手设置与长期规矩，删规矩走 DELE
   const app = await desktop(routes);
   await app.waitFor("text:小研");
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
   await app.waitFor("text:助手设置");
@@ -1931,7 +1931,7 @@ test("桌面：助手市场浮层添加内容团 → POST /market/install，蜂�
   await app.waitFor("id:market-team-content", { state: "gone" });
   // 蜂巢里多了小选、小核、小润；组长小选档案里能点「可以调用」跳到成员
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   expect(app.shows("id:hive-cell-bot_new_5")).toBe(true);
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
@@ -2016,7 +2016,7 @@ test("桌面：快捷派活说「以后……」显示长期规矩提示、按�
   await app.waitFor("text:以后翻译都保留术语，不要意译");
   // 蜂巢里小翻的档案多了一条长期规矩
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   await app.press("id:hive-cell-translator");
   await app.waitFor("id:hive-detail");
   await app.waitFor("text:翻译都保留术语，不要意译");
@@ -2097,7 +2097,7 @@ test("桌面：新建专员只提交真生效的本事与推理强度（无 Clau
   expect(req?.body).not.toContain('"workspace"');
   expect(req?.body).not.toContain('"quota"');
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
   expect(app.texts().some((t) => t.includes("Agentia") && t.includes("推理高"))).toBe(true);
@@ -2646,10 +2646,10 @@ test("桌面：快速来回切侧栏视图，旧页面元素不残留", async ()
   await app.press("id:nav-automations");
   await app.press("id:nav-governance");
   await app.waitFor("id:gov-gateway");
-  expect(app.shows("text:HIVE · 蜂巢调度台")).toBe(false);
+  expect(app.shows("text:TEAM · 团队协作")).toBe(false);
   expect(app.shows("id:automation-input")).toBe(false);
   await app.press("id:nav-hive");
-  await app.waitFor("text:HIVE · 蜂巢调度台");
+  await app.waitFor("text:TEAM · 团队协作");
   expect(app.shows("id:gov-gateway")).toBe(false);
 });
 
@@ -3334,4 +3334,133 @@ test("桌面：准则页可直接记一条事实、敏感内容被拦、再一�
   await app.press("role:button[撤销 汇报默认用简体中文三段以内]");
   await app.waitFor("text:汇报默认用简体中文三段以内", { state: "gone" });
   expect(fake.memoryEntries[0]?.revoked).toBe(true);
+});
+
+
+test("桌面：接口地址先探测后保存——失败不落盘，成功才切换，可恢复默认", async () => {
+  const fake = fakeSuperdesk({ records: [doneRecord()] });
+  const LAN = "http://192.168.99.100:8788";
+  const BAD = "http://192.168.99.99:8788";
+  const mirror = (origin: string) =>
+    Object.fromEntries(
+      Object.entries(fake.routes).map(([k, v]) => [k.split(BASE).join(origin), v]),
+    );
+  const app = await desktop({
+    ...fake.routes,
+    ...mirror(LAN),
+    [`GET ${BAD}/board?*`]: () => ({ status: 503, body: { error: "service unavailable" } }),
+  });
+  await app.waitFor("id:open-settings-side");
+  await app.press("id:open-settings-side");
+  await app.waitFor("id:code-options-panel");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-api-base-input");
+  await app.scroll("id:settings-api-base-input", -600).catch(() => {});
+
+  await app.clear("id:settings-api-base-input");
+  await app.type("id:settings-api-base-input", BAD);
+  await app.press("id:settings-api-base-save");
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("未保存（探测未通过）")));
+  expect(app.texts()).toContain(BASE);
+
+  await app.clear("id:settings-api-base-input");
+  await app.type("id:settings-api-base-input", LAN);
+  await app.press("id:settings-api-base-save");
+  await app.waitFor(`text:已验证连通并记住新地址：${LAN}`);
+  expect(app.texts()).toContain(LAN);
+
+  await app.press("id:settings-api-base-reset");
+  await app.waitFor("text:已恢复默认本机地址并立即重连。");
+  expect(app.texts()).toContain(BASE);
+});
+
+test("桌面：访问密钥先验证后保存、请求自动携带 x-api-key、清除不死锁", async () => {
+  const fake = fakeSuperdesk({ records: [doneRecord()] });
+  const EXPECTED = "sk-local-test-123";
+  const seenKeys: Array<string | null> = [];
+  const guarded: Record<string, (request: any) => unknown> = {};
+  for (const [key, handler] of Object.entries(fake.routes)) {
+    guarded[key] = (request: any) => {
+      const headers = (request?.headers ?? {}) as Record<string, string>;
+      const found =
+        Object.entries(headers).find(([k]) => k.toLowerCase() === "x-api-key")?.[1] ?? null;
+      seenKeys.push(found);
+      if (found !== EXPECTED) {
+        return { status: 401, body: { error: "需要有效的 x-api-key" } };
+      }
+      return (handler as (req: any) => unknown)(request);
+    };
+  }
+  const app = await desktop(guarded);
+  await app.waitFor("id:open-settings-side");
+  await app.press("id:open-settings-side");
+  await app.waitFor("id:code-options-panel");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-api-key-input");
+  await app.scroll("id:settings-api-key-input", -600).catch(() => {});
+
+  await app.type("id:settings-api-key-input", "wrong-key");
+  await app.press("id:settings-api-key-save");
+  await app.waitUntil(() => app.texts().some((t) => t.startsWith("未保存密钥（验证未通过）")));
+  expect(seenKeys).toContain("wrong-key");
+
+  await app.clear("id:settings-api-key-input");
+  await app.type("id:settings-api-key-input", EXPECTED);
+  await app.press("id:settings-api-key-save");
+  await app.waitFor("text:访问密钥已验证并保存，后续请求会自动携带 x-api-key。");
+  expect(seenKeys).toContain(EXPECTED);
+
+  await app.press("id:settings-api-key-clear");
+  await app.waitFor("text:已清除本机访问密钥；当前服务仍要求密钥，请重新填写有效密钥。");
+  // 清除后请求确实不再携带旧密钥
+  const afterClear = seenKeys.slice(seenKeys.lastIndexOf(EXPECTED) + 1);
+  expect(afterClear.every((k) => k === null)).toBe(true);
+});
+
+test("桌面：失败任务 403 显示人话指引，两段式确认一键批量归档且不碰成功任务", async () => {
+  const mkFailed = (id: string, at: number): FakeRecord => ({
+    taskId: id,
+    status: "failed",
+    createdAt: at,
+    startedAt: at,
+    finishedAt: at + 500,
+    spec: { messages: [{ role: "user", content: `失败任务 ${id}` }] },
+    result: { error: 'Anthropic 请求失败（HTTP 403）: {"error":{"message":"Request not allowed"}}' },
+    usageTotal: { inputTokens: 10, outputTokens: 0 },
+  });
+  const fake = fakeSuperdesk({
+    records: [mkFailed("task_fail_a", 3000), mkFailed("task_fail_b", 3100), mkFailed("task_fail_c", 3200), doneRecord()],
+  });
+  const app = await desktop(fake.routes);
+  await app.waitFor("id:archive-failed-btn");
+  expect(app.texts().some((t) => t.includes("归档 3 条失败"))).toBe(true);
+
+  await app.press("id:task-task_fail_a");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("模型网关额度或权限受限")), { timeout: 5000 }).catch(async () => {
+    await app.waitFor("text:模型网关额度或权限受限");
+  });
+
+  await app.press("id:archive-failed-btn");
+  await app.waitFor("text:确认归档 3 条失败？");
+  // 两段式第一步不能真的归档
+  expect(fake.records.filter((r) => r.archived === true).length).toBe(0);
+
+  await app.press("id:archive-failed-btn");
+  await app.waitUntil(
+    () =>
+      fake.records.filter((r) => r.archived === true).length === 3 &&
+      !app.shows("id:archive-failed-btn"),
+  );
+  const done = fake.records.find((r) => r.taskId === "task_done");
+  expect(done?.archived ?? false).toBe(false);
+});
+
+test("桌面：「此刻」与「全部任务」动线互通", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-now");
+  await app.press("id:nav-now");
+  await app.waitFor("id:now-open-all-tasks");
+  await app.press("id:now-open-all-tasks");
+  await app.waitFor("id:task-task_done");
 });

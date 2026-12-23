@@ -114,7 +114,7 @@ function showMain() {
 }
 
 const SECTION_NAME: Record<string, string> = {
-  tasks: "任务工作台",
+  tasks: "全部任务",
   now: "此刻",
   hive: "专员团队",
   automations: "定时任务",
@@ -323,7 +323,7 @@ function DesktopApp() {
     const c = counts();
     Tray.set({
       icon: hexagonIcon,
-      tooltip: c.approval > 0 ? `SuperBot · ${c.approval} 个任务等你拍板` : "SuperBot · 蜂巢调度台",
+      tooltip: c.approval > 0 ? `SuperBot · ${c.approval} 个任务等你拍板` : "SuperBot · 超级入口",
       title: c.approval > 0 ? [{ text: `待批 ${c.approval}` }] : c.running > 0 ? [{ text: `在飞 ${c.running}` }] : [],
       onClick: showMain,
       menu: [
@@ -431,7 +431,12 @@ export function Root() {
       }, busy ? 1500 : 5000);
     };
     void loop();
-    const clock = setInterval(() => tick.update((n) => n + 1), 1000);
+    // 仅在有进行中的任务时推进秒表，空闲时不唤醒任何订阅者
+    const clock = setInterval(() => {
+      if (tasks().some((t) => t.finishedAt == null && (t.state === "running" || t.state === "queued" || t.state === "needs_approval"))) {
+        tick.update((n) => n + 1);
+      }
+    }, 1000);
     cleanup(() => {
       alive = false;
       if (timer) clearTimeout(timer);

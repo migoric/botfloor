@@ -1,6 +1,6 @@
-import { Notifications, Scroll, Text, View, effect, openUrl, signal } from "nsh";
+import { Clipboard, Notifications, Scroll, Text, View, effect, openUrl, signal } from "nsh";
 import { Button as BaseButton, Dialog, Input, Switch } from "nsh/base";
-import { API_BASE, isValidApiBase, setApiBase } from "./api";
+import { API_BASE, API_KEY, DEFAULT_API_BASE, isValidApiBase, probeBackend, setApiBase, setApiKey } from "./api";
 import {
   remoteNotify,
   remoteNotifyDirty,
@@ -51,6 +51,7 @@ import {
   openCoderKeyDialog,
   projectOptions,
   refresh,
+  resetRefreshCaches,
   removeCoderKey,
   resetCodeDefaults,
   setCodeCwd,
@@ -403,6 +404,11 @@ function GeneralTab() {
   const apiBaseSaving = signal(false);
   const apiBaseMsg = signal<string | null>(null);
   const apiBaseMsgOk = signal(false);
+  const currentBase = signal(API_BASE);
+  const apiKeyDraft = signal(API_KEY);
+  const apiKeySaving = signal(false);
+  const apiKeyMsg = signal<string | null>(null);
+  const apiKeyMsgOk = signal(false);
 
   const applyApiBase = async (value: string | null) => {
     if (apiBaseSaving()) return;
@@ -414,17 +420,88 @@ function GeneralTab() {
     apiBaseSaving.set(true);
     apiBaseMsg.set(null);
     try {
+      const target = value === null ? DEFAULT_API_BASE : value.trim().replace(/\/+$/, "");
+      const probe = await probeBackend(target, API_KEY.trim());
+      // 非默认地址必须先真实探测通过才写入 Storage 和 API_BASE；失败保持当前连接不变
+      if (!probe.ok && value !== null) {
+        apiBaseMsgOk.set(false);
+        apiBaseMsg.set(`未保存（探测未通过）：${probe.error ?? "目标服务不可达"}`);
+        return;
+      }
       await setApiBase(value);
+      currentBase.set(API_BASE);
       apiBaseDraft.set(API_BASE);
+      resetRefreshCaches();
       await refresh();
-      apiBaseMsgOk.set(true);
-      apiBaseMsg.set(value === null ? "已恢复默认本机地址并立即重连。" : `已切换并记住新地址：${API_BASE}`);
+      apiBaseMsgOk.set(probe.ok);
+      if (value === null) {
+        apiBaseMsg.set(
+          probe.ok
+            ? "已恢复默认本机地址并立即重连。"
+            : `已恢复默认本机地址，但默认服务暂未响应：${probe.error ?? "请点「重新连接」重试"}`,
+        );
+      } else {
+        apiBaseMsg.set(`已验证连通并记住新地址：${API_BASE}`);
+      }
     } catch (e) {
       apiBaseMsgOk.set(false);
       apiBaseMsg.set(e instanceof Error ? e.message : "保存接口地址失败");
     } finally {
       apiBaseSaving.set(false);
     }
+  };
+
+  const applyApiKey = async (clear = false) => {
+    if (apiKeySaving()) return;
+    const next = clear ? "" : apiKeyDraft().trim();
+    apiKeySaving.set(true);
+    apiKeyMsg.set(null);
+    try {
+      if (clear) {
+        // 清除本地密钥始终允许（避免服务端仍要求密钥时把用户锁死在本页），清除后如实反馈连接状态
+        await setApiKey(null);
+        apiKeyDraft.set("");
+        resetRefreshCaches();
+        await refresh();
+        apiKeyMsgOk.set(connection() === "online");
+        apiKeyMsg.set(
+          connection() === "online"
+            ? "已清除访问密钥，恢复本机免密钥直连。"
+            : "已清除本机访问密钥；当前服务仍要求密钥，请重新填写有效密钥。",
+        );
+        return;
+      }
+      const probe = await probeBackend(API_BASE, next);
+      if (!probe.ok) {
+        apiKeyMsgOk.set(false);
+        apiKeyMsg.set(`未保存密钥（验证未通过）：${probe.error ?? "连接失败"}`);
+        return;
+      }
+      await setApiKey(next || null);
+      apiKeyDraft.set(next);
+      resetRefreshCaches();
+      await refresh();
+      apiKeyMsgOk.set(true);
+      apiKeyMsg.set("访问密钥已验证并保存，后续请求会自动携带 x-api-key。");
+    } catch (e) {
+      apiKeyMsgOk.set(false);
+      apiKeyMsg.set(e instanceof Error ? e.message : "保存访问密钥失败");
+    } finally {
+      apiKeySaving.set(false);
+    }
+  };
+
+  const copyLanAddress = () => {
+    void Clipboard.writeText("http://migordeMac-Mini.local:8788").then(
+      () => {
+        apiBaseMsgOk.set(true);
+        apiBaseMsg.set("已复制 Bonjour 直连地址：http://migordeMac-Mini.local:8788");
+      },
+      () => {
+        apiBaseMsgOk.set(false);
+        apiBaseMsg.set("复制到剪贴板失败，可手动填入：http://migordeMac-Mini.local:8788");
+      },
+    );
   };
 
   const testFeedback = () => {
@@ -496,7 +573,7 @@ function GeneralTab() {
         <View class="flex-row items-center gap-2.5">
           <Text class="w-24 shrink-0 text-small text-muted-foreground">接口地址</Text>
           <Text testID="settings-api-base" class="min-w-0 flex-1 truncate text-caption text-muted-foreground" style={{ fontFamily: MONO }}>
-            {API_BASE}
+            {currentBase()}
           </Text>
         </View>
         <View class="gap-1.5 rounded-xl bg-background/50 px-3 py-2">
@@ -529,7 +606,63 @@ function GeneralTab() {
             </View>
           </View>
           <Text class={`text-caption leading-snug ${apiBaseMsg() !== null && !apiBaseMsgOk() ? "text-destructive" : "text-faint"}`}>
-            {apiBaseMsg() ?? "手机端或远程连接时填家里 Mac 的局域网地址（如 http://192.168.x.x:8788），保存后本机记住。"}
+            {apiBaseMsg() ?? "保存前会先真实探测目标服务，连不上不会写入配置；手机/局域网连接需配合下方访问密钥。"}
+          </Text>
+          <View class="flex-row items-center gap-2 pt-0.5">
+            <Text class="text-caption text-faint">Bonjour 直连：</Text>
+            <Text testID="settings-lan-hint" class="min-w-0 flex-1 truncate text-caption text-muted-foreground" style={{ fontFamily: MONO }}>
+              {`http://migordeMac-Mini.local:8788`}
+            </Text>
+            <Button
+              testID="settings-lan-fill"
+              label="填入地址"
+              variant="ghost"
+              size="sm"
+              onPress={() => apiBaseDraft.set("http://migordeMac-Mini.local:8788")}
+            />
+            <Button
+              testID="settings-lan-copy"
+              label="复制"
+              variant="ghost"
+              size="sm"
+              onPress={copyLanAddress}
+            />
+          </View>
+        </View>
+        <View class="gap-1.5 rounded-xl bg-background/50 px-3 py-2">
+          <View class="flex-row items-center gap-2">
+            <Text class="w-24 shrink-0 text-small text-muted-foreground">访问密钥</Text>
+            <View class="min-w-0 flex-1">
+              <Input
+                testID="settings-api-key-input"
+                value={apiKeyDraft()}
+                onChange={({ value }) => apiKeyDraft.set(value)}
+                placeholder="可选：后端配置 API_KEY 后在此填写"
+                autoComplete="off"
+                class={FIELD}
+              />
+            </View>
+            <View class="shrink-0 flex-row items-center gap-1.5">
+              <Button
+                testID="settings-api-key-save"
+                label={apiKeySaving() ? "验证中…" : "验证并保存"}
+                size="sm"
+                variant="secondary"
+                disabled={apiKeySaving()}
+                onPress={() => void applyApiKey(false)}
+              />
+              <Button
+                testID="settings-api-key-clear"
+                label="清除"
+                variant="ghost"
+                size="sm"
+                disabled={apiKeySaving()}
+                onPress={() => void applyApiKey(true)}
+              />
+            </View>
+          </View>
+          <Text class={`text-caption leading-snug ${apiKeyMsg() !== null && !apiKeyMsgOk() ? "text-destructive" : "text-faint"}`}>
+            {apiKeyMsg() ?? "手机/局域网连接前提：在 ~/.superdesk/env.sh 设 SUPERDESK_HOST=0.0.0.0 与 API_KEY=<随机密钥>，执行 service.sh restart 后在此填同一密钥。"}
           </Text>
         </View>
         <View class="flex-row items-center border-t border-border/50 pt-2.5">

@@ -10,9 +10,12 @@ import { Storage } from "nsh";
 
 export const DEFAULT_API_BASE = "http://127.0.0.1:8788";
 const API_BASE_STORAGE_KEY = "superbot.apiBase";
+const API_KEY_STORAGE_KEY = "superbot.apiKey";
 
 /** 当前生效的后端地址：所有请求都在调用时读取这个变量，改了立即对新请求生效 */
 export let API_BASE = DEFAULT_API_BASE;
+/** 可选访问密钥：后端配置 API_KEY 时，所有请求自动携带 x-api-key */
+export let API_KEY = "";
 
 export function isValidApiBase(url: string): boolean {
   const s = url.trim();
@@ -34,13 +37,83 @@ export async function setApiBase(url: string | null): Promise<void> {
   else await Storage.setItem(API_BASE_STORAGE_KEY, clean).catch(() => undefined);
 }
 
-/** App 启动时恢复上次保存的接口地址（无保存则保持默认本机地址） */
+/** 保存或清除访问密钥（传空/null 清除） */
+export async function setApiKey(key: string | null): Promise<void> {
+  const clean = key ? key.trim() : "";
+  API_KEY = clean;
+  if (clean) await Storage.setItem(API_KEY_STORAGE_KEY, clean);
+  else await Storage.removeItem(API_KEY_STORAGE_KEY).catch(() => undefined);
+}
+
+/** App 启动时恢复上次保存的接口地址与访问密钥（无保存则保持默认本机地址） */
 export async function hydrateApiBase(): Promise<void> {
   try {
     const saved = await Storage.getItem(API_BASE_STORAGE_KEY);
     if (saved && isValidApiBase(saved)) API_BASE = saved.trim().replace(/\/+$/, "");
   } catch {
     // Storage 不可用时静默使用默认本机地址
+  }
+  try {
+    const key = await Storage.getItem(API_KEY_STORAGE_KEY);
+    if (key) API_KEY = key.trim();
+  } catch {
+    // 忽略读取失败
+  }
+}
+
+/** 统一请求出口：自动注入 x-api-key，并把 NSH 网络白名单拒绝翻译成人话 */
+export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  await ensureApiBaseHydrated();
+  const headers: Record<string, string> = { ...((init?.headers as Record<string, string> | undefined) ?? {}) };
+  if (API_KEY && !headers["x-api-key"]) headers["x-api-key"] = API_KEY;
+  try {
+    return await globalThis.fetch(url, { ...init, headers });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const code = String((e as { code?: unknown })?.code ?? "");
+    if (/ERR_ACCESS_DENIED/.test(msg) || /ERR_ACCESS_DENIED/.test(code)) {
+      const err = new Error("该主机未在应用网络白名单内：请在 nsh.json 的 network.hosts 加入该地址后重新打包");
+      (err as Error & { code?: string }).code = "NSH_HOST_DENIED";
+      throw err;
+    }
+    throw e;
+  }
+}
+
+/** 切换前真实探测目标地址：直连候选 base 请求 /board?limit=1（不走全局 API_BASE），验证是 SuperBot 服务且密钥可用 */
+export async function probeBackend(
+  base: string,
+  key?: string,
+  timeoutMs = 5000,
+): Promise<{ ok: boolean; error?: string }> {
+  const clean = (base || "").trim().replace(/\/+$/, "");
+  if (!isValidApiBase(clean)) return { ok: false, error: "地址格式不正确" };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const k = (key ?? "").trim();
+    const res = await globalThis.fetch(`${clean}/board?limit=1`, {
+      headers: { accept: "application/json", ...(k ? { "x-api-key": k } : {}) },
+      signal: ctrl.signal,
+    });
+    if (res.status === 401) return { ok: false, error: "服务要求访问密钥或当前密钥不正确（HTTP 401），请先在下方填写访问密钥" };
+    if (res.status === 403) return { ok: false, error: "服务拒绝了非本机访问（HTTP 403）：后端需在 env.sh 设 SUPERDESK_HOST=0.0.0.0 并配置 API_KEY" };
+    if (!res.ok) return { ok: false, error: `目标服务返回 HTTP ${res.status}` };
+    const body = (await res.json().catch(() => null)) as { summary?: unknown; recent?: unknown } | null;
+    if (!body || (!Array.isArray(body.recent) && typeof body.summary !== "object")) {
+      return { ok: false, error: "目标端口可以连上，但响应不是 SuperBot 本地服务的数据格式" };
+    }
+    return { ok: true };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const code = String((e as { code?: unknown })?.code ?? "");
+    if (ctrl.signal.aborted || /abort/i.test(msg)) return { ok: false, error: "连接超时（5 秒无响应），请检查地址、端口与防火墙" };
+    if (/ERR_ACCESS_DENIED/.test(msg) || /ERR_ACCESS_DENIED/.test(code)) {
+      return { ok: false, error: "该地址不在应用网络白名单（nsh.json network.hosts）内，已被客户端拦截" };
+    }
+    return { ok: false, error: `连不上目标服务：${msg}` };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -351,7 +424,7 @@ export async function fetchBoard(opts?: { limit?: number; offset?: number; q?: s
     if (opts.archived) params.set("archived", "1");
     qs = `?${params.toString()}`;
   }
-  const res = await fetch(`${API_BASE}/board${qs}`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/board${qs}`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as Board;
 }
@@ -386,7 +459,7 @@ export interface ProjectDto {
 
 /** 真取消任务：POST /tasks/:id/cancel（终止运行中的内部循环与子进程组） */
 export async function postCancelTask(taskId: string): Promise<{ taskId?: string; status?: string }> {
-  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/cancel`, {
+  const res = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/cancel`, {
     method: "POST",
     headers: { accept: "application/json" },
   });
@@ -399,7 +472,7 @@ export async function postTaskMeta(
   taskId: string,
   patch: { title?: string; archived?: boolean; pinned?: boolean },
 ): Promise<{ ok: boolean; meta: { customTitle?: string; archived: boolean; pinned: boolean } }> {
-  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/meta`, {
+  const res = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/meta`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(patch),
@@ -409,7 +482,7 @@ export async function postTaskMeta(
 }
 
 export async function fetchTaskChanges(taskId: string): Promise<TaskChangesDto> {
-  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/changes`, {
+  const res = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/changes`, {
     headers: { accept: "application/json" },
   });
   if (!res.ok) throw await httpError(res);
@@ -417,7 +490,7 @@ export async function fetchTaskChanges(taskId: string): Promise<TaskChangesDto> 
 }
 
 export async function fetchTaskDiff(taskId: string, file: string): Promise<{ file: string; diff: string }> {
-  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/diff?file=${encodeURIComponent(file)}`, {
+  const res = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/diff?file=${encodeURIComponent(file)}`, {
     headers: { accept: "application/json" },
   });
   if (!res.ok) throw await httpError(res);
@@ -425,7 +498,7 @@ export async function fetchTaskDiff(taskId: string, file: string): Promise<{ fil
 }
 
 export async function fetchProjects(): Promise<ProjectDto[]> {
-  const res = await fetch(`${API_BASE}/projects`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/projects`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { projects?: ProjectDto[] };
   return body.projects ?? [];
@@ -438,14 +511,14 @@ export interface CodeDefaultsDto {
 }
 
 export async function fetchCodeDefaults(): Promise<CodeDefaultsDto> {
-  const res = await fetch(`${API_BASE}/settings/code-defaults`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/settings/code-defaults`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { codeDefaults?: CodeDefaultsDto };
   return body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" };
 }
 
 export async function patchCodeDefaults(input: Partial<CodeDefaultsDto>): Promise<CodeDefaultsDto> {
-  const res = await fetch(`${API_BASE}/settings/code-defaults`, {
+  const res = await apiFetch(`${API_BASE}/settings/code-defaults`, {
     method: "PATCH",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(input),
@@ -497,7 +570,7 @@ function normalizeRemote(r?: Partial<RemoteNotifyDto>): RemoteNotifyDto {
 }
 
 export async function fetchAppSettings(): Promise<AppSettingsDto> {
-  const res = await fetch(`${API_BASE}/settings`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/settings`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as Partial<AppSettingsDto>;
   return {
@@ -512,7 +585,7 @@ export async function patchAppSettings(input: {
   notifications?: Partial<NotificationPrefsDto>;
   remoteNotify?: Partial<RemoteNotifyDto>;
 }): Promise<AppSettingsDto> {
-  const res = await fetch(`${API_BASE}/settings`, {
+  const res = await apiFetch(`${API_BASE}/settings`, {
     method: "PATCH",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(input),
@@ -538,7 +611,7 @@ export interface RemoteSendResultDto {
 export async function postRemoteNotifyTest(
   input?: Partial<RemoteNotifyDto>,
 ): Promise<{ ok: boolean; results: RemoteSendResultDto[]; error?: string }> {
-  const res = await fetch(`${API_BASE}/settings/notifications/test-remote`, {
+  const res = await apiFetch(`${API_BASE}/settings/notifications/test-remote`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(input ? { remoteNotify: input } : {}),
@@ -550,14 +623,14 @@ export async function postRemoteNotifyTest(
 
 /** 单条任务详情：含 result.trace（列表已剥离 trace）与完整 deliberation，供详情步骤/会话/圆桌渲染 */
 export async function fetchTask(taskId: string): Promise<TaskRecord> {
-  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as TaskRecord;
 }
 
 /** 撤销一条长期记忆（若为规矩记忆会同步删除专员身上的规矩真值） */
 export async function revokeMemory(key: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/memory/revoke`, {
+  const res = await apiFetch(`${API_BASE}/memory/revoke`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ key }),
@@ -578,7 +651,7 @@ export async function postDispatch(
   },
 ): Promise<{ taskId: string }> {
   const codeOpts = opts?.codeOpts && Object.keys(opts.codeOpts).length > 0 ? opts.codeOpts : undefined;
-  const res = await fetch(`${API_BASE}/dispatch`, {
+  const res = await apiFetch(`${API_BASE}/dispatch`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -598,7 +671,7 @@ export async function postDispatch(
 
 /** 显式写入一条长期偏好/事实（POST /memory，敏感凭据会被后端过滤器拦下并返回 400） */
 export async function postMemoryFact(text: string, topic?: string): Promise<MemoryDto> {
-  const res = await fetch(`${API_BASE}/memory`, {
+  const res = await apiFetch(`${API_BASE}/memory`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ text, ...(topic ? { topic } : {}) }),
@@ -610,7 +683,7 @@ export async function postMemoryFact(text: string, topic?: string): Promise<Memo
 
 /** 读取本机一个文本文件作为任务上下文（后端拦截 .env/密钥/二进制/超大文件） */
 export async function readContextFile(path: string): Promise<{ name: string; path: string; chars: number; content: string }> {
-  const res = await fetch(`${API_BASE}/context/file`, {
+  const res = await apiFetch(`${API_BASE}/context/file`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ path }),
@@ -626,7 +699,7 @@ export async function postDecision(
   decidedBy: string,
   reason?: string,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/approve`, {
+  const res = await apiFetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/approve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -639,7 +712,7 @@ export async function postDecision(
 }
 
 export async function fetchBots(): Promise<BotDto[]> {
-  const res = await fetch(`${API_BASE}/bots`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/bots`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { bots: BotDto[] };
   return body.bots;
@@ -659,7 +732,7 @@ export interface BotInput {
 
 /** 新建一位纯文本专员：superdesk 写盘、重建 Router 名单，返回落盘的定义 */
 export async function postBot(input: BotInput): Promise<BotDto> {
-  const res = await fetch(`${API_BASE}/bots`, {
+  const res = await apiFetch(`${API_BASE}/bots`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -671,7 +744,7 @@ export async function postBot(input: BotInput): Promise<BotDto> {
 
 /** 改一位自建专员的设置（对照 Mira 的「助手设置」）：逐字段合并，缺省的保持原样 */
 export async function patchBot(id: string, input: Partial<BotInput>): Promise<BotDto> {
-  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(id)}`, {
+  const res = await apiFetch(`${API_BASE}/bots/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
@@ -683,7 +756,7 @@ export async function patchBot(id: string, input: Partial<BotInput>): Promise<Bo
 
 /** 删掉某位专员的一条长期规矩 */
 export async function deleteBotRule(botId: string, ruleId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/rules/${encodeURIComponent(ruleId)}`, {
+  const res = await apiFetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/rules/${encodeURIComponent(ruleId)}`, {
     method: "DELETE",
   });
   if (!res.ok) throw await httpError(res);
@@ -721,13 +794,13 @@ export interface MarketDto {
 }
 
 export async function fetchMarket(): Promise<MarketDto> {
-  const res = await fetch(`${API_BASE}/market`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/market`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as MarketDto;
 }
 
 export async function postMarketInstall(kind: "team" | "single", id: string): Promise<{ bots: BotDto[]; skipped: string[] }> {
-  const res = await fetch(`${API_BASE}/market/install`, {
+  const res = await apiFetch(`${API_BASE}/market/install`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind, id }),
@@ -779,7 +852,7 @@ export async function postAutomationStructured(input: {
   botId?: string | null;
   schedule: AutomationScheduleDto;
 }): Promise<AutomationDto> {
-  const res = await fetch(`${API_BASE}/automations`, {
+  const res = await apiFetch(`${API_BASE}/automations`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(input),
@@ -793,7 +866,7 @@ export async function patchAutomation(
   id: string,
   patch: { title?: string; botId?: string | null; schedule?: AutomationScheduleDto; enabled?: boolean },
 ): Promise<AutomationDto> {
-  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, {
+  const res = await apiFetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(patch),
@@ -804,14 +877,14 @@ export async function patchAutomation(
 }
 
 export async function fetchAutomations(): Promise<AutomationDto[]> {
-  const res = await fetch(`${API_BASE}/automations`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/automations`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { automations: AutomationDto[] };
   return body.automations;
 }
 
 export async function postAutomation(text: string, botId?: string): Promise<AutomationDto> {
-  const res = await fetch(`${API_BASE}/automations`, {
+  const res = await apiFetch(`${API_BASE}/automations`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text, ...(botId ? { botId } : {}) }),
@@ -822,13 +895,13 @@ export async function postAutomation(text: string, botId?: string): Promise<Auto
 }
 
 export async function postAutomationRun(id: string): Promise<{ taskId: string }> {
-  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}/run`, { method: "POST" });
+  const res = await apiFetch(`${API_BASE}/automations/${encodeURIComponent(id)}/run`, { method: "POST" });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as { taskId: string };
 }
 
 export async function postAutomationToggle(id: string, enabled: boolean): Promise<AutomationDto> {
-  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}/toggle`, {
+  const res = await apiFetch(`${API_BASE}/automations/${encodeURIComponent(id)}/toggle`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ enabled }),
@@ -839,12 +912,12 @@ export async function postAutomationToggle(id: string, enabled: boolean): Promis
 }
 
 export async function deleteAutomation(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, { method: "DELETE" });
+  const res = await apiFetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, { method: "DELETE" });
   if (!res.ok) throw await httpError(res);
 }
 
 export async function fetchCoders(): Promise<CodersPayload> {
-  const res = await fetch(`${API_BASE}/coders`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/coders`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { coders: CoderDto[]; credentials?: CoderCredentialsDto };
   return { coders: body.coders ?? [], credentials: body.credentials ?? null };
@@ -857,7 +930,7 @@ export async function postCoderCredential(input: {
   baseUrl?: string;
   model?: string;
 }): Promise<CodersPayload> {
-  const res = await fetch(`${API_BASE}/coders/credentials`, {
+  const res = await apiFetch(`${API_BASE}/coders/credentials`, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(input),
@@ -868,7 +941,7 @@ export async function postCoderCredential(input: {
 }
 
 export async function deleteCoderCredential(engine: "deepseek" | "kimi"): Promise<CodersPayload> {
-  const res = await fetch(`${API_BASE}/coders/credentials/${encodeURIComponent(engine)}`, {
+  const res = await apiFetch(`${API_BASE}/coders/credentials/${encodeURIComponent(engine)}`, {
     method: "DELETE",
     headers: { accept: "application/json" },
   });
@@ -879,7 +952,7 @@ export async function deleteCoderCredential(engine: "deepseek" | "kimi"): Promis
 
 /** 蜂巢投影：专员状态 / 技能 / 工具 / 统计（老服务没有这个端点时由 store 本地兜底） */
 export async function fetchHive(): Promise<HiveResponse> {
-  const res = await fetch(`${API_BASE}/hive`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/hive`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as HiveResponse;
 }
@@ -890,7 +963,7 @@ export async function postRoute(
   botId?: string,
   opts?: { deliberate?: boolean; botIds?: string[] },
 ): Promise<RoutePlanDto> {
-  const res = await fetch(`${API_BASE}/route`, {
+  const res = await apiFetch(`${API_BASE}/route`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -906,7 +979,7 @@ export async function postRoute(
 
 /** 快捷派活的起手式 + 最近派过的活 */
 export async function fetchSuggestions(): Promise<SuggestionsDto> {
-  const res = await fetch(`${API_BASE}/suggestions`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/suggestions`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as SuggestionsDto;
 }
@@ -970,7 +1043,7 @@ export interface MemoryDto {
 }
 
 export async function fetchGatewayPolicy(): Promise<GatewayPolicyDto> {
-  const res = await fetch(`${API_BASE}/gateway/policy`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/gateway/policy`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as GatewayPolicyDto;
 }
@@ -981,7 +1054,7 @@ export async function postGatewayTrust(
   enabled: boolean,
   cwd?: string,
 ): Promise<{ ok: boolean; trust: NonNullable<GatewayPolicyDto["trust"]> }> {
-  const res = await fetch(`${API_BASE}/gateway/trust`, {
+  const res = await apiFetch(`${API_BASE}/gateway/trust`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ tool, enabled, ...(cwd !== undefined ? { cwd } : {}) }),
@@ -991,13 +1064,13 @@ export async function postGatewayTrust(
 }
 
 export async function fetchAudit(): Promise<AuditDto> {
-  const res = await fetch(`${API_BASE}/audit`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/audit`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as AuditDto;
 }
 
 export async function fetchMemory(): Promise<MemoryDto> {
-  const res = await fetch(`${API_BASE}/memory`, { headers: { accept: "application/json" } });
+  const res = await apiFetch(`${API_BASE}/memory`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as MemoryDto;
 }

@@ -1,9 +1,9 @@
-import { createMotion, Text, View } from "nsh";
+import { createMotion, Text, View, signal } from "nsh";
 import { Button as BaseButton, Input, Tab, Tabs } from "nsh/base";
 import { Icon } from "../ui/icon";
 import { CSS_SPRING } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
-import { botById, botFilter, filter, query, refresh, searchRef, setFilter, visibleTasks, type FilterId } from "./store";
+import { archivingFailed, archiveFailedTasks, botById, botFilter, filter, query, refresh, searchRef, setFilter, tasks, visibleTasks, type FilterId } from "./store";
 
 /**
  * 筛选与搜索（v32「清风」）：原生 Tabs 弹簧滑动的白瓷分段胶囊 + 柔雾圆角搜索框。
@@ -23,6 +23,9 @@ export function Toolbar() {
     return query().trim() ? `${n} 个结果` : `${n} 个任务`;
   };
   const spin = createMotion({});
+  const confirmArchive = signal(false);
+  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+  const failedCount = () => tasks().filter((t) => t.state === "failed" && !t.archived).length;
 
   return (
     <View class="shrink-0 px-4 pb-2.5">
@@ -73,10 +76,44 @@ export function Toolbar() {
         </BaseButton>
       </View>
 
-      <View class="mt-2 flex-row items-center justify-between px-0.5">
-        <Text class="text-caption tabular-nums text-faint">{count()}</Text>
-        <If when={filter() !== "all" || botFilter() !== null}>
-          <Text class="text-caption text-muted-foreground">筛选中</Text>
+      <View class="mt-2 flex-row items-center justify-between gap-2 px-0.5">
+        <View class="flex-row items-center gap-2">
+          <Text class="text-caption tabular-nums text-faint">{count()}</Text>
+          <If when={filter() !== "all" || botFilter() !== null}>
+            <Text class="text-caption text-muted-foreground">· 筛选中</Text>
+          </If>
+        </View>
+        <If when={failedCount() > 0}>
+          <View class="flex-row items-center gap-1.5">
+            <If when={confirmArchive()}>
+              <BaseButton
+                testID="archive-failed-cancel"
+                onPress={() => confirmArchive.set(false)}
+                class="h-5 items-center rounded px-1"
+              >
+                <Text class="text-caption text-muted-foreground">取消</Text>
+              </BaseButton>
+            </If>
+            <BaseButton
+              testID="archive-failed-btn"
+              disabled={archivingFailed()}
+              onPress={() => {
+                if (!confirmArchive()) {
+                  confirmArchive.set(true);
+                  if (confirmTimer) clearTimeout(confirmTimer);
+                  confirmTimer = setTimeout(() => confirmArchive.set(false), 5000);
+                  return;
+                }
+                confirmArchive.set(false);
+                void archiveFailedTasks();
+              }}
+              class="h-5 flex-row items-center rounded px-1.5 transition-colors hover:bg-secondary"
+            >
+              <Text class={`text-caption ${confirmArchive() ? "font-medium text-destructive" : "text-faint"}`}>
+                {archivingFailed() ? "归档中…" : confirmArchive() ? `确认归档 ${failedCount()} 条失败？` : `归档 ${failedCount()} 条失败`}
+              </Text>
+            </BaseButton>
+          </View>
         </If>
       </View>
 

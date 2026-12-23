@@ -19,6 +19,7 @@ import {
   selectTask,
   summaryOf,
   taskCode,
+  openTaskView,
   tasks,
   type Task,
 } from "./store";
@@ -205,7 +206,10 @@ export function NowView() {
       <Scroll class="min-h-0 flex-1">
         <View class="mx-auto w-full max-w-[920px] px-8 pb-6 pt-4">
           <View class="flex-row items-end justify-between pb-3">
-            <Text class="text-[30px] font-semibold leading-9 tracking-[-0.03em] text-foreground">此刻</Text>
+            <View class="gap-0.5">
+              <Text class="text-[30px] font-semibold leading-9 tracking-[-0.03em] text-foreground">此刻</Text>
+              <Text class="text-caption text-faint">正在推进与等你拍板的事 · 历史检索去「任务」</Text>
+            </View>
             <View class="flex-row items-center gap-1.5 pb-1">
               <View class={`size-1.5 rounded-full ${online() ? "bg-done" : "bg-failed"}`} />
               <Text class="text-small text-muted-foreground">
@@ -227,8 +231,16 @@ export function NowView() {
 
           <If when={done().length > 0}>
             <View class="mt-8 border-t border-border/70 pt-4">
-              <View class="flex-row items-baseline gap-2 px-3 pb-1.5">
+              <View class="flex-row items-center gap-2 px-3 pb-1.5">
                 <Text class="text-small font-semibold text-muted-foreground">最近结果</Text>
+                <View class="flex-1" />
+                <BaseButton
+                  testID="now-open-all-tasks"
+                  onPress={() => openTaskView()}
+                  class="h-6 flex-row items-center rounded-md px-2 transition-colors hover:bg-secondary"
+                >
+                  <Text class="text-caption text-signal-ink">全部任务与筛选 →</Text>
+                </BaseButton>
               </View>
               <Each of={done()} key={(t) => t.id}>
                 {(t) => <DoneRow task={t()} />}
