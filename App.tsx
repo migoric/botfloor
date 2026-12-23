@@ -36,6 +36,7 @@ import {
   paletteOpen,
   quickOpen,
   refresh,
+  tasks,
   tick,
   view,
 } from "./features/store";
@@ -345,14 +346,23 @@ export function Root() {
     void Notifications.setBadge(pending).catch(() => {});
   });
 
+  // 自适应轮询：有任务在跑 / 圆桌在交锋时 1.5s 一次；空闲降到 5s 一次（详情由 store 按 stale 补拉）
   effect(() => {
-    void refresh();
-    const poll = setInterval(() => {
-      void refresh();
-    }, 1500);
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const loop = async () => {
+      await refresh();
+      if (!alive) return;
+      const busy = counts().running > 0 || tasks().some((t) => t.state === "running" || t.state === "queued" || t.deliberation?.status === "running");
+      timer = setTimeout(() => {
+        void loop();
+      }, busy ? 1500 : 5000);
+    };
+    void loop();
     const clock = setInterval(() => tick.update((n) => n + 1), 1000);
     cleanup(() => {
-      clearInterval(poll);
+      alive = false;
+      if (timer) clearTimeout(timer);
       clearInterval(clock);
     });
   });

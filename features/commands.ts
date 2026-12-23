@@ -61,9 +61,9 @@ export function installCommands() {
         ],
       },
       {
-        label: "蜂巢",
+        label: "专员名册",
         submenu: [
-          { label: "打开蜂巢", symbol: "hexagon", checked: view() === "hive", onSelect: openHive },
+          { label: "打开专员名册", symbol: "person.3", checked: view() === "hive", onSelect: openHive },
           { label: "打开自动化", symbol: "clock", checked: view() === "automations", onSelect: openAutomations },
           { label: "回到任务工作区", symbol: "square.grid.2x2", checked: view() === "tasks", onSelect: openTaskView },
           { type: "separator" },

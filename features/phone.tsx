@@ -1,18 +1,35 @@
-import { colorScheme, createMotion, effect, keyboardFrame, safeArea, Scroll, Text, View } from "nsh";
-import { ContextMenu, Input, MenuButton, MenuItem, MenuSeparator } from "nsh/base";
+import { cleanup, colorScheme, effect, keyboardFrame, safeArea, Scroll, signal, Text, View } from "nsh";
+import { Button as BaseButton, ContextMenu, Input, MenuButton, MenuItem, MenuSeparator, Switch } from "nsh/base";
 import type { MenuButtonItem } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { StatusBadge } from "../ui/badge";
 import { BrandMark } from "../ui/brand";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
-import { detailSpec, riseIn, waveDelay } from "../ui/motion";
+import { riseIn, springRise, waveDelay } from "../ui/motion";
 import { glassStyle, hapticSelection } from "../ui/native";
 import { ProgressLine } from "../ui/progress";
 import {
   approve,
+  auditData,
+  automations,
   botById,
+  bots,
   cleanErrorText,
+  continueTask,
+  deliberateMode,
+  dispatchError,
+  followUpError,
+  followUpSending,
+  gatewayPolicy,
+  phoneManageOpen,
+  refreshAutomationsNow,
+  refreshGovernance,
+  removeAutomation,
+  removeBotRule,
+  runAutomationNow,
+  setTargetBot,
+  toggleAutomation,
   botMood,
   composerRef,
   connection,
@@ -45,6 +62,7 @@ import {
 } from "./store";
 import { ModeSwitch, TaskSession } from "./session";
 import { QuickPanel } from "./quick";
+import { RoundtablePanel } from "./deliberation";
 
 /**
  * 手机端（iOS / Android）：和桌面同一套 store、同一个 superdesk。
@@ -261,14 +279,8 @@ function PhoneDetail(props: { task: () => Task }) {
   const task = () => props.task();
   const bot = () => botById(task().botId);
   const percent = () => progressOf(task());
-  const body = createMotion({ initial: { opacity: 0, translateY: 12 } });
-  let lastId = "";
-  effect(() => {
-    const id = task().id;
-    if (id === lastId) return;
-    lastId = id;
-    void body.play(detailSpec());
-  });
+  // 入场落位一次即可，切任务立即换内容，不把整屏重置成透明重播
+  const body = springRise({ distance: 10, preset: "snappy" });
 
   return (
     <View class="flex-1">
@@ -335,7 +347,12 @@ function PhoneDetail(props: { task: () => Task }) {
 
             <View class="h-px bg-border" />
 
-            <PhoneSteps task={task} />
+            <If when={task().deliberation === undefined}>
+              <PhoneSteps task={task} />
+            </If>
+            <If when={task().deliberation !== undefined}>
+              <RoundtablePanel task={task} />
+            </If>
 
             <If when={task().state === "needs_approval"}>
               <View class="gap-3">
@@ -364,7 +381,7 @@ function PhoneDetail(props: { task: () => Task }) {
               </View>
             </If>
 
-            <If when={task().resultText !== null && task().resultText !== ""}>
+            <If when={task().resultText !== null && task().resultText !== "" && task().deliberation === undefined}>
               <View class="gap-2">
                 <View class="h-px bg-border" />
                 <Text class="text-xs font-medium text-faint">结果</Text>
@@ -388,6 +405,45 @@ function PhoneDetail(props: { task: () => Task }) {
           </View>
         </If>
       </Scroll>
+
+      <PhoneFollowUp task={task} />
+    </View>
+  );
+}
+
+function PhoneFollowUp(props: { task: () => Task }) {
+  const text = signal("");
+  let lastId = "";
+  effect(() => {
+    const id = props.task().id;
+    if (id === lastId) return;
+    lastId = id;
+    text.set("");
+    followUpError.set(null);
+  });
+  const send = () => {
+    const q = text().trim();
+    if (!q || followUpSending()) return;
+    void continueTask(props.task(), q);
+  };
+  return (
+    <View class="gap-1.5 border-t border-border/60 px-3 pb-2.5 pt-2.5" style={{ backgroundColor: colorScheme() === "dark" ? "#141816" : "#fbfcfb" }}>
+      <If when={followUpError() !== null}>
+        <Text class="text-caption text-destructive">{followUpError() ?? ""}</Text>
+      </If>
+      <View class="flex-row items-center gap-2">
+        <Input
+          testID="followup-input"
+          value={text()}
+          onChange={({ value }) => text.set(value)}
+          onSubmit={send}
+          submitBehavior="submit"
+          returnKeyType="send"
+          placeholder="接着这个活再交代一句…"
+          class="h-9 min-w-0 flex-1 rounded-lg bg-muted px-3 text-small text-foreground placeholder:text-faint"
+        />
+        <Button testID="followup-send" label="接着交代" size="sm" class="h-9 rounded-lg" disabled={text().trim().length === 0 || followUpSending()} onPress={send} />
+      </View>
     </View>
   );
 }
@@ -420,6 +476,9 @@ function PhoneComposer() {
       <If when={offline()}>
         <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
       </If>
+      <If when={!offline() && dispatchError() !== null}>
+        <Text testID="dispatch-error" class="px-1 text-small text-destructive">{dispatchError() ?? ""}</Text>
+      </If>
       <If when={specialText().length > 0}>
         <Text testID="phone-special" class="px-1 text-small font-medium text-signal-ink">{specialText()}</Text>
       </If>
@@ -436,12 +495,29 @@ function PhoneComposer() {
           {`预计分工 ${planText()} · ${plan()?.intent === "swarm" ? "并行" : "顺次"}${(plan()?.approvals ?? 0) > 0 ? ` · 需 ${plan()?.approvals ?? 0} 次批准` : ""}`}
         </Text>
       </If>
+      <View class="flex-row items-center justify-between px-1">
+        <Text class="text-caption text-faint">{deliberateMode() ? "圆桌已开：多人交锋后小助定稿" : "普通派活 · 小助分派"}</Text>
+        <BaseButton
+          testID="phone-deliberate"
+          onPress={() => {
+            const next = !deliberateMode();
+            deliberateMode.set(next);
+            previewRouteSoon(draft(), targetBotId());
+          }}
+          class={`h-6 flex-row items-center rounded-full px-2.5 ${deliberateMode() ? "bg-primary" : "bg-secondary/80"}`}
+        >
+          <Text class={`text-caption font-medium ${deliberateMode() ? "text-primary-foreground" : "text-muted-foreground"}`}>圆桌</Text>
+        </BaseButton>
+      </View>
       <View class="flex-row items-center gap-2">
         <Input
           ref={composerRef}
           testID="dispatch"
           value={draft()}
-          onChange={({ value }) => draft.set(value)}
+          onChange={({ value }) => {
+            draft.set(value);
+            if (dispatchError() !== null) dispatchError.set(null);
+          }}
           onSubmit={() => {
             void dispatch();
           }}
@@ -538,15 +614,249 @@ function PhoneBody() {
   );
 }
 
+const phoneSection = signal<"tasks" | "manage">("tasks");
+
+function PhoneMainNav() {
+  const items = [
+    { id: "tasks" as const, label: "任务", testID: "phone-nav-main" },
+    { id: "manage" as const, label: "管理", testID: "phone-nav-manage" },
+  ];
+  return (
+    <View class="flex-row border-t border-border/60 bg-background/95">
+      <Each of={items} key={(i) => i.id}>
+        {(item) => {
+          const on = () => phoneSection() === item().id;
+          return (
+            <BaseButton
+              testID={item().testID}
+              onPress={() => {
+                phoneSection.set(item().id);
+                phoneManageOpen.set(item().id === "manage");
+              }}
+              class="h-12 flex-1 items-center justify-center"
+            >
+              <Text class={`text-small font-semibold ${on() ? "text-primary" : "text-muted-foreground"}`}>{item().label}</Text>
+            </BaseButton>
+          );
+        }}
+      </Each>
+    </View>
+  );
+}
+
+const LAST_STATUS_SHORT: Record<string, string> = {
+  succeeded: "上次成功",
+  failed: "上次失败",
+  cancelled: "上次取消",
+  suspended: "上次待批",
+  running: "正在运行",
+  queued: "排队中",
+};
+
+function lastStatusLabel(st?: string | null): string {
+  return st ? (LAST_STATUS_SHORT[st] ?? "已跑过一次") : "已跑过一次";
+}
+
+function PhoneManage() {
+  const seg = signal<"bots" | "auto" | "gov">("bots");
+  const openRulesFor = signal<string | null>(null);
+  effect(() => {
+    phoneManageOpen.set(true);
+    void refreshAutomationsNow();
+    void refreshGovernance();
+    cleanup(() => phoneManageOpen.set(false));
+  });
+
+  const segs: Array<{ id: "bots" | "auto" | "gov"; label: string; testID: string }> = [
+    { id: "bots", label: "专员与规矩", testID: "phone-manage-seg-bots" },
+    { id: "auto", label: "定时", testID: "phone-manage-seg-auto" },
+    { id: "gov", label: "权限记录", testID: "phone-manage-seg-gov" },
+  ];
+
+  return (
+    <View class="flex-1">
+      <View class="border-b border-border/60 px-4 pb-3 pt-3" style={{ backgroundColor: colorScheme() === "dark" ? "#141816" : "#fbfcfb" }}>
+        <Text class="text-title font-semibold text-foreground">团队与规则</Text>
+        <View class="mt-3 flex-row gap-1.5 rounded-xl bg-muted p-1">
+          <Each of={segs} key={(s) => s.id}>
+            {(s) => (
+              <BaseButton
+                testID={s().testID}
+                onPress={() => seg.set(s().id)}
+                class={`h-8 flex-1 items-center justify-center rounded-lg ${seg() === s().id ? "bg-card" : ""}`}
+              >
+                <Text class={`text-small ${seg() === s().id ? "font-semibold text-foreground" : "text-muted-foreground"}`}>{s().label}</Text>
+              </BaseButton>
+            )}
+          </Each>
+        </View>
+      </View>
+
+      <Scroll testID="phone-manage-scroll" class="min-h-0 flex-1" fadingEdgeLength={12}>
+        <If when={seg() === "bots"}>
+          <View class="gap-2.5 p-3.5 pb-6">
+            <Each of={bots().slice()} key={(b) => b.id}>
+              {(b) => (
+                <View class="gap-2 rounded-2xl border border-border/50 bg-card p-3.5">
+                  <View class="flex-row items-center gap-2.5">
+                    <BotAvatar hue={b().hue} mood="idle" name={b().name} botId={b().id} size="sm" />
+                    <View class="min-w-0 flex-1">
+                      <Text class="text-body font-semibold text-foreground">{b().name}</Text>
+                      <Text class="text-caption text-muted-foreground">{b().role}</Text>
+                    </View>
+                    <BaseButton
+                      testID={`phone-bot-target-${b().id}`}
+                      onPress={() => {
+                        setTargetBot(b().id);
+                        detailOpen.set(false);
+                        phoneSection.set("tasks");
+                        phoneManageOpen.set(false);
+                      }}
+                      class="h-8 items-center justify-center rounded-lg bg-secondary px-2.5"
+                    >
+                      <Text class="text-small font-medium text-foreground">点名派活</Text>
+                    </BaseButton>
+                    <BaseButton
+                      testID={`phone-bot-rules-${b().id}`}
+                      onPress={() => openRulesFor.set(openRulesFor() === b().id ? null : b().id)}
+                      class="h-8 items-center justify-center rounded-lg bg-secondary px-2.5"
+                    >
+                      <Text class="text-small text-foreground">{`规矩 ${b().rules?.length ?? 0}`}</Text>
+                    </BaseButton>
+                  </View>
+                  <If when={openRulesFor() === b().id}>
+                    <View class="gap-2 border-t border-border/50 pt-2.5">
+                      <If when={(b().rules?.length ?? 0) === 0}>
+                        <Text class="text-caption text-faint">还没有规矩，可以在任务页说「以后……」记一条。</Text>
+                      </If>
+                      <Each of={(b().rules ?? []).slice()} key={(r) => r.id}>
+                        {(r) => (
+                          <View class="flex-row items-center gap-2 rounded-xl bg-secondary/40 px-3 py-2">
+                            <Text class="min-w-0 flex-1 text-small leading-snug text-foreground">{r().text}</Text>
+                            <BaseButton
+                              testID={`phone-rule-del-${r().id}`}
+                              accessibilityLabel={`删除规矩 ${r().text}`}
+                              onPress={() => void removeBotRule(b().id, r().id)}
+                              class="h-6 items-center justify-center rounded-md px-2"
+                            >
+                              <Text class="text-caption font-medium text-destructive">删除</Text>
+                            </BaseButton>
+                          </View>
+                        )}
+                      </Each>
+                    </View>
+                  </If>
+                </View>
+              )}
+            </Each>
+          </View>
+        </If>
+
+        <If when={seg() === "auto"}>
+          <View class="gap-2.5 p-3.5 pb-6">
+            <If when={automations().length === 0}>
+              <Text class="px-2 pt-6 text-center text-small text-faint">还没有定时任务，在任务页说「每天早上 9 点……」即可创建。</Text>
+            </If>
+            <Each of={automations().slice()} key={(a) => a.id}>
+              {(a) => (
+                <View class="gap-2.5 rounded-2xl border border-border/50 bg-card p-3.5">
+                  <View class="flex-row items-start gap-2">
+                    <View class="min-w-0 flex-1 gap-0.5">
+                      <Text class="text-body font-medium text-foreground">{a().title}</Text>
+                      <Text class="text-caption text-muted-foreground">
+                        {`${a().human} · ${a().enabled ? "启用中" : "已暂停"}`}
+                      </Text>
+                    </View>
+                    <Switch
+                      testID={`phone-auto-toggle-${a().id}`}
+                      checked={a().enabled}
+                      accessibilityLabel={a().enabled ? "暂停" : "启用"}
+                      onChange={(e) => void toggleAutomation(a().id, e.checked)}
+                      trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+                      thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+                    />
+                  </View>
+                  <If when={a().lastRunAt !== null}>
+                    <Text class={`text-caption ${a().lastStatus === "failed" ? "text-destructive" : "text-faint"}`}>
+                      {lastStatusLabel(a().lastStatus)}
+                    </Text>
+                  </If>
+                  <View class="flex-row items-center justify-end gap-2">
+                    <BaseButton
+                      testID={`phone-auto-run-${a().id}`}
+                      onPress={() => {
+                        void runAutomationNow(a().id);
+                        detailOpen.set(true);
+                        phoneSection.set("tasks");
+                        phoneManageOpen.set(false);
+                      }}
+                      class="h-7 rounded-lg bg-secondary px-2.5 items-center justify-center"
+                    >
+                      <Text class="text-caption font-medium text-foreground">跑一次</Text>
+                    </BaseButton>
+                    <BaseButton
+                      testID={`phone-auto-del-${a().id}`}
+                      onPress={() => void removeAutomation(a().id)}
+                      class="h-7 rounded-lg px-2.5 items-center justify-center"
+                    >
+                      <Text class="text-caption font-medium text-destructive">删除</Text>
+                    </BaseButton>
+                  </View>
+                </View>
+              )}
+            </Each>
+          </View>
+        </If>
+
+        <If when={seg() === "gov"}>
+          <View class="gap-3 p-3.5 pb-6">
+            <View class="gap-2 rounded-2xl border border-border/50 bg-card p-3.5">
+              <Text class="text-body font-semibold text-foreground">工具权限分级</Text>
+              <Each of={Object.entries(gatewayPolicy()?.levels ?? {}).slice()} key={(row) => row[0]}>
+                {(row) => (
+                  <Text class="text-small leading-snug text-muted-foreground">{`${row()[0]} · ${row()[1]}`}</Text>
+                )}
+              </Each>
+              <If when={gatewayPolicy() === null}>
+                <Text class="text-caption text-faint">正在读取权限配置…</Text>
+              </If>
+            </View>
+            <View class="gap-2 rounded-2xl border border-border/50 bg-card p-3.5">
+              <Text class="text-body font-semibold text-foreground">最近执行记录</Text>
+              <Each of={(auditData()?.events ?? []).slice().reverse().slice(0, 10)} key={(e) => e.seq}>
+                {(e) => (
+                  <View class="gap-0.5 border-b border-border/40 py-1.5 last:border-b-0">
+                    <Text class="text-small leading-snug text-foreground">{e().action}</Text>
+                    <Text class="text-caption text-faint">{e().decision === "allow" ? "已放行" : e().decision === "deny" ? "已拒绝" : e().decision === "confirm" ? "待确认" : "记录"}</Text>
+                  </View>
+                )}
+              </Each>
+              <If when={(auditData()?.events.length ?? 0) === 0}>
+                <Text class="text-caption text-faint">还没有记录。</Text>
+              </If>
+            </View>
+          </View>
+        </If>
+      </Scroll>
+    </View>
+  );
+}
+
 export function PhoneApp() {
-  const inDetail = () => detailOpen() && selectedTask() !== undefined;
+  const inDetail = () => phoneSection() === "tasks" && detailOpen() && selectedTask() !== undefined;
   // 底部让出 home indicator 和弹出的键盘（两个 env 不能相加，直接用读数）
   const bottom = () => safeArea().bottom + keyboardFrame().height;
+  const showNav = () => !inDetail() && keyboardFrame().height <= 0;
   return (
     <View class="relative flex-1 bg-background pt-[env(safe-area-inset-top)]" style={{ paddingBottom: bottom() }}>
-      <PhoneBody />
-      <If when={!inDetail()}>
+      <If when={phoneSection() === "tasks"} else={<PhoneManage />}>
+        <PhoneBody />
+      </If>
+      <If when={phoneSection() === "tasks" && !inDetail()}>
         <PhoneComposer />
+      </If>
+      <If when={showNav()}>
+        <PhoneMainNav />
       </If>
       <If when={quickOpen()}>
         <QuickPanel />

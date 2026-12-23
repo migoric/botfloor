@@ -4,7 +4,7 @@ import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { springRise } from "../ui/motion";
 import { copyText, copied } from "./session";
-import type { BotMood, Task } from "./store";
+import { continueTask, followUpError, followUpSending, type BotMood, type Task } from "./store";
 
 /**
  * 圆桌探讨视图：把一场多 Bot 交锋摊成「分轮发言流 + 小助定稿」。
@@ -38,7 +38,7 @@ function SpeechCard(props: { speech: () => DeliberationSpeechDto }) {
       style={enter.style}
     >
       <View class="flex-row items-center gap-2.5">
-        <BotAvatar hue={s().hue} mood={moodOf(s().state)} name={s().name} size="sm" pixelSize={36} />
+        <BotAvatar hue={s().hue} mood={moodOf(s().state)} name={s().name} botId={s().botId} size="sm" pixelSize={36} />
         <View class="min-w-0 gap-0.5">
           <Text class="text-small font-semibold text-foreground">{s().name}</Text>
           <Text class="text-caption text-muted-foreground">{s().role}</Text>
@@ -109,7 +109,13 @@ export function splitFinalSections(text: string): FinalSection[] {
   return out.length > 0 ? out : [{ title: "", body: text }];
 }
 
-function FinalCard(props: { text: () => string }) {
+/** 从定稿的「## 建议行动」块提取下一步指令；标题没匹配上就用全文 */
+function actionPlanOf(text: string): string {
+  const sec = splitFinalSections(text).find((s) => s.title.includes("行动") || s.title.includes("建议"));
+  return (sec?.body ?? text).trim();
+}
+
+function FinalCard(props: { text: () => string; task: () => Task }) {
   const enter = springRise({ distance: 8 });
   const rows = () => splitFinalSections(props.text()).map((sec, i) => ({ ...sec, i }));
   return (
@@ -143,6 +149,38 @@ function FinalCard(props: { text: () => string }) {
             </View>
           )}
         </Each>
+      </View>
+
+      <View class="gap-2 border-t border-signal/15 pt-3.5">
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Button
+            testID="delib-dispatch-actions"
+            label={followUpSending() ? "派出中…" : "按建议行动派活"}
+            size="sm"
+            disabled={followUpSending()}
+            onPress={() => void continueTask(props.task(), actionPlanOf(props.text()))}
+          />
+          <Button
+            testID="delib-debate-more"
+            label="再辩一轮"
+            variant="secondary"
+            size="sm"
+            disabled={followUpSending()}
+            onPress={() => {
+              const seats = (props.task().deliberation?.participants ?? [])
+                .map((p) => p.botId)
+                .filter((id) => id !== "assistant");
+              void continueTask(props.task(), "针对上一轮定稿中仍未收敛的分歧继续交锋：逐条回应对方质疑，给出修正后的立场与取舍。", {
+                deliberate: true,
+                botIds: seats,
+              });
+            }}
+          />
+          <Text class="text-caption text-faint">都会带着本轮定稿作为背景</Text>
+        </View>
+        <If when={followUpError() !== null}>
+          <Text testID="delib-next-error" class="text-caption text-destructive">{followUpError() ?? ""}</Text>
+        </If>
       </View>
     </View>
   );
@@ -201,7 +239,7 @@ export function RoundtablePanel(props: { task: () => Task }) {
         </View>
         <View class="shrink-0 flex-row items-center gap-1.5">
           <Each of={seats()} key={(p) => p.botId}>
-            {(p) => <BotAvatar hue={p().hue} mood="idle" name={p().name} size="sm" pixelSize={28} />}
+            {(p) => <BotAvatar hue={p().hue} mood="idle" name={p().name} botId={p().botId} size="sm" pixelSize={28} />}
           </Each>
           <BotAvatar hue={5} mood="idle" name="小助" size="sm" pixelSize={28} />
         </View>
@@ -211,7 +249,7 @@ export function RoundtablePanel(props: { task: () => Task }) {
         {(item) => <RoundBlock round={() => item().r} />}
       </Each>
 
-      {finalText() ? <FinalCard text={() => finalText() ?? ""} /> : null}
+      {finalText() ? <FinalCard text={() => finalText() ?? ""} task={props.task} /> : null}
     </View>
   );
 }

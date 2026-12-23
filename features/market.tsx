@@ -139,7 +139,7 @@ function SingleCard(props: { single: () => MarketSingleDto; index?: number }) {
         </View>
       </View>
       <View class="flex-row items-center gap-2 border-t border-border/50 pt-2.5">
-        <Text class="min-w-0 flex-1 truncate text-small text-faint">独立专员 · 点一下长进蜂巢</Text>
+        <Text class="min-w-0 flex-1 truncate text-small text-faint">独立专员 · 添加后加入团队</Text>
         <If when={s().installed}>
           <Text class="shrink-0 text-small font-medium text-done">已在蜂巢</Text>
         </If>
@@ -192,7 +192,7 @@ export function MarketPanel() {
               助手市场
             </Text>
             <Text class="text-small leading-relaxed text-muted-foreground">
-              一类工作配好的几个助手（助手团，小助带队分活），或者单个助手。点一下添加，直接长进蜂巢——之后可以改设置、记规矩、点名派活。
+              一类工作配好的几个助手（助手团，小助带队分活），或者单个助手。点一下添加，直接加入专员团队——之后可以改设置、定规矩、点名派活。
             </Text>
           </View>
           <IconButton testID="market-close" icon="x" label="关闭" size="sm" onPress={closeMarket} />
@@ -249,7 +249,7 @@ export function MarketPanel() {
 
         <View class="flex-row items-center gap-2 border-t border-border pt-3">
           <Text class="min-w-0 flex-1 text-small leading-relaxed text-faint">
-            {total() > 0 ? "添加后就是普通专员：蜂巢里多一格，档案里能改设置、记长期规矩、直接点名派活" : "添加后就是普通专员：蜂巢里多一格"}
+            {total() > 0 ? "添加后就是普通专员：名册里多一位，档案里能改设置、定长期规矩、直接点名派活" : "添加后就是普通专员：蜂巢里多一格"}
           </Text>
           <BaseButton
             testID="market-create-own"

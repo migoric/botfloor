@@ -218,12 +218,12 @@ export function QuickPanel() {
   const sendLabel = () =>
     quickSending()
       ? "派活中…"
-      : deliberateMode() || quickPlan()?.intent === "deliberate"
-        ? "开圆桌"
-        : quickPlan()?.intent === "rule"
-          ? "记下"
-          : quickPlan()?.intent === "automate"
-            ? "建自动化"
+      : quickPlan()?.intent === "rule"
+        ? "记下"
+        : quickPlan()?.intent === "automate"
+          ? "建自动化"
+          : deliberateMode() || quickPlan()?.intent === "deliberate"
+            ? "开圆桌"
             : "派活";
   const pop = createMotion({
     enter: {

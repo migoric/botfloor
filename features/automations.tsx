@@ -14,6 +14,7 @@ import {
   automations,
   botById,
   createAutomation,
+  openTaskInDesktop,
   previewAutomationSoon,
   removeAutomation,
   runAutomationNow,
@@ -40,6 +41,23 @@ function ScheduleRow(props: { item: () => AutomationDto; index: number }) {
   const a = () => props.item();
   const enter = springRise({ delay: Math.min(props.index, 6) * 32, distance: 10 });
   const on = () => a().enabled;
+  const lastText = () => {
+    switch (a().lastStatus) {
+      case "succeeded": return "上次 · 已完成 ↗";
+      case "failed":
+      case "cancelled": return "上次 · 失败，点看原因";
+      case "suspended": return "上次 · 等你批准";
+      case "running":
+      case "queued": return "上次 · 正在跑";
+      default: return `上次 ${formatWhen(a().lastRunAt ?? 0)}`;
+    }
+  };
+  const lastTone = () => {
+    if (a().lastStatus === "failed" || a().lastStatus === "cancelled") return "text-failed font-medium";
+    if (a().lastStatus === "suspended") return "text-approval font-medium";
+    if (a().lastStatus === "succeeded") return "text-done";
+    return "text-muted-foreground";
+  };
   return (
     <View
       testID={`automation-${a().id}`}
@@ -62,8 +80,17 @@ function ScheduleRow(props: { item: () => AutomationDto; index: number }) {
           <Text class={`text-caption tabular-nums ${on() ? "text-muted-foreground" : "text-approval"}`}>
             {on() ? `下次 ${formatWhen(a().nextRunAt)}` : "已暂停"}
           </Text>
-          <If when={a().lastRunAt !== null}>
-            <Text class="text-caption text-faint">{`· 上次 ${formatWhen(a().lastRunAt ?? 0)}`}</Text>
+          <If when={a().lastRunAt !== null && a().lastTaskId !== null}>
+            <BaseButton
+              testID={`automation-last-${a().id}`}
+              onPress={() => {
+                const id = a().lastTaskId;
+                if (id) openTaskInDesktop(id);
+              }}
+              class="rounded-md px-1.5 py-0.5 transition-colors hover:bg-secondary/60"
+            >
+              <Text class={`text-caption ${lastTone()}`}>{lastText()}</Text>
+            </BaseButton>
           </If>
         </View>
       </View>
@@ -112,7 +139,7 @@ export function AutomationsView() {
           <Text class="text-caption text-faint">AUTOMATIONS · 定时任务</Text>
           <Text class="mt-1.5 text-hero font-semibold tracking-[-0.03em] text-foreground">时刻表</Text>
           <Text class="mt-2 max-w-[620px] text-body leading-relaxed text-muted-foreground">
-            说一句「每天早上 9 点，……」，到点 superdesk 自己派活，结果落回任务列表。
+            说一句「每天早上 9 点，……」或「每周一到周五 8 点半，……」就能建；没说几点会先请你补时间，不会悄悄按 9 点建。
           </Text>
 
           <View

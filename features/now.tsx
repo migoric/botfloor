@@ -1,5 +1,6 @@
 import { Scroll, Text, View } from "nsh";
-import { Button as BaseButton, Input } from "nsh/base";
+import { Button as BaseButton } from "nsh/base";
+import { Composer } from "./composer";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -11,16 +12,13 @@ import {
   botById,
   botMood,
   connection,
-  dispatch,
   draft,
   elapsed,
   reject,
   selectTask,
-  sending,
   summaryOf,
   taskCode,
   tasks,
-  targetBotId,
   type Task,
 } from "./store";
 
@@ -184,31 +182,14 @@ function DoneRow(props: { task: Task }) {
 }
 
 function ComposerBar() {
-  const canSend = () => draft().trim().length > 0 && !sending();
   return (
-    <View class="shrink-0 px-8 pb-5 pt-2">
+    <View class="shrink-0 px-8 pb-2 pt-1">
       <View
-        class="mx-auto w-full max-w-[860px] rounded-[22px] border border-border/50 bg-card p-3"
+        class="mx-auto w-full max-w-[860px] rounded-[22px] border border-border/50 bg-card"
         style={{ boxShadow: SHADOW_CARD }}
       >
-        <View class="flex-row items-center gap-3">
-          <Input
-            testID="now-dispatch"
-            value={draft()}
-            onChange={({ value }) => draft.set(value)}
-            onSubmit={() => void dispatch()}
-            submitBehavior="submit"
-            returnKeyType="send"
-            placeholder="说一句话，交给你的团队…"
-            class="h-10 min-w-0 flex-1 bg-transparent text-subhead text-foreground placeholder:text-faint"
-          />
-          <If when={targetBotId() !== null}>
-            <Text class="shrink-0 text-caption text-signal-ink">已点名</Text>
-          </If>
-          <Button label="派活" size="md" disabled={!canSend()} onPress={() => void dispatch()} />
-        </View>
+        <Composer />
       </View>
-      <Text class="mt-2 text-center text-caption text-faint">Shift ⌘ Space 快捷派活</Text>
     </View>
   );
 }

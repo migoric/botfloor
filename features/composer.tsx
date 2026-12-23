@@ -9,6 +9,7 @@ import {
   bots,
   composerRef,
   currentDeliberateSeatIds,
+  dispatchError,
   deliberateBotIds,
   deliberateMode,
   dispatch,
@@ -36,11 +37,11 @@ function SpecialLine() {
   const plan = () => routePlan();
   const isRule = () => plan()?.intent === "rule";
   return (
-    <View testID="composer-special" class="min-w-0 flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
-      <Text class="text-small font-medium text-foreground">
-        {isRule() ? `记成 ${plan()?.rule?.name ?? ""} 的长期规矩` : `定时自动化 · ${plan()?.automation?.human ?? ""}`}
+    <View testID="composer-special" class="min-w-0 flex-1 gap-0.5 pr-2">
+      <Text class="text-small font-medium leading-snug text-foreground">
+        {isRule() ? `记成 ${plan()?.rule?.name ?? "专员"} 的长期规矩` : `定时自动化 · ${plan()?.automation?.human ?? ""}`}
       </Text>
-      <Text class="min-w-0 flex-1 truncate text-caption text-muted-foreground">
+      <Text class="text-caption leading-snug text-muted-foreground">
         {isRule() ? "以后每次开工都带上" : `${plan()?.automation?.task ?? ""} · 到点自己开工`}
       </Text>
     </View>
@@ -126,7 +127,7 @@ function RouteBar() {
   };
   const raw = () => routePlan();
   const special = () => raw()?.intent === "rule" || raw()?.intent === "automate";
-  const isDelib = () => deliberateMode() || raw()?.intent === "deliberate";
+  const isDelib = () => !special() && (deliberateMode() || raw()?.intent === "deliberate");
   const dupTitle = () => raw()?.duplicateOf?.title ?? "";
   const plan = () => routePlanActive();
   const steps = () => plan()?.steps ?? [];
@@ -327,27 +328,36 @@ export function Composer() {
   const target = () => targetBotId();
   const hasDraft = () => draft().trim().length > 0;
   const open = () => hasDraft() || target() !== null || deliberateMode();
+  // 规矩 / 定时优先于圆桌开关：后端 /dispatch 同样先判规矩与自动化，按钮文案必须与真实去向一致
   const sendLabel = () =>
     sending()
       ? "派活中…"
-      : deliberateMode() || routePlan()?.intent === "deliberate"
-        ? "开圆桌"
-        : routePlan()?.intent === "rule"
-          ? "记下"
-          : routePlan()?.intent === "automate"
-            ? "建自动化"
+      : routePlan()?.intent === "rule"
+        ? "记下"
+        : routePlan()?.intent === "automate"
+          ? "建自动化"
+          : deliberateMode() || routePlan()?.intent === "deliberate"
+            ? "开圆桌"
             : "派活";
   effect(() => {
     previewRouteSoon(draft(), target());
   });
   return (
     <View class="shrink-0 px-4 pb-3 pt-3.5">
+      <If when={dispatchError() !== null}>
+        <View class="mb-2 rounded-lg bg-destructive/10 px-3 py-2">
+          <Text testID="dispatch-error" class="text-small leading-snug text-destructive">{dispatchError() ?? ""}</Text>
+        </View>
+      </If>
       <View class="flex-row items-center gap-2 rounded-xl border border-border bg-background/60 px-3 py-1.5 transition-colors duration-150 focus-within:border-signal/45 focus-within:bg-card">
         <Input
           ref={composerRef}
           testID="dispatch"
           value={draft()}
-          onChange={({ value }) => draft.set(value)}
+          onChange={({ value }) => {
+            draft.set(value);
+            if (dispatchError() !== null) dispatchError.set(null);
+          }}
           onSubmit={() => {
             void dispatch();
           }}

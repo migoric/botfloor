@@ -69,6 +69,10 @@ export interface TaskRecord {
   approvals?: Record<string, ApprovalRecord>;
   usageTotal?: UsageTotal;
   deliberation?: DeliberationViewDto;
+  /** 承接链 id（追问 / 圆桌下一步派生出的新任务携带） */
+  contextId?: string;
+  /** 来源：botfloor / botfloor-quick / automation / followup / dispatch 等 */
+  source?: string;
 }
 
 /** 圆桌探讨：单次发言 */
@@ -115,6 +119,7 @@ export interface Board {
   summary: { total: number; inFlight: number; needsAction: number };
   needsAction: TaskRecord[];
   recent: TaskRecord[];
+  hasMore?: boolean;
 }
 
 /** 一条长期规矩（用户说「以后……」沉淀下来的；对照 Mira 的助手规矩） */
@@ -249,15 +254,40 @@ async function errorText(res: Response): Promise<string> {
   }
 }
 
-export async function fetchBoard(): Promise<Board> {
-  const res = await fetch(`${API_BASE}/board`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+/** 带 HTTP status 的 Error：4xx 是业务拒绝（如「没听出几点」），不该把连接状态误报成 offline */
+async function httpError(res: Response): Promise<Error> {
+  const err = new Error(await errorText(res)) as Error & { status?: number };
+  err.status = res.status;
+  return err;
+}
+
+export async function fetchBoard(opts?: { limit?: number; offset?: number }): Promise<Board> {
+  const qs = opts ? `?limit=${opts.limit ?? 30}&offset=${opts.offset ?? 0}` : "";
+  const res = await fetch(`${API_BASE}/board${qs}`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as Board;
+}
+
+/** 单条任务详情：含 result.trace（列表已剥离 trace）与完整 deliberation，供详情步骤/会话/圆桌渲染 */
+export async function fetchTask(taskId: string): Promise<TaskRecord> {
+  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as TaskRecord;
+}
+
+/** 撤销一条长期记忆（若为规矩记忆会同步删除专员身上的规矩真值） */
+export async function revokeMemory(key: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/memory/revoke`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ key }),
+  });
+  if (!res.ok) throw await httpError(res);
 }
 
 export async function postDispatch(
   task: string,
-  opts?: { botId?: string; source?: string; deliberate?: boolean; botIds?: string[] },
+  opts?: { botId?: string; source?: string; deliberate?: boolean; botIds?: string[]; contextId?: string },
 ): Promise<{ taskId: string }> {
   const res = await fetch(`${API_BASE}/dispatch`, {
     method: "POST",
@@ -268,9 +298,10 @@ export async function postDispatch(
       ...(opts?.botId ? { botId: opts.botId } : {}),
       ...(opts?.deliberate ? { deliberate: true } : {}),
       ...(opts?.botIds && opts.botIds.length > 0 ? { botIds: opts.botIds } : {}),
+      ...(opts?.contextId ? { contextId: opts.contextId } : {}),
     }),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as { taskId: string };
 }
 
@@ -279,18 +310,23 @@ export async function postDecision(
   taskId: string,
   decisions: Record<string, boolean>,
   decidedBy: string,
+  reason?: string,
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/approve`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ decisions, decidedBy }),
+    body: JSON.stringify({
+      decisions,
+      decidedBy,
+      ...(reason && reason.trim().length > 0 ? { reason: reason.trim() } : {}),
+    }),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
 }
 
 export async function fetchBots(): Promise<BotDto[]> {
   const res = await fetch(`${API_BASE}/bots`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { bots: BotDto[] };
   return body.bots;
 }
@@ -314,7 +350,7 @@ export async function postBot(input: BotInput): Promise<BotDto> {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { bot: BotDto };
   return body.bot;
 }
@@ -326,7 +362,7 @@ export async function patchBot(id: string, input: Partial<BotInput>): Promise<Bo
     headers: { "content-type": "application/json" },
     body: JSON.stringify(input),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { bot: BotDto };
   return body.bot;
 }
@@ -336,7 +372,7 @@ export async function deleteBotRule(botId: string, ruleId: string): Promise<void
   const res = await fetch(`${API_BASE}/bots/${encodeURIComponent(botId)}/rules/${encodeURIComponent(ruleId)}`, {
     method: "DELETE",
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
 }
 
 /** 助手市场：助手团（一类工作配好的几个助手）+ 单个助手 */
@@ -372,7 +408,7 @@ export interface MarketDto {
 
 export async function fetchMarket(): Promise<MarketDto> {
   const res = await fetch(`${API_BASE}/market`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as MarketDto;
 }
 
@@ -382,7 +418,7 @@ export async function postMarketInstall(kind: "team" | "single", id: string): Pr
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ kind, id }),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as { bots: BotDto[]; skipped: string[] };
 }
 
@@ -391,18 +427,19 @@ export interface AutomationDto {
   id: string;
   title: string;
   botId: string | null;
-  schedule: { freq: "daily" | "weekly"; hour: number; minute: number; weekday?: number };
+  schedule: { freq: "daily" | "weekly"; hour: number; minute: number; weekday?: number; days?: number[] };
   human: string;
   enabled: boolean;
   createdAt: number;
   lastRunAt: number | null;
   lastTaskId: string | null;
   nextRunAt: number;
+  lastStatus?: string | null;
 }
 
 export async function fetchAutomations(): Promise<AutomationDto[]> {
   const res = await fetch(`${API_BASE}/automations`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { automations: AutomationDto[] };
   return body.automations;
 }
@@ -413,14 +450,14 @@ export async function postAutomation(text: string, botId?: string): Promise<Auto
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ text, ...(botId ? { botId } : {}) }),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { automation: AutomationDto };
   return body.automation;
 }
 
 export async function postAutomationRun(id: string): Promise<{ taskId: string }> {
   const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}/run`, { method: "POST" });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as { taskId: string };
 }
 
@@ -430,19 +467,19 @@ export async function postAutomationToggle(id: string, enabled: boolean): Promis
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ enabled }),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { automation: AutomationDto };
   return body.automation;
 }
 
 export async function deleteAutomation(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, { method: "DELETE" });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
 }
 
 export async function fetchCoders(): Promise<CoderDto[]> {
   const res = await fetch(`${API_BASE}/coders`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   const body = (await res.json()) as { coders: CoderDto[] };
   return body.coders;
 }
@@ -450,7 +487,7 @@ export async function fetchCoders(): Promise<CoderDto[]> {
 /** 蜂巢投影：专员状态 / 技能 / 工具 / 统计（老服务没有这个端点时由 store 本地兜底） */
 export async function fetchHive(): Promise<HiveResponse> {
   const res = await fetch(`${API_BASE}/hive`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as HiveResponse;
 }
 
@@ -470,14 +507,14 @@ export async function postRoute(
       ...(opts?.botIds && opts.botIds.length > 0 ? { botIds: opts.botIds } : {}),
     }),
   });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as RoutePlanDto;
 }
 
 /** 快捷派活的起手式 + 最近派过的活 */
 export async function fetchSuggestions(): Promise<SuggestionsDto> {
   const res = await fetch(`${API_BASE}/suggestions`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as SuggestionsDto;
 }
 
@@ -522,18 +559,18 @@ export interface MemoryDto {
 
 export async function fetchGatewayPolicy(): Promise<GatewayPolicyDto> {
   const res = await fetch(`${API_BASE}/gateway/policy`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as GatewayPolicyDto;
 }
 
 export async function fetchAudit(): Promise<AuditDto> {
   const res = await fetch(`${API_BASE}/audit`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as AuditDto;
 }
 
 export async function fetchMemory(): Promise<MemoryDto> {
   const res = await fetch(`${API_BASE}/memory`, { headers: { accept: "application/json" } });
-  if (!res.ok) throw new Error(await errorText(res));
+  if (!res.ok) throw await httpError(res);
   return (await res.json()) as MemoryDto;
 }

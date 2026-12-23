@@ -14,6 +14,8 @@ import {
   fetchMemory,
   fetchMarket,
   fetchSuggestions,
+  fetchTask,
+  revokeMemory,
   patchBot,
   postAutomation,
   postAutomationRun,
@@ -137,6 +139,8 @@ export interface Task {
   error: string | null;
   resultText: string | null;
   deliberation?: DeliberationViewDto;
+  contextId?: string;
+  source?: string;
 }
 
 export interface Bot {
@@ -691,6 +695,8 @@ function toTask(rec: TaskRecord): Task {
     error: errorOf(rec),
     resultText: state === "done" && typeof rec.result?.finalText === "string" ? rec.result.finalText : null,
     deliberation: rec.deliberation,
+    contextId: rec.contextId,
+    source: rec.source,
   };
 }
 
@@ -700,6 +706,19 @@ export const tasks = signal<Task[]>([]);
 export const connection = signal<Connection>("connecting");
 export const syncError = signal<string | null>(null);
 export const sending = signal(false);
+/** 派活被服务端 4xx 拒绝时的业务原因（显示在输入框下方，不把连接误标成 offline） */
+export const dispatchError = signal<string | null>(null);
+/** 单条任务完整详情缓存（/board 列表已剥离 result.trace，详情步骤/会话靠它补齐） */
+export const taskDetails = signal<Record<string, TaskRecord>>({});
+/** 详情页「接着交代」与圆桌定稿「一键派行动 / 再辩一轮」的发送状态与错误 */
+export const followUpSending = signal(false);
+export const followUpError = signal<string | null>(null);
+/** 准则页操作（如撤销记忆）失败时的行内提示 */
+export const governanceError = signal<string | null>(null);
+/** 手机端底部主 Tab 是否停在「管理」页（管理页打开时轮询也拉 automations） */
+export const phoneManageOpen = signal(false);
+/** 是否还能从服务端翻更早的任务 */
+export const hasMoreOlder = signal(false);
 export const filter = signal<FilterId>("all");
 export const botFilter = signal<string | null>(null);
 export const selectedId = signal<string | null>(null);
@@ -732,6 +751,7 @@ export const view = signal<ViewId>("tasks");
 export function openHive() {
   view.set("hive");
   botFilter.set(null);
+  void refresh();
 }
 export function openNow() {
   view.set("now");
@@ -743,10 +763,12 @@ export function openTaskView() {
 export function openGovernance() {
   view.set("governance");
   botFilter.set(null);
+  void refreshGovernance();
 }
 export function openAutomations() {
   view.set("automations");
   botFilter.set(null);
+  void refreshAutomationsNow();
 }
 
 // ---------------------------------------------------------------- 蜂巢
@@ -920,6 +942,18 @@ export function resetDeliberateSeats(): void {
   previewRouteSoon(draft(), targetBotId());
 }
 
+/** 与后端 /dispatch 顺序一致的本地让位：规矩 / 定时优先于手动打开的「圆桌」开关 */
+function localSpecialIntent(q: string): "rule" | "automate" | null {
+  const bare = q.replace(/^@[^\s，,：:]+[\s，,：:]*/, "").trim();
+  if (/^(?:以后|今后|往后|记住|请记住)[，,：:\s]*\S/.test(bare)) return "rule";
+  if (/^(?:每天|每日|每个工作日|工作日|每周[一二三四五六日天]?|每星期[一二三四五六日天]?|周一至周五)/.test(bare)) return "automate";
+  return null;
+}
+
+function effectiveDeliberate(q: string): boolean {
+  return deliberateMode() && localSpecialIntent(q) === null;
+}
+
 /** 调 superdesk 的 /route 预判分工；本地 routePreview 立即先给结果，远端结果回来再替换 */
 export function previewRouteSoon(text: string, botId: string | null): void {
   if (routeTimer) clearTimeout(routeTimer);
@@ -929,15 +963,18 @@ export function previewRouteSoon(text: string, botId: string | null): void {
     routePlan.set(null);
     return;
   }
-  const forced = deliberateMode();
-  const customSeats = deliberateBotIds();
+  const forced = effectiveDeliberate(q);
+  const customSeats = forced ? deliberateBotIds() : null;
   routeTimer = setTimeout(() => {
     const seq = ++routeSeq;
-    void postRoute(q, botId ?? undefined, { deliberate: forced || undefined, botIds: customSeats ?? undefined })
+    void postRoute(q, botId ?? undefined, {
+      ...(forced ? { deliberate: true } : {}),
+      ...(customSeats ? { botIds: customSeats } : {}),
+    })
       .then((plan) => {
         if (seq !== routeSeq) return;
         // 文本、圆桌开关或自选席位已经变了就不落旧结果
-        if (draft().trim() !== q || deliberateMode() !== forced || deliberateBotIds() !== customSeats) return;
+        if (draft().trim() !== q || effectiveDeliberate(draft()) !== forced || deliberateBotIds() !== customSeats) return;
         routePlan.set(plan);
       })
       .catch(() => {
@@ -1011,13 +1048,16 @@ export function previewQuickSoon(text: string, botId: string | null): void {
     quickPlan.set(null);
     return;
   }
-  const forced = deliberateMode();
-  const customSeats = deliberateBotIds();
+  const forced = effectiveDeliberate(q);
+  const customSeats = forced ? deliberateBotIds() : null;
   quickTimer = setTimeout(() => {
     const seq = ++quickSeq;
-    void postRoute(q, botId ?? undefined, { deliberate: forced || undefined, botIds: customSeats ?? undefined })
+    void postRoute(q, botId ?? undefined, {
+      ...(forced ? { deliberate: true } : {}),
+      ...(customSeats ? { botIds: customSeats } : {}),
+    })
       .then((plan) => {
-        if (seq === quickSeq && quickDraft().trim() === q && deliberateMode() === forced && deliberateBotIds() === customSeats)
+        if (seq === quickSeq && quickDraft().trim() === q && effectiveDeliberate(quickDraft()) === forced && deliberateBotIds() === customSeats)
           quickPlan.set(plan);
       })
       .catch(() => {
@@ -1033,11 +1073,12 @@ export async function submitQuick(): Promise<void> {
   quickSending.set(true);
   quickError.set(null);
   try {
+    const forced = effectiveDeliberate(text);
     const res = await postDispatch(text, {
       botId: quickTarget() ?? undefined,
       source: "botfloor-quick",
-      deliberate: deliberateMode() || undefined,
-      botIds: deliberateBotIds() ?? undefined,
+      ...(forced ? { deliberate: true } : {}),
+      ...(forced && deliberateBotIds() ? { botIds: deliberateBotIds()! } : {}),
     });
     deliberateMode.set(false);
     quickDraft.set("");
@@ -1052,8 +1093,10 @@ export async function submitQuick(): Promise<void> {
     await refresh();
   } catch (e) {
     quickError.set(messageOf(e));
-    connection.set("offline");
-    syncError.set(messageOf(e));
+    if (!isHttpClientError(e)) {
+      connection.set("offline");
+      syncError.set(messageOf(e));
+    }
   } finally {
     quickSending.set(false);
   }
@@ -1081,8 +1124,38 @@ function messageOf(e: unknown): string {
 
 let inflight = false;
 let again = false;
+let loadedExtraRecords = new Map<string, TaskRecord>();
+let loadedRecentCount = 0;
+let didInitialExtras = false;
+let lastSlowFetchAt = 0;
 
-/** 拉一次看板。轮询和每个动作之后都走它；连不上就如实标 offline。 */
+function isHttpClientError(e: unknown): boolean {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500;
+}
+
+export async function refreshBotsNow(): Promise<void> {
+  const serverBots = await fetchBots();
+  bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
+}
+
+export async function refreshGovernance(): Promise<void> {
+  const [gateway, audit, memory] = await Promise.all([
+    fetchGatewayPolicy().catch(() => null),
+    fetchAudit().catch(() => null),
+    fetchMemory().catch(() => null),
+  ]);
+  if (gateway) gatewayPolicy.set(gateway);
+  if (audit) auditData.set(audit);
+  if (memory) memoryData.set(memory);
+}
+
+export async function refreshAutomationsNow(): Promise<void> {
+  const autos = await fetchAutomations().catch(() => null);
+  if (autos) automations.set(autos);
+}
+
+/** 拉看板第一页 + bot 名单（核心）；旁路数据按当前视图与节流懒拉，避免空闲时每 1.5s 打满 9 个端点 */
 export async function refresh(): Promise<void> {
   if (inflight) {
     again = true;
@@ -1090,37 +1163,59 @@ export async function refresh(): Promise<void> {
   }
   inflight = true;
   try {
-    // 看板和 bot 名单一起拉：连不上时整体标 offline，不展示过期名单；
-    // /coders、/hive、/suggestions 是旁路状态（老服务没有这些端点、或暂时失败，不该把整条连接判成 offline）
-    const [board, serverBots, serverCoders, hive, suggestions, autos, gateway, audit, memory] = await Promise.all([
+    const wantHive = view() === "hive" || !didInitialExtras;
+    const wantAutos = view() === "automations" || phoneManageOpen() || !didInitialExtras;
+    const wantGov = view() === "governance";
+    const wantSlow = !didInitialExtras || Date.now() - lastSlowFetchAt > 30_000;
+
+    const [board, serverBots, hive, autos, serverCoders, suggestions] = await Promise.all([
       fetchBoard(),
       fetchBots(),
-      fetchCoders().catch(() => [] as CoderDto[]),
-      fetchHive().catch(() => null),
-      fetchSuggestions().catch(() => null),
-      fetchAutomations().catch(() => null),
-      fetchGatewayPolicy().catch(() => null),
-      fetchAudit().catch(() => null),
-      fetchMemory().catch(() => null),
+      wantHive ? fetchHive().catch(() => null) : Promise.resolve(null),
+      wantAutos ? fetchAutomations().catch(() => null) : Promise.resolve(null),
+      wantSlow ? fetchCoders().catch(() => [] as CoderDto[]) : Promise.resolve(null),
+      wantSlow ? fetchSuggestions().catch(() => null) : Promise.resolve(null),
     ]);
+    if (wantSlow) lastSlowFetchAt = Date.now();
+    didInitialExtras = true;
+
     const seen: Record<string, TaskRecord> = {};
-    for (const rec of [...board.recent, ...board.needsAction]) seen[rec.taskId] = rec;
+    for (const rec of loadedExtraRecords.values()) seen[rec.taskId] = rec;
+    for (const rec of board.recent) seen[rec.taskId] = rec;
+    for (const rec of board.needsAction) seen[rec.taskId] = rec;
     const mapped = Object.keys(seen).map((id) => toTask(seen[id]));
     mapped.sort((a, b) => b.createdAt - a.createdAt);
+    if (loadedRecentCount === 0) loadedRecentCount = board.recent.length;
+    hasMoreOlder.set(mapped.length < (board.summary?.total ?? mapped.length));
+
     bots.set([...serverBots.map(fromDto), ROUTER_BOT]);
-    coders.set(serverCoders);
-    hiveData.set(hive);
+    if (hive) hiveData.set(hive);
+    if (autos) automations.set(autos);
+    if (serverCoders) coders.set(serverCoders);
     if (suggestions) {
       templates.set(suggestions.templates);
       recentAsks.set(suggestions.recent);
     }
-    if (autos) automations.set(autos);
-    if (gateway) gatewayPolicy.set(gateway);
-    if (audit) auditData.set(audit);
-    if (memory) memoryData.set(memory);
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
+
+    if (wantGov) void refreshGovernance();
+
+    // 选中任务：没有详情缓存、状态变了、或圆桌还在推进时，补拉一次完整详情（含 trace / deliberation）
+    const sel = selectedTask();
+    if (sel) {
+      const rawSel = seen[sel.id];
+      const cached = taskDetails()[sel.id];
+      const stale =
+        !cached ||
+        (rawSel !== undefined &&
+          (cached.status !== rawSel.status ||
+            cached.finishedAt !== rawSel.finishedAt ||
+            cached.deliberation?.updatedAt !== rawSel.deliberation?.updatedAt)) ||
+        sel.deliberation?.status === "running";
+      if (stale) void loadTaskDetail(sel.id);
+    }
   } catch (e) {
     connection.set("offline");
     syncError.set(messageOf(e));
@@ -1130,6 +1225,24 @@ export async function refresh(): Promise<void> {
       again = false;
       void refresh();
     }
+  }
+}
+
+/** 任务列表底部「加载更早」：按服务端 offset 翻更早一页合并去重 */
+export async function loadOlderTasks(): Promise<void> {
+  try {
+    const page = await fetchBoard({ limit: 30, offset: loadedRecentCount });
+    const fresh: TaskRecord[] = [];
+    for (const rec of [...page.recent, ...page.needsAction]) {
+      if (!loadedExtraRecords.has(rec.taskId)) {
+        loadedExtraRecords.set(rec.taskId, rec);
+        fresh.push(rec);
+      }
+    }
+    loadedRecentCount += page.recent.length;
+    await refresh();
+  } catch (e) {
+    syncError.set(messageOf(e));
   }
 }
 
@@ -1368,7 +1481,38 @@ export function visibleTasks(): Task[] {
 export function selectedTask(): Task | undefined {
   const list = visibleTasks();
   const id = selectedId();
-  return list.find((t) => t.id === id) ?? list[0];
+  const base = list.find((t) => t.id === id) ?? list[0];
+  if (!base) return undefined;
+  return withDetail(base);
+}
+
+/** 把 /tasks/:id 拉到的完整详情（trace 推导出的 steps/sessions、deliberation）合并进列表项，列表最新状态优先 */
+function withDetail(base: Task): Task {
+  const rec = taskDetails()[base.id];
+  if (!rec) return base;
+  const full = toTask(rec);
+  return {
+    ...full,
+    title: base.title,
+    state: base.state,
+    resultText: base.state === "done" ? (full.resultText ?? base.resultText) : base.resultText,
+    pending: base.state === "needs_approval" ? (full.pending.length > 0 ? full.pending : base.pending) : [],
+    deliberation: rec.deliberation ?? base.deliberation,
+  };
+}
+
+const detailInflight = new Set<string>();
+export async function loadTaskDetail(taskId: string): Promise<void> {
+  if (detailInflight.has(taskId)) return;
+  detailInflight.add(taskId);
+  try {
+    const rec = await fetchTask(taskId);
+    taskDetails.update((m) => ({ ...m, [taskId]: rec }));
+  } catch {
+    // 详情接口暂时不可用时用列表数据兜底，不打断页面
+  } finally {
+    detailInflight.delete(taskId);
+  }
 }
 
 /**
@@ -1529,17 +1673,18 @@ export async function dispatch(): Promise<void> {
   sending.set(true);
   try {
     const botId = targetBotId();
-    const forced = deliberateMode();
+    const forced = effectiveDeliberate(text);
     const res = await postDispatch(text, {
       botId: botId ?? undefined,
-      deliberate: forced || undefined,
-      botIds: deliberateBotIds() ?? undefined,
+      ...(forced ? { deliberate: true } : {}),
+      ...(forced && deliberateBotIds() ? { botIds: deliberateBotIds()! } : {}),
     });
     draft.set("");
     query.set("");
     targetBotId.set(null);
     routePlan.set(null);
     deliberateMode.set(false);
+    dispatchError.set(null);
     // 新任务如果不符合当前筛选或不在任务工作区，就先回到「全部」任务视图，保证它出现在屏幕上
     if (view() !== "tasks" || filter() === "done" || filter() === "approval") {
       view.set("tasks");
@@ -1549,15 +1694,54 @@ export async function dispatch(): Promise<void> {
     selectedId.set(res.taskId);
     await refresh();
   } catch (e) {
-    connection.set("offline");
-    syncError.set(messageOf(e));
+    if (isHttpClientError(e)) {
+      dispatchError.set(messageOf(e));
+    } else {
+      connection.set("offline");
+      syncError.set(messageOf(e));
+    }
   } finally {
     sending.set(false);
   }
 }
 
-/**
- * 失败任务的「再派一次」：把原任务标题重新 POST /dispatch，交给 Router 当作新任务再跑一遍。
+/** 详情页「接着交代」与圆桌「按建议行动 / 再辩一轮」共用的续派：带 contextId 让后端拼入前序结果 */
+export async function continueTask(
+  source: Task,
+  text: string,
+  opts?: { deliberate?: boolean; botIds?: string[] },
+): Promise<void> {
+  const q = text.trim();
+  if (!q || followUpSending()) return;
+  followUpSending.set(true);
+  followUpError.set(null);
+  try {
+    const res = await postDispatch(q, {
+      contextId: source.contextId ?? source.id,
+      source: opts?.deliberate ? "roundtable-more" : "followup",
+      ...(opts?.deliberate ? { deliberate: true, ...(opts.botIds ? { botIds: opts.botIds } : {}) } : {}),
+    });
+    if (view() !== "tasks" && !HOST_PHONE) view.set("tasks");
+    filter.set("all");
+    botFilter.set(null);
+    query.set("");
+    detailMode.set("doc");
+    selectedId.set(res.taskId);
+    detailOpen.set(true);
+    await refresh();
+    await loadTaskDetail(res.taskId);
+  } catch (e) {
+    followUpError.set(messageOf(e));
+    if (!isHttpClientError(e)) {
+      connection.set("offline");
+      syncError.set(messageOf(e));
+    }
+  } finally {
+    followUpSending.set(false);
+  }
+}
+
+/** 失败任务的「再派一次」：把原任务标题重新 POST /dispatch，交给 Router 当作新任务再跑一遍。
  * superdesk 没有原地重试的端点，所以不假装原地重试——新任务会被选中，旧记录留在列表里。
  */
 export async function redispatch(id: string): Promise<void> {
@@ -1580,18 +1764,24 @@ export async function redispatch(id: string): Promise<void> {
   }
 }
 
-async function decide(id: string, allow: boolean): Promise<void> {
+async function decide(id: string, allow: boolean, reason?: string): Promise<void> {
   const task = tasks().find((t) => t.id === id);
   if (!task || task.pending.length === 0) return;
   const decisions: Record<string, boolean> = {};
   for (const p of task.pending) decisions[p.id] = allow;
   try {
-    await postDecision(id, decisions, HOST_PHONE ? "phone" : "mac");
+    await postDecision(id, decisions, HOST_PHONE ? "phone" : "mac", reason);
     hapticNotify(allow ? "success" : "warning");
+    taskDetails.update((m) => {
+      const next = { ...m };
+      delete next[id];
+      return next;
+    });
     await refresh();
+    await loadTaskDetail(id);
   } catch (e) {
     hapticNotify("error");
-    connection.set("offline");
+    if (!isHttpClientError(e)) connection.set("offline");
     syncError.set(messageOf(e));
   }
 }
@@ -1604,9 +1794,16 @@ export function reject(id: string) {
   void decide(id, false);
 }
 
+/** 拒绝并把修改意见作为 reason 传给 agentia 审批恢复链路（模型续跑时收到「审批被拒绝：原因」） */
+export function rejectWithReason(id: string, reason: string) {
+  if (!reason.trim()) return;
+  void decide(id, false, reason.trim());
+}
+
 export function selectTask(id: string) {
   selectedId.set(id);
   detailOpen.set(true);
+  void loadTaskDetail(id);
 }
 
 /** 从任务详情回到「此刻」主舞台（v23：详情是钻进去的二级视图，不是默认首页） */
@@ -1616,7 +1813,12 @@ export function closeDetail() {
 
 export function openTaskInDesktop(id: string) {
   view.set("tasks");
+  filter.set("all");
+  botFilter.set(null);
+  query.set("");
   selectedId.set(id);
+  detailOpen.set(true);
+  void loadTaskDetail(id);
 }
 
 /** 从蜂巢跳到某条任务：回到任务工作区、清掉筛选并打开它的详情 */
@@ -1684,9 +1886,25 @@ export async function installMarketItem(kind: "team" | "single", id: string): Pr
 export async function removeBotRule(botId: string, ruleId: string): Promise<void> {
   try {
     await deleteBotRule(botId, ruleId);
-    await refresh();
+    await refreshBotsNow();
   } catch (e) {
     syncError.set(messageOf(e));
+  }
+}
+
+export const memoryRevoking = signal<string | null>(null);
+/** 准则页撤销一条记忆：POST /memory/revoke → 刷新记忆/规矩名单/行为记录 */
+export async function revokeMemoryEntry(key: string): Promise<void> {
+  if (memoryRevoking() !== null) return;
+  memoryRevoking.set(key);
+  governanceError.set(null);
+  try {
+    await revokeMemory(key);
+    await Promise.all([refreshGovernance(), refreshBotsNow()]);
+  } catch (e) {
+    governanceError.set(messageOf(e));
+  } finally {
+    memoryRevoking.set(null);
   }
 }
 
@@ -1734,7 +1952,7 @@ export async function createAutomation(): Promise<void> {
     await postAutomation(text);
     automationDraft.set("");
     automationPreview.set(null);
-    await refresh();
+    await Promise.all([refresh(), refreshAutomationsNow()]);
   } catch (e) {
     automationError.set(messageOf(e));
   } finally {
@@ -1751,7 +1969,7 @@ export async function runAutomationNow(id: string): Promise<void> {
     botFilter.set(null);
     query.set("");
     selectedId.set(res.taskId);
-    await refresh();
+    await Promise.all([refresh(), refreshAutomationsNow()]);
   } catch (e) {
     automationError.set(messageOf(e));
   }
@@ -1760,7 +1978,7 @@ export async function runAutomationNow(id: string): Promise<void> {
 export async function toggleAutomation(id: string, enabled: boolean): Promise<void> {
   try {
     await postAutomationToggle(id, enabled);
-    await refresh();
+    await refreshAutomationsNow();
   } catch (e) {
     automationError.set(messageOf(e));
   }
@@ -1769,7 +1987,7 @@ export async function toggleAutomation(id: string, enabled: boolean): Promise<vo
 export async function removeAutomation(id: string): Promise<void> {
   try {
     await deleteAutomation(id);
-    await refresh();
+    await refreshAutomationsNow();
   } catch (e) {
     automationError.set(messageOf(e));
   }

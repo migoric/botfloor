@@ -1,7 +1,8 @@
-import { Scroll, Text, View } from "nsh";
+import { effect, Scroll, Text, View } from "nsh";
+import { Button as BaseButton } from "nsh/base";
 import { MONO } from "../ui/type";
 import { SHADOW_CARD } from "../ui/atmosphere";
-import { auditData, gatewayPolicy, memoryData } from "./store";
+import { auditData, gatewayPolicy, governanceError, memoryData, memoryRevoking, refreshGovernance, revokeMemoryEntry } from "./store";
 import type { AuditDto, GatewayPolicyDto, MemoryDto } from "./api";
 
 const LEVEL_TEXT: Record<string, string> = {
@@ -56,7 +57,7 @@ function ToolChip(props: { name: string; level: string }) {
 function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
   const p = () => props.policy();
   return (
-    <SectionCard testID="gov-gateway" index="01" label="工具网关" note="L0–L3 分级 · 模型无权自评">
+    <SectionCard testID="gov-gateway" index="01" label="工具权限分级" note="按风险自动定级 · 模型不能自改">
       <If when={p() !== null}>
         <View class="gap-4">
           <View class="flex-row flex-wrap gap-1.5">
@@ -77,16 +78,27 @@ function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
         </View>
       </If>
       <If when={p() === null}>
-        <Text class="text-small text-faint">服务未提供网关策略端点（需 superdesk 新版）</Text>
+        <Text class="text-small text-faint">正在读取权限配置；若一直空白，请确认 superdesk 已升级到当前版本。</Text>
       </If>
     </SectionCard>
   );
 }
 
+const ORIGIN_LABEL: Record<string, string> = {
+  user: "你定的",
+  tool: "工具产生",
+  web: "外部读取",
+  inferred: "推断",
+};
+
+function safeTestIdKey(key: string): string {
+  return key.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
 function MemorySection(props: { data: () => MemoryDto | null }) {
   const entries = () => (props.data()?.entries ?? []).filter((e) => !e.revoked);
   return (
-    <SectionCard testID="gov-memory" index="02" label="记忆系统" note="分层 · 来源可溯 · 可撤销">
+    <SectionCard testID="gov-memory" index="02" label="长期规矩与记忆" note="落盘保存 · 撤销立即生效">
       <If when={entries().length > 0}>
         <View class="gap-1.5">
           <Each of={entries().slice()} key={(e) => e.key}>
@@ -95,16 +107,31 @@ function MemorySection(props: { data: () => MemoryDto | null }) {
                 <Text class="w-10 shrink-0 text-caption font-medium text-signal-ink">{TIER_LABEL[e().tier] ?? e().tier}</Text>
                 <View class="min-w-0 flex-1 gap-0.5">
                   <Text class="text-small font-medium leading-snug text-foreground">{e().value}</Text>
-                  <Text class="truncate text-caption text-faint" style={{ fontFamily: MONO }}>{`${e().key} · ${e().source}`}</Text>
+                  <Text class="truncate text-caption text-faint">
+                    {e().key.startsWith("rule:") ? "长期规矩 · 每次开工都会带给对应专员" : `${ORIGIN_LABEL[e().origin] ?? e().origin} · ${e().source}`}
+                  </Text>
                 </View>
-                <Text class="shrink-0 text-caption text-faint">{e().origin}</Text>
+                <BaseButton
+                  testID={`memory-revoke-${safeTestIdKey(e().key)}`}
+                  accessibilityLabel={`撤销 ${e().value}`}
+                  onPress={() => void revokeMemoryEntry(e().key)}
+                  class="h-7 shrink-0 flex-row items-center rounded-lg border border-border/70 bg-card px-2.5 transition-colors hover:border-destructive/40"
+                >
+                  <Text class="text-caption font-medium text-muted-foreground">{memoryRevoking() === e().key ? "撤销中" : "撤销"}</Text>
+                </BaseButton>
               </View>
             )}
           </Each>
         </View>
+        <Text class="mt-3 text-caption leading-relaxed text-faint">
+          长期规矩和专员档案里的是同一份真值：点「撤销」会同步从专员身上移除、停止注入，并记进下方执行记录。
+        </Text>
       </If>
       <If when={entries().length === 0}>
-        <Text class="text-small text-faint">还没有沉淀的记忆。说一句「以后……」就会写成画像层记忆。</Text>
+        <Text class="text-small text-faint">还没有长期规矩。说一句「以后……」就会记在这里，并真正写进专员每次开工的要求。</Text>
+      </If>
+      <If when={governanceError() !== null}>
+        <Text testID="gov-error" class="mt-2 text-small text-destructive">{governanceError() ?? ""}</Text>
       </If>
     </SectionCard>
   );
@@ -113,7 +140,7 @@ function MemorySection(props: { data: () => MemoryDto | null }) {
 function AuditSection(props: { data: () => AuditDto | null }) {
   const events = () => (props.data()?.events ?? []).slice().reverse();
   return (
-    <SectionCard testID="gov-audit" index="03" label="行为记录" note="append-only · 每一步都有 trace_id">
+    <SectionCard testID="gov-audit" index="03" label="执行记录" note="只增不改 · 重启后仍保留">
       <If when={events().length > 0}>
         <View class="gap-1">
           <Each of={events().slice(0, 40)} key={(e) => e.seq}>
@@ -136,21 +163,24 @@ function AuditSection(props: { data: () => AuditDto | null }) {
         </View>
       </If>
       <If when={events().length === 0}>
-        <Text class="text-small text-faint">还没有行为记录。派活、批准、网关判定都会落在这里。</Text>
+        <Text class="text-small text-faint">还没有执行记录。派活、批准、拒绝和网关判定都会记在这里。</Text>
       </If>
     </SectionCard>
   );
 }
 
 export function GovernancePanel() {
+  effect(() => {
+    void refreshGovernance();
+  });
   return (
     <Scroll class="min-h-0 flex-1 bg-transparent" testID="governance-scroll">
       <View class="mx-auto w-full max-w-[880px] gap-4 px-8 pb-14 pt-5">
         <View class="mb-2 gap-2">
-          <Text class="text-caption text-faint">GOVERNANCE · 策略层</Text>
+          <Text class="text-caption text-faint">准则 · 权限与记录</Text>
           <Text class="text-hero font-semibold tracking-[-0.03em] text-foreground">准则与边界</Text>
           <Text class="text-body leading-relaxed text-muted-foreground">
-            工具分级、记忆分层、行为记录——都是 superdesk 上真实执行的策略，模型无权自评。
+            哪些操作可以直接跑、哪些必须你点头，你定下的长期规矩，以及每一次派活和拍板的真实记录。
           </Text>
         </View>
         <GatewaySection policy={gatewayPolicy} />

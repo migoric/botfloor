@@ -144,9 +144,9 @@ function buildCommands(): Cmd[] {
   list.push({
     id: "view-hive",
     group: "视图",
-    label: "蜂巢",
+    label: "专员名册",
     icon: "breeze-orbit",
-    hint: "专员蜂窝",
+    hint: "专员名册",
     run: () => {
       closePalette();
       openHive();

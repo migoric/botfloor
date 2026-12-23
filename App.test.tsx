@@ -19,6 +19,8 @@ interface FakeRecord {
   result?: { finalText?: string; error?: string; trace?: unknown };
   usageTotal?: Record<string, number>;
   deliberation?: Record<string, unknown>;
+  contextId?: string;
+  source?: string;
 }
 
 function doneRecord(): FakeRecord {
@@ -427,11 +429,59 @@ function sampleDeliberation(topic: string, seatIds?: string[], allBots?: FakeBot
   };
 }
 
-function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders?: FakeCoder[] }) {
+function fakeSuperdesk(seed?: {
+  records?: FakeRecord[];
+  bots?: FakeBot[];
+  coders?: FakeCoder[];
+  automations?: Array<Record<string, unknown>>;
+}) {
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
   const botList: FakeBot[] = seed?.bots ?? builtinBots();
   const coderList: FakeCoder[] = seed?.coders ?? [readyClaude()];
-  const autoList: Array<Record<string, unknown>> = [];
+  const autoList: Array<Record<string, unknown>> = seed?.automations ?? [];
+  type MemEntry = {
+    key: string;
+    value: string;
+    tier: string;
+    origin: string;
+    source: string;
+    at: number;
+    confidence: number;
+    revoked?: boolean;
+  };
+  const memoryEntries: MemEntry[] = [];
+  const syncBotRulesIntoMemory = () => {
+    for (const b of botList) {
+      for (const r of b.rules ?? []) {
+        const key = `rule:${b.id}:${r.id}`;
+        if (!memoryEntries.some((m) => m.key === key)) {
+          memoryEntries.push({
+            key,
+            value: r.text,
+            tier: "semantic",
+            origin: "user",
+            source: key,
+            at: r.createdAt ?? 1,
+            confidence: 1,
+          });
+        }
+      }
+    }
+  };
+  syncBotRulesIntoMemory();
+  const auditEvents: Array<{
+    seq: number;
+    at: number;
+    traceId: string;
+    actor: string;
+    action: string;
+    decision: string;
+    detail: Record<string, unknown>;
+  }> = [];
+  const pushAudit = (action: string, decision = "record", detail: Record<string, unknown> = {}, traceId = "trace_seed") => {
+    auditEvents.push({ seq: auditEvents.length + 1, at: 1000 + auditEvents.length, traceId, actor: "human", action, decision, detail });
+  };
+  pushAudit("启动并完成初始配置", "record", { scope: "system" });
   const marketTeams = [
     {
       id: "content",
@@ -462,7 +512,57 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
   };
 
   const routes = {
-    [`GET ${BASE}/board`]: () => ({ body: board() }),
+    [`GET ${BASE}/board`]: () => {
+      const b = board();
+      const pool = [...b.recent].sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0));
+      return { body: { ...b, recent: pool.slice(0, 30), hasMore: pool.length > 30 } };
+    },
+    [`GET ${BASE}/board?*`]: (request: { url?: string }) => {
+      const u = new URL(request.url ?? `${BASE}/board`, BASE);
+      const limit = Math.max(1, Math.min(100, Number(u.searchParams.get("limit") ?? 30)));
+      const offset = Math.max(0, Number(u.searchParams.get("offset") ?? 0));
+      const b = board();
+      const pool = [...b.recent].sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0));
+      return {
+        body: {
+          ...b,
+          recent: pool.slice(offset, offset + limit),
+          hasMore: pool.length > offset + limit,
+        },
+      };
+    },
+    [`GET ${BASE}/tasks/*`]: (request: { url?: string }) => {
+      const id = decodeURIComponent(String(request.url ?? "").split("/tasks/")[1]?.split("?")[0] ?? "");
+      const rec = records.find((r) => r.taskId === id);
+      if (!rec) return { status: 404, body: { error: "任务不存在" } };
+      return { body: rec };
+    },
+    [`GET ${BASE}/gateway/policy`]: () => ({
+      body: {
+        levels: { L0: "只读：自动放行", L1: "草稿/可撤销：自动放行", L2: "对外/花钱：需本人确认", L3: "禁止执行" },
+        tools: [
+          { name: "screen_snapshot", level: "L0" },
+          { name: "screen_click", level: "L2" },
+        ],
+      },
+    }),
+    [`GET ${BASE}/audit`]: () => ({
+      body: { events: auditEvents, onDisk: auditEvents.length, count: auditEvents.length, record: "audit.jsonl" },
+    }),
+    [`GET ${BASE}/memory`]: () => ({ body: { entries: memoryEntries, count: memoryEntries.filter((m) => !m.revoked).length } }),
+    [`POST ${BASE}/memory/revoke`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { key?: string };
+      const key = body.key ?? "";
+      const entry = memoryEntries.find((m) => m.key === key);
+      if (entry) entry.revoked = true;
+      if (key.startsWith("rule:")) {
+        const [, ownerId, ruleId] = key.split(":");
+        const owner = botList.find((b) => b.id === ownerId);
+        if (owner?.rules) owner.rules = owner.rules.filter((r) => r.id !== ruleId);
+      }
+      pushAudit(`撤销长期记忆：${entry?.value ?? key}`, "record", { key });
+      return { body: { ok: true, entries: memoryEntries } };
+    },
     [`GET ${BASE}/bots`]: () => ({
       body: {
         bots: botList.map((b) => ({
@@ -524,6 +624,8 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
       const ruleId = parts[2] ?? "";
       const bot = botList.find((b) => b.id === botId);
       if (bot?.rules) bot.rules = bot.rules.filter((r) => r.id !== ruleId);
+      const m = memoryEntries.find((x) => x.key === `rule:${botId}:${ruleId}`);
+      if (m) m.revoked = true;
       return { body: { ok: true } };
     },
     [`GET ${BASE}/market`]: () => ({
@@ -759,9 +861,32 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
       },
     }),
     [`POST ${BASE}/dispatch`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { task?: string; botId?: string; deliberate?: boolean; botIds?: string[] };
+      const body = JSON.parse(request.body ?? "{}") as {
+        task?: string;
+        botId?: string;
+        deliberate?: boolean;
+        botIds?: string[];
+        contextId?: string;
+        source?: string;
+      };
       const task = body.task ?? "";
       const id = `task_new_${records.length}`;
+      const beforeCount = records.length;
+      const finish = (res: { status: number; body: Record<string, unknown> }) => {
+        for (let i = beforeCount; i < records.length; i++) {
+          if (body.contextId) records[i].contextId = body.contextId;
+          records[i].source = body.source ?? "botfloor";
+        }
+        if (res.status === 202) {
+          pushAudit(`派活：${task.slice(0, 60)}`, "record", { ...(body.contextId ? { contextId: body.contextId } : {}) }, id);
+        }
+        return res;
+      };
+      // 听出定时但没听出几点：与真后端一致返回 400 防呆，不默认按 9 点
+      const autoStart = task.match(/^(每天|每日|每周[一二三四五六日天]|每个工作日)/);
+      if (autoStart && !task.match(/(?:早上|上午|下午|晚上)?\s*\d{1,2}\s*点/)) {
+        return finish({ status: 400, body: { error: "听出了定时，但没听出几点执行。补个时间（比如「早上 9 点」）我再建，不会默认按 9 点。" } });
+      }
       if (body.deliberate === true || /圆桌|头脑风暴|辩论一下/.test(task)) {
         const rec: FakeRecord = {
           taskId: id,
@@ -774,7 +899,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
           deliberation: sampleDeliberation(task, body.botIds, botList),
         };
         records.push(rec);
-        return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, deliberate: true } };
+        return finish({ status: 202, body: { taskId: id, status: "succeeded", accepted: true, deliberate: true } });
       }
       const rec = waitingRecord(id, task);
       rec.createdAt = 30000 + records.length;
@@ -787,11 +912,12 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         const at = task.match(/^@([^\s，,：:]+)/);
         const owner = (at ? botList.find((b) => b.name === at[1]) : undefined) ?? botList.find((b) => b.id === "translator") ?? botList[0];
         owner.rules = [...(owner.rules ?? []), { id: `rule_${(owner.rules ?? []).length + 1}`, text: ruleText, createdAt: 70000 }];
+        syncBotRulesIntoMemory();
         rec.status = "succeeded";
         delete rec.pendingApprovals;
         rec.result = { finalText: `记下了：${ruleText}。以后每次开工都会带上这条规矩。` };
         records.push(rec);
-        return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, rule: { botId: owner.id, name: owner.name, text: ruleText } } };
+        return finish({ status: 202, body: { taskId: id, status: "succeeded", accepted: true, rule: { botId: owner.id, name: owner.name, text: ruleText } } });
       }
       // 自动化：听出时间就建一条，回一句确认
       const autoHead = task.match(/^(每天|每日|每周[一二三四五六日天])/);
@@ -818,7 +944,7 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
         delete rec.pendingApprovals;
         rec.result = { finalText: `好，已建好自动化：${human} —— ${title}。到点我会自己开工。` };
         records.push(rec);
-        return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, automation: auto } };
+        return finish({ status: 202, body: { taskId: id, status: "succeeded", accepted: true, automation: auto } });
       }
       // 文本里 @ 某位专员：当成点名（任务直接完成，finalText 说明交给谁）
       const at = task.match(/^@([^\s，,：:]+)/);
@@ -829,21 +955,27 @@ function fakeSuperdesk(seed?: { records?: FakeRecord[]; bots?: FakeBot[]; coders
           delete rec.pendingApprovals;
           rec.result = { finalText: `已交给${named.name}处理（mock 脚本回复）。` };
           records.push(rec);
-          return { status: 202, body: { taskId: id, status: "succeeded", accepted: true, botId: named.id } };
+          return finish({ status: 202, body: { taskId: id, status: "succeeded", accepted: true, botId: named.id } });
         }
       }
       records.push(rec);
-      return { status: 202, body: { taskId: rec.taskId, status: "queued", accepted: true } };
+      return finish({ status: 202, body: { taskId: rec.taskId, status: "queued", accepted: true } });
     },
     [`POST ${BASE}/tasks/*/approve`]: (request: { url?: string; body?: string }) => {
       const id = String(request.url ?? "").split("/tasks/")[1]?.split("/")[0] ?? "";
+      const body = JSON.parse(request.body ?? "{}") as { decisions?: Record<string, boolean>; reason?: string };
+      const reason = body.reason ?? "";
       const rec = records.find((r) => r.taskId === id);
       if (rec) {
         rec.status = "succeeded";
         rec.finishedAt = 25000;
         delete rec.pendingApprovals;
-        rec.result = { ...(rec.result ?? {}), finalText: "已在 Mac 上完成操作。" };
+        rec.result = {
+          ...(rec.result ?? {}),
+          finalText: reason ? `已按你的修改意见退回重新规划：${reason}` : "已在 Mac 上完成操作。",
+        };
       }
+      pushAudit(reason ? `拒绝并附意见：${reason}` : "批准操作", reason ? "deny" : "allow", reason ? { reason } : {}, id);
       return { body: { taskId: id, status: "succeeded" } };
     },
   };
@@ -1767,4 +1899,270 @@ test("桌面：自选上桌席位限制 2–5 位且排除本机/代码专员，
   await app.press("id:composer-deliberate-seats-reset");
   await app.waitFor("text:选席位");
   expect(app.shows("id:composer-deliberate-seats-reset")).toBe(false);
+});
+
+// ------------------------------------------------------------------ 产品评审修复闭环（本轮新增）
+
+function roundtableSeed(): FakeRecord {
+  return {
+    taskId: "rt_seed",
+    status: "succeeded",
+    createdAt: 90000,
+    startedAt: 90000,
+    finishedAt: 91000,
+    spec: { messages: [{ role: "user", content: "派单和审批要不要拆成两个迭代？" }] },
+    result: { finalText: SAMPLE_FINAL },
+    deliberation: sampleDeliberation("派单和审批要不要拆成两个迭代？"),
+  };
+}
+
+test("桌面：开着圆桌开关说「以后……」会自动让位给规矩，按钮显示「记下」", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:composer-deliberate");
+  await app.press("id:composer-deliberate");
+  await app.type("id:dispatch", "以后翻译都保留术语");
+  await app.waitFor("role:button[记下]");
+  expect(app.shows("id:composer-special")).toBe(true);
+  await app.press("role:button[记下]");
+  await app.waitFor("text:记下了：翻译都保留术语。以后每次开工都会带上这条规矩。");
+});
+
+test("桌面：定时没听出几点时把服务端 400 原因摆在派活框上方，连接不误判离线", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:dispatch");
+  await app.type("id:dispatch", "每天早上整理一下桌面文件");
+  await app.waitFor("role:button[建自动化]");
+  await app.press("role:button[建自动化]");
+  await app.waitFor("id:dispatch-error");
+  expect(app.texts().some((t) => t.includes("没听出几点执行"))).toBe(true);
+  expect(app.shows(`text:未连接 superdesk（${BASE}）`)).toBe(false);
+});
+
+test("桌面：详情页「接着交代」带着 contextId 续派，不再从零开始", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:task-task_done");
+  await app.press("id:task-task_done");
+  await app.waitFor("id:followup-input");
+  await app.wheel("id:detail-scroll", { y: 1600 });
+  await app.type("id:followup-input", "把结论再压缩成一句话");
+  await app.press("id:followup-send");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "POST" && r.url.endsWith("/dispatch")));
+  const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  const last = JSON.parse(reqs[reqs.length - 1]?.body ?? "{}") as { task?: string; contextId?: string; source?: string };
+  expect(last.task).toBe("把结论再压缩成一句话");
+  expect(last.contextId).toBe("task_done");
+  expect(last.source).toBe("followup");
+});
+
+test("桌面：圆桌定稿卡可「按建议行动派活」与「再辩一轮」，都带 contextId 与原席位", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), waitingRecord(), roundtableSeed()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:task-rt_seed");
+  await app.press("id:task-rt_seed");
+  await app.waitFor("id:delib-dispatch-actions");
+  await app.wheel("id:detail-scroll", { y: 2200 });
+  await app.press("id:delib-dispatch-actions");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "POST" && r.url.endsWith("/dispatch")));
+  let reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  const first = JSON.parse(reqs[reqs.length - 1]?.body ?? "{}") as { task?: string; contextId?: string; source?: string };
+  expect(first.task ?? "").toContain("先做一键通过");
+  expect(first.contextId).toBe("rt_seed");
+  expect(first.source).toBe("followup");
+
+  await app.press("id:task-rt_seed");
+  await app.waitFor("id:delib-debate-more");
+  await app.wheel("id:detail-scroll", { y: 2200 });
+  await app.press("id:delib-debate-more");
+  await app.waitUntil(() => {
+    const rs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+    if (rs.length < 2) return false;
+    const last = JSON.parse(rs[rs.length - 1]?.body ?? "{}") as { source?: string };
+    return last.source === "roundtable-more";
+  });
+  reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  const second = JSON.parse(reqs[reqs.length - 1]?.body ?? "{}") as {
+    deliberate?: boolean;
+    botIds?: string[];
+    contextId?: string;
+  };
+  expect(second.deliberate).toBe(true);
+  expect(second.botIds).toEqual(["research", "writer", "translator"]);
+  expect(second.contextId).toBe("rt_seed");
+});
+
+test("桌面：审批卡支持「附修改意见退回」，拒绝原因随 approve 回传并落审计", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:reject-reason-toggle");
+  await app.press("id:reject-reason-toggle");
+  await app.waitFor("id:reject-reason-input");
+  await app.type("id:reject-reason-input", "先存草稿别直接发出去");
+  await app.press("id:reject-with-reason");
+  await app.waitFor("text:已按你的修改意见退回重新规划：先存草稿别直接发出去");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/approve"));
+  expect(req?.body).toContain('"reason":"先存草稿别直接发出去"');
+  expect(req?.body).toContain('"tu_click":false');
+});
+
+test("桌面：准则页展示权限分级与执行记录，撤销规矩记忆同步删掉专员规矩", async () => {
+  const bots = builtinBots().map((b) =>
+    b.id === "translator" ? { ...b, rules: [{ id: "rule_1", text: "翻译保留术语不要意译", createdAt: 1 }] } : b,
+  );
+  const { routes } = fakeSuperdesk({ bots });
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-governance");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:gov-memory");
+  await app.waitFor("id:memory-revoke-rule_translator_rule_1");
+  await app.press("id:memory-revoke-rule_translator_rule_1");
+  await app.waitFor("id:memory-revoke-rule_translator_rule_1", { state: "gone" });
+  await app.wheel("id:governance-scroll", { y: 600 });
+  await app.waitFor("text:撤销长期记忆：翻译保留术语不要意译");
+  expect(app.texts()).toContain("工具权限分级");
+  const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/memory/revoke"));
+  expect(req?.body).toBe(JSON.stringify({ key: "rule:translator:rule_1" }));
+});
+
+test("桌面：定时卡片点「上次结果」清掉筛选直达原任务详情", async () => {
+  const autoTask: FakeRecord = {
+    ...doneRecord(),
+    taskId: "task_auto_1",
+    createdAt: 50000,
+    source: "automation",
+    spec: { messages: [{ role: "user", content: "汇总今天的客户邮件" }] },
+    result: { finalText: "今日邮件汇总已完成（共 3 封）。" },
+  };
+  const { routes } = fakeSuperdesk({
+    records: [doneRecord(), autoTask, waitingRecord()],
+    automations: [
+      {
+        id: "auto_seed",
+        title: "晨报汇总",
+        botId: null,
+        schedule: { freq: "daily", hour: 9, minute: 0 },
+        human: "每天 09:00",
+        enabled: true,
+        createdAt: 1,
+        lastRunAt: 55000,
+        lastTaskId: "task_auto_1",
+        lastStatus: "succeeded",
+        nextRunAt: Date.now() + 3600_000,
+      },
+    ],
+  });
+  const app = await desktop(routes);
+  await app.waitFor("id:task-task_done");
+  await app.keyboard.press("mod+2");
+  await app.press("id:nav-automations");
+  await app.waitFor("id:automation-last-auto_seed");
+  await app.press("id:automation-last-auto_seed");
+  await app.waitFor("text:今日邮件汇总已完成（共 3 封）。");
+  expect(app.shows("id:task-task_auto_1")).toBe(true);
+});
+
+test("手机：管理页能删专员规矩和定时任务，底部双 Tab 切换自如", async () => {
+  const bots = builtinBots().map((b) =>
+    b.id === "translator" ? { ...b, rules: [{ id: "rule_1", text: "翻译保留术语不要意译", createdAt: 1 }] } : b,
+  );
+  const { routes } = fakeSuperdesk({
+    bots,
+    automations: [
+      {
+        id: "auto_m",
+        title: "晨报汇总",
+        botId: null,
+        schedule: { freq: "daily", hour: 9, minute: 0 },
+        human: "每天 09:00",
+        enabled: true,
+        createdAt: 1,
+        lastRunAt: null,
+        lastTaskId: null,
+        nextRunAt: Date.now() + 3600_000,
+      },
+    ],
+  });
+  const app = await phone(routes);
+  await app.waitFor("id:phone-nav-manage");
+  await app.press("id:phone-nav-manage");
+  await app.waitFor("id:phone-bot-rules-translator");
+  await app.press("id:phone-bot-rules-translator");
+  await app.waitFor("id:phone-rule-del-rule_1");
+  await app.press("id:phone-rule-del-rule_1");
+  await app.waitFor("text:翻译保留术语不要意译", { state: "gone" });
+  expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/bots/translator/rules/rule_1"))).toBe(true);
+
+  await app.press("id:phone-manage-seg-auto");
+  await app.waitFor("id:phone-auto-del-auto_m");
+  await app.press("id:phone-auto-del-auto_m");
+  await app.waitFor("id:phone-auto-del-auto_m", { state: "gone" });
+  expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/automations/auto_m"))).toBe(true);
+});
+
+test("手机：圆桌详情走完整圆桌面板不裸显 Markdown，底部可接着交代", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), roundtableSeed()] });
+  const app = await phone(routes);
+  await app.waitFor("id:phone-task-rt_seed");
+  await app.press("id:phone-task-rt_seed");
+  await app.waitFor("id:delib-panel");
+  expect(app.texts()).not.toContain("## 共识");
+  await app.waitFor("id:followup-input");
+  await app.type("id:followup-input", "把未决分歧浓缩成一句人话");
+  await app.press("id:followup-send");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "POST" && r.url.endsWith("/dispatch")));
+  const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  const last = JSON.parse(reqs[reqs.length - 1]?.body ?? "{}") as { contextId?: string; source?: string };
+  expect(last.contextId).toBe("rt_seed");
+  expect(last.source).toBe("followup");
+});
+
+test("手机：派活栏「圆桌」开关派活带上 deliberate", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await phone(routes);
+  await app.waitFor("id:phone-deliberate");
+  await app.press("id:phone-deliberate");
+  await app.type("id:dispatch", "新品首发该先内测还是直接公测？");
+  await app.press("role:button[派活]");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "POST" && r.url.endsWith("/dispatch")));
+  const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch"));
+  const last = JSON.parse(reqs[reqs.length - 1]?.body ?? "{}") as { deliberate?: boolean; task?: string };
+  expect(last.deliberate).toBe(true);
+  expect(last.task).toBe("新品首发该先内测还是直接公测？");
+});
+
+test("桌面：任务超过 30 条时「加载更早的任务」按 offset 拉下一页并去重合并", async () => {
+  const many = Array.from({ length: 35 }, (_, i) => {
+    const rec = doneRecord();
+    rec.taskId = `task_p_${i}`;
+    rec.createdAt = 1000 + i * 1000;
+    rec.spec = { messages: [{ role: "user", content: `第 ${i} 条任务` }] };
+    return rec;
+  });
+  const { routes } = fakeSuperdesk({ records: many });
+  const app = await desktop(routes);
+  await app.waitFor("id:task-task_p_34");
+  expect(app.shows("id:task-task_p_0")).toBe(false);
+  await app.waitFor("id:load-more-tasks");
+  await app.press("id:load-more-tasks");
+  await app.waitFor("id:task-task_p_0");
+  await app.waitFor("id:load-more-tasks", { state: "gone" });
+  const paged = app.requests().find((r) => r.method === "GET" && r.url.includes("/board?") && r.url.includes("offset=30"));
+  expect(paged !== undefined).toBe(true);
+});
+
+test("桌面：快速来回切侧栏视图，旧页面元素不残留", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-hive");
+  await app.press("id:nav-hive");
+  await app.press("id:nav-automations");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:gov-gateway");
+  expect(app.shows("text:HIVE · 蜂巢调度台")).toBe(false);
+  expect(app.shows("id:automation-input")).toBe(false);
+  await app.press("id:nav-hive");
+  await app.waitFor("text:HIVE · 蜂巢调度台");
+  expect(app.shows("id:gov-gateway")).toBe(false);
 });

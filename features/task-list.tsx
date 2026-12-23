@@ -6,6 +6,7 @@ import { ProgressiveBlur } from "../ui/blur";
 import { Icon } from "../ui/icon";
 import { springRise, waveDelay } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
+import { Button } from "../ui/button";
 import {
   approve,
   botById,
@@ -14,11 +15,14 @@ import {
   connection,
   elapsed,
   openTaskInDesktop,
+  hasMoreOlder,
+  loadOlderTasks,
   query,
   redispatch,
   reject,
   selectedId,
   selectedTask,
+  selectTask,
   summaryOf,
   tasks,
   view,
@@ -88,7 +92,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
         testID={`task-${task().id}`}
         onPress={() => {
           if (!selected()) hapticSelection();
-          selectedId.set(task().id);
+          selectTask(task().id);
         }}
         class={`w-full flex-row items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition-colors duration-150 ${
           selected() ? "bg-selected" : "hover:bg-secondary/70"
@@ -98,6 +102,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
           hue={bot()?.hue ?? 1}
           mood={botMood(task().botId)}
           name={bot()?.name}
+          botId={bot()?.id}
           size="sm"
         />
         <View class="min-w-0 flex-1 gap-1">
@@ -110,6 +115,11 @@ function TaskRow(props: { task: () => Task; index: number }) {
           <View class="flex-row items-center gap-1.5">
             <Text class="shrink-0 text-caption leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
             <Text class="shrink-0 text-caption leading-4 text-faint">·</Text>
+            <If when={task().source === "automation"}>
+              <View class="shrink-0 rounded bg-signal/10 px-1.5 py-px">
+                <Text class="text-[10px] font-medium leading-4 text-signal-ink">定时</Text>
+              </View>
+            </If>
             <Text
               class={`min-w-0 flex-1 truncate text-caption leading-4 ${task().state === "failed" ? "text-muted-foreground" : "text-faint"}`}
               style={{ numberOfLines: 1 }}
@@ -261,6 +271,11 @@ export function TaskList() {
             {(section) => <Section id={section().id} title={section().title} match={section().match} />}
           </Each>
           <Empty />
+          <If when={hasMoreOlder()}>
+            <View class="items-center pt-2">
+              <Button testID="load-more-tasks" label="加载更早的任务" variant="ghost" size="sm" onPress={() => void loadOlderTasks()} />
+            </View>
+          </If>
         </View>
       </Scroll>
       <ProgressiveBlur radius={14} height={26} edge="top" />

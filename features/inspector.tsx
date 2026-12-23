@@ -1,6 +1,6 @@
-import { createMotion, effect, Scroll, signal, Text, View } from "nsh";
+import { effect, Scroll, signal, Text, View } from "nsh";
 import type { ScrollRef } from "nsh";
-import { MenuButton } from "nsh/base";
+import { Input, MenuButton, Button as BaseButton } from "nsh/base";
 import type { MenuButtonItem } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
@@ -10,13 +10,17 @@ import { Kbd } from "../ui/kbd";
 import { PaperGrain } from "../ui/paper-grain";
 import { MONO } from "../ui/type";
 import { ProgressLine } from "../ui/progress";
-import { detailSpec, springRise, waveDelay } from "../ui/motion";
+import { springRise, waveDelay } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
 import { RoundtablePanel } from "./deliberation";
 import {
   approve,
   botById,
+  continueTask,
+  followUpError,
+  followUpSending,
+  rejectWithReason,
   botFilter,
   botMood,
   detailMode,
@@ -137,6 +141,8 @@ function Spec(props: { label: string; value: string }) {
 
 function ApprovalCard(props: { task: () => Task }) {
   const task = () => props.task();
+  const reasonOpen = signal(false);
+  const reasonText = signal("");
   const enter = springRise({ distance: 10 });
   return (
     <View
@@ -189,6 +195,82 @@ function ApprovalCard(props: { task: () => Task }) {
         <Button label="拒绝" variant="secondary" size="sm" onPress={() => reject(task().id)} />
         <Button label="批准" size="sm" onPress={() => approve(task().id)} />
       </View>
+
+      <If when={reasonOpen()} else={
+        <View class="flex-row justify-end">
+          <BaseButton testID="reject-reason-toggle" onPress={() => reasonOpen.set(true)} class="rounded-md px-1.5 py-0.5 hover:bg-secondary/60">
+            <Text class="text-caption text-muted-foreground">不想这么办？附修改意见退回</Text>
+          </BaseButton>
+        </View>
+      }>
+        <View class="gap-2 rounded-xl bg-card/80 p-3 border border-border/50">
+          <Input
+            testID="reject-reason-input"
+            value={reasonText()}
+            onChange={({ value }) => reasonText.set(value)}
+            placeholder="哪里不对、希望怎么改？模型续跑会读到这句意见"
+            class="h-9 bg-transparent text-small text-foreground placeholder:text-faint"
+          />
+          <View class="flex-row items-center justify-between">
+            <Text class="text-caption text-faint">退回后会以「拒绝原因」回传给模型重新规划，不是原地重试</Text>
+            <Button
+              testID="reject-with-reason"
+              label="按意见退回"
+              size="xs"
+              disabled={reasonText().trim().length === 0}
+              onPress={() => {
+                rejectWithReason(task().id, reasonText());
+                reasonText.set("");
+                reasonOpen.set(false);
+              }}
+            />
+          </View>
+        </View>
+      </If>
+    </View>
+  );
+}
+
+function FollowUpBar(props: { task: () => Task }) {
+  const text = signal("");
+  let lastId = "";
+  effect(() => {
+    const id = props.task().id;
+    if (id === lastId) return;
+    lastId = id;
+    text.set("");
+    followUpError.set(null);
+  });
+  const send = () => {
+    const q = text().trim();
+    if (!q || followUpSending()) return;
+    void continueTask(props.task(), q);
+  };
+  return (
+    <View testID="followup-bar" class="gap-2 rounded-2xl border border-border/70 bg-secondary/25 p-4">
+      <View class="flex-row items-baseline gap-2">
+        <Text class="text-small font-semibold text-foreground">接着交代</Text>
+        <Text class="min-w-0 flex-1 truncate text-caption text-muted-foreground">带着当前任务的前因与结果继续，不用重说背景</Text>
+      </View>
+      <View class="flex-row items-center gap-2">
+        <Input
+          testID="followup-input"
+          value={text()}
+          onChange={({ value }) => {
+            text.set(value);
+            if (followUpError() !== null) followUpError.set(null);
+          }}
+          onSubmit={send}
+          submitBehavior="submit"
+          returnKeyType="send"
+          placeholder="比如：把第二点再展开，改成给客户看的口吻…"
+          class="h-10 min-w-0 flex-1 rounded-xl border border-border/70 bg-card px-3 text-small text-foreground placeholder:text-faint"
+        />
+        <Button testID="followup-send" label={followUpSending() ? "派出中…" : "接着交代"} size="sm" disabled={followUpSending() || text().trim().length === 0} onPress={send} />
+      </View>
+      <If when={followUpError() !== null}>
+        <Text testID="followup-error" class="text-caption text-destructive">{followUpError() ?? ""}</Text>
+      </If>
     </View>
   );
 }
@@ -235,14 +317,14 @@ export function TaskDetail(props: { task: () => Task }) {
   };
   const hasResult = () => task().resultText !== null && task().resultText !== "";
 
-  const body = createMotion({ initial: { opacity: 0, translateY: 8 } });
+  // 入场只落位一次；切换任务不再把整屏打回 opacity 0 重播，避免旧内容淡出与列表行延迟叠出「元素停留」
+  const body = springRise({ distance: 8, preset: "snappy" });
   let lastId = "";
   effect(() => {
     const id = task().id;
     if (id === lastId) return;
     lastId = id;
     detailScroll()?.scrollTo({ y: 0, animated: false });
-    void body.play(detailSpec());
   });
 
   // 系统原生下拉菜单（macOS Menu.popup / iOS UIMenu），iOS 菜单项带 SF Symbols
@@ -307,7 +389,7 @@ export function TaskDetail(props: { task: () => Task }) {
               <View class="gap-6">
                 <View>
                   <View class="flex-row items-center gap-2">
-                    <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} name={bot()?.name} size="sm" />
+                    <BotAvatar hue={bot()?.hue ?? 1} mood={botMood(task().botId)} name={bot()?.name} botId={bot()?.id} size="sm" />
                     <Text class="shrink-0 text-small font-semibold text-foreground">{bot()?.name}</Text>
                     <Text class="truncate text-small text-muted-foreground">{bot()?.role}</Text>
                     <View class="flex-1" />
@@ -361,6 +443,10 @@ export function TaskDetail(props: { task: () => Task }) {
 
                 <If when={hasResult() && task().deliberation === undefined}>
                   <ResultSection task={task} copied={copied} onCopy={() => copyText(task().resultText ?? "")} />
+                </If>
+
+                <If when={task().deliberation === undefined || task().deliberation?.status === "succeeded"}>
+                  <FollowUpBar task={task} />
                 </If>
               </View>
             </If>

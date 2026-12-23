@@ -74,21 +74,54 @@ const APNGS: Record<RoleKey, Record<BotMood, ImageAsset>> = {
 
 const FALLBACK_ROLES: RoleKey[] = ["bot", "research", "writer", "ops", "coder", "translator"];
 
-function roleOf(name: string | undefined, hue: number): RoleKey {
-  const n = name ?? "";
-  if (n.includes("助")) return "router";
-  if (n.includes("研") || n.includes("核") || n.includes("查") || n.includes("选")) return "research";
-  if (n.includes("墨") || n.includes("写") || n.includes("润")) return "writer";
-  if (n.includes("操")) return "ops";
-  if (n.includes("码") || n.includes("测")) return "coder";
-  if (n.includes("翻") || n.includes("译") || n.includes("审") || n.includes("术")) return "translator";
-  return FALLBACK_ROLES[Math.abs(Math.round(hue || 0)) % FALLBACK_ROLES.length] ?? "bot";
+const BUILTIN_ID_ROLE: Record<string, RoleKey> = {
+  assistant: "router",
+  research: "research",
+  writer: "writer",
+  ops: "ops",
+  coder: "coder",
+  translator: "translator",
+};
+
+const BUILTIN_NAME_ROLE: Record<string, RoleKey> = {
+  小助: "router",
+  小研: "research",
+  小墨: "writer",
+  小操: "ops",
+  小码: "coder",
+  小翻: "translator",
+};
+
+/** 非内置专员的专属色环配色（低饱和天然矿色，不抢毛绒玩偶主体） */
+const IDENTITY_COLORS = ["#c46b4b", "#4b7f8c", "#6d6ac4", "#b05c88", "#b5893a", "#4f8a68"];
+
+function hashKey(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+function identityOf(botId: string | undefined, name: string | undefined, hue: number): { role: RoleKey; custom: boolean; color: string } {
+  const key = (botId && botId.trim()) || (name ?? "");
+  const byId = botId ? BUILTIN_ID_ROLE[botId] : undefined;
+  const byName = name ? BUILTIN_NAME_ROLE[name] : undefined;
+  if (byId || byName) {
+    return { role: (byId ?? byName) as RoleKey, custom: false, color: IDENTITY_COLORS[hashKey(key) % IDENTITY_COLORS.length] };
+  }
+  const h = hashKey(key || String(hue));
+  return {
+    role: FALLBACK_ROLES[h % FALLBACK_ROLES.length] ?? "bot",
+    custom: true,
+    color: IDENTITY_COLORS[h % IDENTITY_COLORS.length],
+  };
 }
 
 export function BotAvatar(props: {
   hue: number;
   mood: BotMood;
   name?: string;
+  /** 传了 botId 时优先按专员 id 精确识别造型与专属色环，避免「小核/小选」按名字串脸 */
+  botId?: string;
   size?: AvatarSize;
   surface?: AvatarSurface;
   /** 需要非标准尺寸时（如 BrandMark 30px）直接指定像素边长 */
@@ -96,7 +129,8 @@ export function BotAvatar(props: {
 }) {
   const size = () => props.size ?? "md";
   const px = () => props.pixelSize ?? PX[size()];
-  const role = () => roleOf(props.name, props.hue);
+  const ident = () => identityOf(props.botId, props.name, props.hue);
+  const role = () => ident().role;
   const mood = () => (APNGS[role()][props.mood] !== undefined ? props.mood : "idle");
   const src = () => APNGS[role()][mood()];
 
@@ -117,6 +151,19 @@ export function BotAvatar(props: {
         filter: `drop-shadow(0 ${Math.max(2, Math.round(px() * 0.09))}px ${Math.max(4, Math.round(px() * 0.16))}px rgba(18, 34, 29, 0.14))`,
       }}
     >
+      <If when={ident().custom}>
+        <View
+          class="absolute rounded-full"
+          style={{
+            width: px() * 0.82,
+            height: px() * 0.82,
+            borderRadius: px(),
+            backgroundColor: `${ident().color}14`,
+            borderWidth: 1.5,
+            borderColor: `${ident().color}66`,
+          }}
+        />
+      </If>
       <Image src={src()} style={{ width: px(), height: px() }} />
       <If when={dot() !== ""}>
         <View

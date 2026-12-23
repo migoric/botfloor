@@ -91,7 +91,7 @@ function BotCard(props: { bot: () => HiveBotDto; index: number }) {
         }}
       >
         <View class="flex-row items-start justify-between">
-          <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size="lg" />
+          <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} botId={bot().id} size="lg" />
           <View class="flex-row items-center gap-1 pt-1">
             <View class={`size-1.5 rounded-full ${bot().status === "idle" ? "bg-faint/50" : STATUS_DOT[bot().status]}`} />
             <Text class={`text-caption ${bot().status === "idle" ? "text-faint" : STATUS_TEXT[bot().status]}`}>{statusLabel()}</Text>
@@ -112,7 +112,9 @@ function BotCard(props: { bot: () => HiveBotDto; index: number }) {
 
         <View class="flex-row items-center justify-between border-t border-border/60 pt-2">
           <Text class="text-caption text-faint">独立上下文</Text>
-          <Text class="text-caption tabular-nums text-faint">{`经手 ${bot().stats.total}`}</Text>
+          <Text class={`text-caption tabular-nums ${bot().stats.failed > 0 ? "text-muted-foreground" : "text-faint"}`}>
+            {bot().stats.total > 0 ? `完成 ${bot().stats.done}/${bot().stats.total}` : "还没接过活"}
+          </Text>
         </View>
       </BaseButton>
     </View>
@@ -168,7 +170,7 @@ function TaskLine(props: { task: () => Task; showBot?: boolean }) {
       class="w-full flex-row items-center gap-2.5 rounded-xl border border-border/50 bg-background/50 px-3 py-2 transition-colors duration-150 hover:bg-secondary/60 active:bg-selected"
     >
       <If when={props.showBot !== false}>
-        <BotAvatar hue={bot()?.hue ?? 1} mood={waiting() ? "waiting" : "idle"} name={bot()?.name} size="sm" />
+        <BotAvatar hue={bot()?.hue ?? 1} mood={waiting() ? "waiting" : "idle"} name={bot()?.name} botId={bot()?.id} size="sm" />
       </If>
       <View class="min-w-0 flex-1 gap-1">
         <Text class="truncate text-small font-medium leading-[1.45] text-foreground" style={{ numberOfLines: 1 }}>
@@ -223,7 +225,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
       </View>
 
       <View class="flex-row items-center gap-3 py-1">
-        <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} size="lg" />
+        <BotAvatar hue={bot().hue} mood={moodOf(bot())} name={bot().name} botId={bot().id} size="lg" />
         <View class="min-w-0 flex-1 gap-1">
           <Text class="truncate text-title font-semibold leading-7 tracking-[-0.02em] text-foreground">
             {bot().name}
@@ -232,8 +234,8 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
             <Text class="text-small text-muted-foreground">{bot().role}</Text>
             <Text class="text-caption text-faint">·</Text>
             <View class={`size-1.5 rounded-full ${bot().kind === "router" ? "bg-signal" : STATUS_DOT[bot().status]}`} />
-            <Text class={`text-small ${bot().kind === "router" && bot().status === "idle" ? "text-signal-ink" : STATUS_TEXT[bot().status]}`}>
-              {bot().kind === "router" && bot().status === "idle" ? "待命" : STATUS_LABEL[bot().status]}
+            <Text class={`text-small ${STATUS_TEXT[bot().status]}`}>
+              {STATUS_LABEL[bot().status]}
             </Text>
           </View>
         </View>
@@ -293,21 +295,24 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
             </Text>
           </View>
           <If when={bot().canCall.length > 0}>
-            <View class="flex-row items-center gap-2">
-              <Text class="w-[52px] shrink-0 text-caption text-faint">可以调用</Text>
-              <View class="min-w-0 flex-1 flex-row flex-wrap gap-1">
-                <Each of={bot().canCall} key={(id) => id}>
-                  {(id) => (
-                    <BaseButton
-                      testID={`can-call-${id()}`}
-                      onPress={() => focusHiveBot(id())}
-                      class="h-6 flex-row items-center rounded-full bg-card px-2 transition-colors duration-150 hover:bg-accent"
-                    >
-                      <Text class="text-caption font-medium text-foreground">{botById(id())?.name ?? id()}</Text>
-                    </BaseButton>
-                  )}
-                </Each>
+            <View class="gap-1.5">
+              <View class="flex-row items-center gap-2">
+                <Text class="w-[52px] shrink-0 text-caption text-faint">协作搭档</Text>
+                <View class="min-w-0 flex-1 flex-row flex-wrap gap-1">
+                  <Each of={bot().canCall} key={(id) => id}>
+                    {(id) => (
+                      <BaseButton
+                        testID={`can-call-${id()}`}
+                        onPress={() => focusHiveBot(id())}
+                        class="h-6 flex-row items-center rounded-full bg-card px-2 transition-colors duration-150 hover:bg-accent"
+                      >
+                        <Text class="text-caption font-medium text-foreground">{botById(id())?.name ?? id()}</Text>
+                      </BaseButton>
+                    )}
+                  </Each>
+                </View>
               </View>
+              <Text class="text-caption leading-snug text-faint">日常任务由小助统一调度分派，点名字可查看搭档档案。</Text>
             </View>
           </If>
         </View>
