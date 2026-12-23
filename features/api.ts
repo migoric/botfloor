@@ -248,6 +248,25 @@ export interface CoderDto {
   note?: string;
 }
 
+/** 密钥状态（服务端只回脱敏尾号，永不回完整明文）：saved=界面保存在本机，env=来自环境变量 */
+export interface CoderCredentialStatusDto {
+  configured: boolean;
+  source: "saved" | "env" | null;
+  preview: string | null;
+  baseUrl: string | null;
+  model: string;
+}
+
+export interface CoderCredentialsDto {
+  deepseek: CoderCredentialStatusDto;
+  kimi: CoderCredentialStatusDto;
+}
+
+export interface CodersPayload {
+  coders: CoderDto[];
+  credentials: CoderCredentialsDto | null;
+}
+
 async function errorText(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: string };
@@ -480,11 +499,38 @@ export async function deleteAutomation(id: string): Promise<void> {
   if (!res.ok) throw await httpError(res);
 }
 
-export async function fetchCoders(): Promise<CoderDto[]> {
+export async function fetchCoders(): Promise<CodersPayload> {
   const res = await fetch(`${API_BASE}/coders`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
-  const body = (await res.json()) as { coders: CoderDto[] };
-  return body.coders;
+  const body = (await res.json()) as { coders: CoderDto[]; credentials?: CoderCredentialsDto };
+  return { coders: body.coders ?? [], credentials: body.credentials ?? null };
+}
+
+/** 保存 DeepSeek / Kimi 的 API 密钥（apiKey 留空表示只改模型/接口地址、沿用已存密钥）；保存即生效 */
+export async function postCoderCredential(input: {
+  engine: "deepseek" | "kimi";
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+}): Promise<CodersPayload> {
+  const res = await fetch(`${API_BASE}/coders/credentials`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { credentials?: CoderCredentialsDto; coders?: CoderDto[] };
+  return { coders: body.coders ?? [], credentials: body.credentials ?? null };
+}
+
+export async function deleteCoderCredential(engine: "deepseek" | "kimi"): Promise<CodersPayload> {
+  const res = await fetch(`${API_BASE}/coders/credentials/${encodeURIComponent(engine)}`, {
+    method: "DELETE",
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { credentials?: CoderCredentialsDto; coders?: CoderDto[] };
+  return { coders: body.coders ?? [], credentials: body.credentials ?? null };
 }
 
 /** 蜂巢投影：专员状态 / 技能 / 工具 / 统计（老服务没有这个端点时由 store 本地兜底） */

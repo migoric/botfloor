@@ -7,6 +7,7 @@ import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import { StatusBadge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
+import { MarkdownBody } from "../ui/markdown";
 import { PaperGrain } from "../ui/paper-grain";
 import { MONO } from "../ui/type";
 import { ProgressLine } from "../ui/progress";
@@ -294,7 +295,7 @@ function ResultSection(props: { task: () => Task; copied: () => boolean; onCopy:
           onPress={props.onCopy}
         />
       </View>
-      <Text class="text-[14px] leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
+      <MarkdownBody text={task().resultText} />
       <View class="flex-row items-center gap-2 pt-1">
         <Text class="min-w-0 flex-1 truncate text-caption text-muted-foreground">
           {`由 ${bot()?.name ?? "助手"} 生成 · ${formatClock(task().finishedAt ?? task().createdAt)}`}

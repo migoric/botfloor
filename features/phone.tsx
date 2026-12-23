@@ -9,6 +9,7 @@ import { Icon } from "../ui/icon";
 import { riseIn, springRise, waveDelay } from "../ui/motion";
 import { glassStyle, hapticSelection } from "../ui/native";
 import { ProgressLine } from "../ui/progress";
+import { MarkdownBody } from "../ui/markdown";
 import {
   approve,
   auditData,
@@ -394,7 +395,7 @@ function PhoneDetail(props: { task: () => Task }) {
               <View class="gap-2">
                 <View class="h-px bg-border" />
                 <Text class="text-xs font-medium text-faint">结果</Text>
-                <Text class="text-body leading-[1.85] text-foreground">{task().resultText ?? ""}</Text>
+                <MarkdownBody text={task().resultText} class="w-full text-body text-foreground" />
               </View>
             </If>
 

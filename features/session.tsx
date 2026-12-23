@@ -3,6 +3,7 @@ import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { StatusBadge } from "../ui/badge";
 import { MONO } from "../ui/type";
+import { MarkdownBody } from "../ui/markdown";
 import { SETTLE } from "../ui/atmosphere";
 import { enterSpec, riseIn, waveDelay } from "../ui/motion";
 import { glassStyle, hapticSelection } from "../ui/native";
@@ -336,11 +337,10 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
                     </Text>
                   }
                 >
-                  <Text
-                    class={`text-small leading-[1.85] ${failed() ? "text-failed" : "text-foreground"}`}
-                  >
-                    {session().report ?? ""}
-                  </Text>
+                  <MarkdownBody
+                    text={session().report}
+                    class={`w-full text-small ${failed() ? "text-failed" : "text-foreground"}`}
+                  />
                 </If>
               </View>
             </View>
@@ -438,9 +438,7 @@ function ReplyCard(props: { task: () => Task }) {
         </View>
       </View>
       <View class="px-4 pb-4 pt-3">
-        <Text class="text-body leading-[1.8] text-foreground">
-          {task().resultText ?? ""}
-        </Text>
+        <MarkdownBody text={task().resultText} class="w-full text-body text-foreground" />
       </View>
       <View class="flex-row items-center gap-2 border-t border-border/60 bg-secondary/45 px-4 py-2.5">
         <Text class="min-w-0 flex-1 truncate text-caption text-muted-foreground">

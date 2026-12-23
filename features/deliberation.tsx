@@ -2,6 +2,7 @@ import { Text, View } from "nsh";
 import type { DeliberationRoundDto, DeliberationSpeechDto } from "./api";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
+import { MarkdownBody } from "../ui/markdown";
 import { springRise } from "../ui/motion";
 import { copyText, copied } from "./session";
 import { continueTask, followUpError, followUpSending, type BotMood, type Task } from "./store";
@@ -78,7 +79,7 @@ function SpeechCard(props: { speech: () => DeliberationSpeechDto }) {
           </If>
         }
       >
-        <Text class="text-[14px] leading-[1.85] text-foreground">{s().text ?? ""}</Text>
+        <MarkdownBody text={s().text} />
       </If>
     </View>
   );
@@ -145,7 +146,7 @@ function FinalCard(props: { text: () => string; task: () => Task }) {
           {(row) => (
             <View class="gap-1.5">
               {row().title ? <Text class="text-small font-semibold text-signal-ink">{row().title}</Text> : null}
-              <Text class="text-[14px] leading-[1.85] text-foreground">{row().body.trim()}</Text>
+              <MarkdownBody text={row().body.trim()} />
             </View>
           )}
         </Each>

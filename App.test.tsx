@@ -541,6 +541,32 @@ function fakeSuperdesk(seed?: {
     };
   };
 
+  const savedKeys: { deepseek: { apiKey: string; model: string; baseUrl: string } | null; kimi: { apiKey: string; model: string; baseUrl: string } | null } = {
+    deepseek: null,
+    kimi: null,
+  };
+  const maskFakeKey = (k: string) => (k.length <= 4 ? "••••" : `••••${k.slice(-4)}`);
+  const credDto = (id: "deepseek" | "kimi", fallbackModel: string, defaultBase: string) => {
+    const s = savedKeys[id];
+    return {
+      configured: s !== null,
+      source: s ? ("saved" as const) : null,
+      preview: s ? maskFakeKey(s.apiKey) : null,
+      model: s?.model || coderList.find((c) => c.id === id)?.model || fallbackModel,
+      baseUrl: s?.baseUrl || defaultBase,
+    };
+  };
+  const credsDto = () => ({
+    deepseek: credDto("deepseek", "deepseek-chat", "https://api.deepseek.com"),
+    kimi: credDto("kimi", "kimi-k2.5", "https://agent-gw.kimi.com/coding/"),
+  });
+  const upsertApiCoder = (id: "deepseek" | "kimi", label: string, model: string, ready: boolean) => {
+    const idx = coderList.findIndex((c) => c.id === id);
+    const next: FakeCoder = { id, label, kind: "api", model, bin: "", available: true, version: model, ready };
+    if (idx >= 0) coderList[idx] = next;
+    else coderList.push(next);
+  };
+
   const routes = {
     [`GET ${BASE}/board`]: () => {
       const b = board();
@@ -635,7 +661,25 @@ function fakeSuperdesk(seed?: {
         })),
       },
     }),
-    [`GET ${BASE}/coders`]: () => ({ body: { coders: coderList } }),
+    [`GET ${BASE}/coders`]: () => ({ body: { coders: coderList, credentials: credsDto() } }),
+    [`POST ${BASE}/coders/credentials`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { engine?: string; apiKey?: string; model?: string; baseUrl?: string };
+      if (body.engine !== "deepseek" && body.engine !== "kimi") {
+        return { status: 400, body: { error: "engine 必须是 deepseek 或 kimi" } };
+      }
+      const id = body.engine;
+      const key = (body.apiKey ?? "").trim() || savedKeys[id]?.apiKey || "";
+      if (!key) return { status: 400, body: { error: "请填写 API Key 后再保存" } };
+      savedKeys[id] = { apiKey: key, model: (body.model ?? "").trim(), baseUrl: (body.baseUrl ?? "").trim() };
+      upsertApiCoder(id, id === "deepseek" ? "DeepSeek" : "Kimi Code", savedKeys[id].model || (id === "deepseek" ? "deepseek-chat" : "kimi-k2.5"), true);
+      return { status: 200, body: { ok: true, credentials: credsDto(), coders: coderList } };
+    },
+    [`DELETE ${BASE}/coders/credentials/*`]: (request: { url?: string }) => {
+      const id = (request.url ?? "").split("/").pop() === "kimi" ? "kimi" : "deepseek";
+      savedKeys[id] = null;
+      upsertApiCoder(id, id === "deepseek" ? "DeepSeek" : "Kimi Code", id === "deepseek" ? "deepseek-chat" : "kimi-k2.5", false);
+      return { status: 200, body: { ok: true, credentials: credsDto(), coders: coderList } };
+    },
     [`POST ${BASE}/bots`]: (request: { body?: string }) => {
       const body = JSON.parse(request.body ?? "{}") as {
         name?: string;
@@ -2415,4 +2459,59 @@ test("桌面：多引擎 coderHint——所有编程引擎都没就绪时给出�
   const { routes: r2 } = fakeSuperdesk({ coders: codexNoLogin });
   const app2 = await desktop(r2);
   await app2.waitFor("text:Codex 未登录");
+});
+
+test("桌面：结果区 Markdown 原生渲染——加粗、行内代码与代码块不再裸显 ** 和反引号", async () => {
+  const rec = doneRecord();
+  rec.result = {
+    ...(rec.result ?? {}),
+    finalText: "已完成 ✅\n\n- **引擎**：Kimi Code（内置编程 Agent）\n- 验证命令：`cat hello.txt`\n\n```ts\nconst answer = 42;\n```",
+  };
+  const { routes } = fakeSuperdesk({ records: [rec] });
+  const app = await desktop(routes);
+  await app.waitFor("text:已完成 ✅");
+  await app.press("id:task-task_done");
+  await new Promise((r) => setTimeout(r, 1200));
+  const texts = app.texts();
+  // 不再把带 ** 或反引号的原始 Markdown 字符串整段塞进 Text
+  expect(texts.some((t) => t.includes("**引擎**"))).toBe(false);
+  expect(texts.some((t) => t.includes("```"))).toBe(false);
+  expect(texts.some((t) => t.includes("`cat hello.txt`"))).toBe(false);
+  // 渲染出的内容文本仍然存在（加粗词、代码块代码行）
+  expect(texts.some((t) => t.includes("引擎") && !t.includes("*"))).toBe(true);
+  expect(texts.some((t) => t.includes("const answer = 42"))).toBe(true);
+});
+
+test("桌面：准则页编程引擎卡可配置 DeepSeek 密钥（脱敏回显不泄露明文），清除后立即恢复未就绪", async () => {
+  const dsCoder = {
+    id: "deepseek", label: "DeepSeek", kind: "api" as const, model: "deepseek-chat", bin: "", available: true, version: "deepseek-chat", ready: false,
+    note: "未配置 DEEPSEEK_API_KEY",
+  };
+  const { routes } = fakeSuperdesk({ coders: [readyClaude(), dsCoder] });
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-governance");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:coder-key-open-deepseek");
+  await app.press("id:coder-key-open-deepseek");
+  await app.waitFor("text:配置 DeepSeek 密钥");
+
+  // 空密钥点保存：本地校验提示，不发请求
+  await app.press("id:coder-key-save");
+  await app.waitFor("text:请粘贴 API Key 后再保存");
+  expect(app.requests().some((r) => r.method === "POST" && r.url.endsWith("/coders/credentials"))).toBe(false);
+
+  const SECRET = "sk-deepseek-live-9876543210abcd";
+  await app.type("id:coder-key-input", SECRET);
+  await app.press("id:coder-key-save");
+  await app.waitFor("text:本机已存密钥 ••••abcd · 对所有指定该引擎的编程任务立即生效");
+
+  const savedReq = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/coders/credentials"));
+  expect(savedReq !== undefined).toBe(true);
+  expect(JSON.parse(savedReq?.body ?? "{}")).toMatchObject({ engine: "deepseek", apiKey: SECRET });
+  expect(app.texts().some((t) => t.includes(SECRET))).toBe(false);
+
+  await app.press("id:coder-key-clear-deepseek");
+  await new Promise((r) => setTimeout(r, 500));
+  expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/coders/credentials/deepseek"))).toBe(true);
+  await app.waitFor("id:coder-key-open-deepseek");
 });

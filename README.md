@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 72 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 74 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -439,6 +439,20 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **多引擎 `coderHint()` 状态提示**：拉 `GET /coders`（`CoderDto` 新增 `kind?: "cli"|"api"`、`model?: string`）——任一引擎 `ready` 即返回 `null`（侧栏不再误报 Claude 缺失）；全部未就绪时，若 Claude 已装未登录提示 `Claude Code 未登录`、Codex 已装未登录提示 `Codex 未登录`，否则提示 `未配置可用的编程引擎（可配 Kimi/DeepSeek Key）`；`engine` 点名 Codex 且未就绪时明确提示 Codex 原因。
 - **目录放权同步升级**：放权对象改为 `code_agent`（文案「编程 Agent 改代码跑命令」，明确说明对 Claude Code / Codex / Kimi / DeepSeek 生效），组件改名 `CodeDirTrustCard`、放权函数改名 `requestCodeCwdToggle` / `confirmCodeCwdEnable`，testID 改为 `trust-code-expand` / `trust-code-dirs` / `trust-toggle-code_agent`；接口同时兼容读 `codeCwds`（前端读取 `trust.codeCwds`）。老配置由后端从 `claudeCodeCwds` 无损迁移。
 - **真机与线上 E2E 验收**：后端重启加载多引擎后，`GET /coders` 返回 4 引擎（本机未装 claude/codex，Kimi 凭现有 `KIMI_API_KEY` 就绪，DeepSeek 提示缺 `DEEPSEEK_API_KEY`）。在临时目录 `superbot-e2e-tmp` 开启 `code_agent` 目录放权并派「用 Kimi 新建 hello-superbot.txt 并 cat 验证」：Router 调 `code_agent`（`engine:"kimi"`），`trust-policy` 自动批准（审计 `decidedBy:"trust-policy"`），17s 完成且磁盘文件内容精确一致（结果如实写明 `引擎：Kimi（kimi-k2.5 内置编程 Agent）`）。验收后已收回放权（线上 `autoApprove: []`、`codeCwds: []`）、删除临时目录，并重新打包安装 `/Applications/SuperBot.app`。
+
+## v40「原生 Markdown 正文渲染 + 编程引擎密钥界面配置」
+
+之前结果区、会话回报和圆桌发言都用纯 `<Text>` 直出模型原文，导致 `**加粗**`、`` `代码` ``、```` ``` ```` 代码围栏原样裸显。同时把 DeepSeek / Kimi 的密钥配置做进了界面，不用再改环境变量重启后端。`nsh check .` 0 错、`nsh test .` **74/74 通过**（v39 的 72 条基础上新增 2 条）。
+
+- **统一原生 Markdown 组件 `ui/markdown.tsx`（`MarkdownBody`）**：
+  - 直接委托 `nsh/base` 的原生 `TextView`（官方即为 AI 回复设计）：标题、列表、加粗、行内代码、代码块（语法着色 + 右上角一键复制 `codeBlockActions={[{ id: "copy" }]}`）、引用、GFM 表格、链接全部原生排版，并跟随主题 token 着色；开启 `selectable` 支持长按/拖选复制。
+  - 参数 `options={{ preserveLineBreaks: true, html: false }}`：保留模型回复的单换行不被并成一段；关闭 HTML 解析，避免代码或路径里的 `<div>` / `<path>` 被当标签吞掉；按部件 `classes` 微调行高与字号。
+  - 替换位置：详情「文档」结果卡（`inspector.tsx`）、会话结果卡与 delegate 回报（`session.tsx`）、圆桌每位专员发言正文与小助定稿各节正文（`deliberation.tsx`，「共识 / 分歧与取舍 / 建议行动」节标题仍单独保留为标题控件）、手机端结果卡（`phone.tsx`）。**工具 stdout、审批参数与命令预览、错误栈仍走等宽纯 `<Text>`**，避免日志、diff 里的 `*` / `#` 被 Markdown 误解析。
+- **DeepSeek / Kimi 密钥界面配置（后端 `src/coder-credentials.ts` + 前端准则页「编程引擎」卡）**：
+  - 后端新增 `POST /coders/credentials` 与 `DELETE /coders/credentials/:engine`，并在 `GET /coders` 返回 `credentials` 脱敏状态：密钥落盘 `coder-keys.json`（0600 权限、tmp+rename 原子写），HTTP 响应与审计**只回 `••••尾4位`** 绝不回明文；保存即写 `process.env` 并 `resetCoderCache()` 立即生效无需重启；清除时只删本机保存项并精确恢复进程原环境变量（不覆盖用户 shell 环境变量提供的 Key，清除界面保存的 Kimi Key 后自动回退环境变量 Kimi）。
+  - 前端 `features/governance.tsx` 顶部新增「编程引擎」卡（打开准则页调 `refreshCodersNow()` 即时拉最新状态，不受 30s 慢轮询节流影响）：四行分别显示状态点、`本机 CLI / 内置 Agent` 标签、模型、就绪状态与密钥来源（`本机已存密钥 ••••xxxx` / `环境变量密钥`）。API 引擎右侧有「配置密钥 / 更换密钥」按钮，`source === "saved"` 时显示「清除」。
+  - 原生 `Dialog` + `Input masked` 密码遮罩弹窗（`CoderKeyDialog`）：密钥框**永不预填脱敏预览**，支持选填模型与 Base URL；已存密钥时密钥框留空可只改模型/地址。保存成功后直接用接口返回的最新 `coders` 和 `credentials` 更新界面；空 Key 本地校验不发请求，400 原因红字显示在弹窗内。
+  - 测试：`App.test.tsx` 桩补齐有状态的密钥保存/清除路由，新增 2 条用例验证 Markdown 渲染后不残留 `**` / 反引号而正文与代码块文字仍在，以及 DeepSeek 密钥空值拦截→保存脱敏回显且不泄露明文→清除恢复全流程。后端 `npm run verify` **85/85**（含 5 条密钥接口闭环）。
 
 ## v35「苹果原生效果全面落地」—— Liquid Glass、AppKit 材质、系统菜单、Haptics、原生弹簧与 GPU Shader
 
