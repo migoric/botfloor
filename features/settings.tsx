@@ -8,6 +8,11 @@ import { Kbd } from "../ui/kbd";
 import { MONO } from "../ui/type";
 import { riseIn } from "../ui/motion";
 import {
+  sendTestNotification,
+  settingsHydrated,
+  type TestNotificationResult,
+} from "./store";
+import {
   closeCoderKeyDialog,
   closeSettings,
   coderCredentials,
@@ -121,7 +126,9 @@ function CodeDefaultsCard() {
           <Text class="text-body font-semibold text-foreground">默认编程参数</Text>
           <Text class="text-caption text-muted-foreground">自动保存到 superdesk，重开 App 沿用；小助仍按任务内容与放权规则执行</Text>
         </View>
-        <Text class="shrink-0 text-caption text-faint">{codeDefaultsSaving() ? "保存中…" : "已自动保存"}</Text>
+        <Text class={`shrink-0 text-caption ${codeDefaultsError() !== null ? "font-medium text-destructive" : "text-faint"}`}>
+          {codeDefaultsSaving() ? "保存中…" : codeDefaultsError() !== null ? "保存失败" : settingsHydrated() ? "已自动保存" : "读取中…"}
+        </Text>
         <If when={codeSummaryLabel() !== null}>
           <BaseButton
             testID="code-reset-defaults"
@@ -378,6 +385,24 @@ const SHORTCUTS: Array<{ label: string; keys: string }> = [
 function GeneralTab() {
   const notifPerm = signal("unknown");
   const syncing = signal(false);
+  const testState = signal<"" | "sending" | TestNotificationResult>("");
+
+  const testFeedback = () => {
+    switch (testState()) {
+      case "sending":
+        return "正在发送测试横幅…";
+      case "sent":
+        return "已发出测试横幅，请留意屏幕右上角（若被专注模式收纳，可在系统通知中心查看）。";
+      case "denied":
+        return "系统通知权限未开启，测试横幅发不出来；点右侧按钮开启后再试。";
+      case "unsupported":
+        return "当前运行环境不支持系统横幅通知。";
+      case "failed":
+        return "测试横幅发送失败，请确认应用已签名安装后重试。";
+      default:
+        return "";
+    }
+  };
 
   const refreshNotif = async () => {
     try {
@@ -455,7 +480,9 @@ function GeneralTab() {
             <Text class="text-body font-semibold text-foreground">系统通知</Text>
             <Text class="text-caption text-muted-foreground">横幅提醒偏好自动保存到 superdesk，重开 App 沿用</Text>
           </View>
-          <Text class="text-caption text-faint">{notificationPrefsSaving() ? "保存中…" : "已自动保存"}</Text>
+          <Text class={`text-caption ${notificationPrefsError() !== null ? "font-medium text-destructive" : "text-faint"}`}>
+            {notificationPrefsSaving() ? "保存中…" : notificationPrefsError() !== null ? "保存失败" : settingsHydrated() ? "已自动保存" : "读取中…"}
+          </Text>
         </View>
 
         <View class="flex-row items-center gap-3 rounded-xl bg-background/50 px-3 py-2.5">
@@ -484,9 +511,23 @@ function GeneralTab() {
           </View>
         </View>
 
-        <View class="flex-row items-center gap-2.5 border-t border-border/50 pt-2.5">
+        <View class="flex-row items-center gap-2 border-t border-border/50 pt-2.5">
           <Text class="min-w-0 flex-1 text-caption text-muted-foreground">macOS 系统权限：{permLabel()}</Text>
-          <If when={notifPerm() === "denied"} else={
+          <Button
+            testID="settings-notif-test"
+            label={testState() === "sending" ? "发送中…" : "测试通知"}
+            variant="primary"
+            size="sm"
+            disabled={testState() === "sending"}
+            onPress={() => {
+              testState.set("sending");
+              void sendTestNotification().then((r) => {
+                testState.set(r);
+                void refreshNotif();
+              });
+            }}
+          />
+          <If when={notifPerm() === "default"}>
             <Button
               testID="settings-notif-request"
               label="授权通知"
@@ -496,10 +537,11 @@ function GeneralTab() {
                 void Notifications.requestPermission().then(() => refreshNotif()).catch(() => {});
               }}
             />
-          }>
+          </If>
+          <If when={notifPerm() === "denied" || notifPerm() === "granted"}>
             <Button
               testID="settings-notif-open"
-              label="去系统设置开启"
+              label={notifPerm() === "granted" ? "系统通知设置" : "去系统设置开启"}
               variant="secondary"
               size="sm"
               onPress={() => {
@@ -508,6 +550,11 @@ function GeneralTab() {
             />
           </If>
         </View>
+        <If when={testState() !== ""}>
+          <Text testID="notif-test-feedback" class={`text-caption leading-snug ${testState() === "sent" || testState() === "sending" ? "text-signal-ink" : "text-muted-foreground"}`}>
+            {testFeedback()}
+          </Text>
+        </If>
         <If when={notificationPrefsError() !== null}>
           <Text testID="notification-prefs-error" class="text-caption text-destructive">{notificationPrefsError() ?? ""}</Text>
         </If>

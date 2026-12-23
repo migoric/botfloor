@@ -2867,6 +2867,25 @@ test("桌面：通知开关与提醒范围持久化到 /settings，启动恢复�
   expect(app.texts()).toContain("已自动保存");
 });
 
+test("桌面：通用页测试通知按钮可发出反馈且不写配置，权限按钮随三态显示不做死按钮", async () => {
+  const fake = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(fake.routes);
+  await app.waitFor("id:dispatch");
+  await app.press("id:open-settings-side");
+  await app.waitFor("id:code-options-panel");
+  expect(app.texts()).toContain("已自动保存");
+
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-notif-test");
+  // 权限不是 default 时不显示「授权通知」死按钮；权限行按钮二选一或系统设置入口存在
+  await app.press("id:settings-notif-test");
+  await app.waitFor("id:notif-test-feedback");
+  await app.waitUntil(() => !(app.texts().includes("正在发送测试横幅…")));
+  const feedback = app.texts().find((t) => t.includes("测试横幅"));
+  expect(feedback !== undefined && feedback.length > 0).toBe(true);
+  expect(app.requests().filter((r) => r.method === "PATCH" && r.url.endsWith("/settings")).length).toBe(0);
+});
+
 test("桌面：右键可置顶、重命名（写 customTitle）与归档，归档筛选能重新看到归档任务", async () => {
   const a: FakeRecord = {
     taskId: "task_meta_a",

@@ -2340,6 +2340,8 @@ function applyCodeDefaults(d: CodeDefaultsDto): void {
 export const notificationPrefs = signal<NotificationPrefsDto>({ enabled: true, scope: "all" });
 export const notificationPrefsSaving = signal(false);
 export const notificationPrefsError = signal<string | null>(null);
+/** 启动时是否已从 superdesk 成功拉到落盘设置（未拉到前不冒充「已自动保存」） */
+export const settingsHydrated = signal(false);
 
 function applyNotificationPrefs(p: NotificationPrefsDto): void {
   if (typeof p.enabled === "boolean") notificationPrefs.set({ enabled: p.enabled, scope: notificationPrefs().scope });
@@ -2354,11 +2356,15 @@ export async function hydrateCodeDefaults(): Promise<void> {
   if (all) {
     applyCodeDefaults(all.codeDefaults);
     applyNotificationPrefs(all.notifications);
+    settingsHydrated.set(true);
     return;
   }
   // 兼容尚未提供 /settings 的旧后端
   const d = await fetchCodeDefaults().catch(() => null);
-  if (d) applyCodeDefaults(d);
+  if (d) {
+    applyCodeDefaults(d);
+    settingsHydrated.set(true);
+  }
 }
 
 let notifSaveChain: Promise<void> = Promise.resolve();
@@ -2809,10 +2815,13 @@ export function bindNotificationPress(onFocusWindow?: () => void): () => void {
   notifListenerBound = true;
   try {
     const unsub = Notifications.on("press", ({ id }) => {
-      if (!id.startsWith("task-")) return;
-      const taskId = id.slice(5);
+      if (id.startsWith("task-")) {
+        onFocusWindow?.();
+        openTaskInDesktop(id.slice(5));
+        return;
+      }
+      // 测试横幅等非任务通知：点击只把主窗口带到前台，不乱跳详情
       onFocusWindow?.();
-      openTaskInDesktop(taskId);
     });
     return () => {
       notifListenerBound = false;
@@ -2823,6 +2832,28 @@ export function bindNotificationPress(onFocusWindow?: () => void): () => void {
   } catch {
     notifListenerBound = false;
     return () => {};
+  }
+}
+
+export type TestNotificationResult = "sent" | "denied" | "unsupported" | "failed";
+
+/** 发送一条测试横幅：绕过应用内范围过滤（专为验证系统链路）；权限未决时先请求授权 */
+export async function sendTestNotification(): Promise<TestNotificationResult> {
+  try {
+    let p: string = await Notifications.permission();
+    if (p === "default") {
+      p = await Notifications.requestPermission().catch(() => "default");
+    }
+    if (p === "unsupported") return "unsupported";
+    if (p !== "granted") return "denied";
+    await Notifications.show({
+      id: "superbot-test",
+      title: "SuperBot · 通知已就绪",
+      body: "之后任务等你拍板或有结果时，会这样提醒你。点横幅可回到主窗口。",
+    });
+    return "sent";
+  } catch {
+    return "failed";
   }
 }
 
