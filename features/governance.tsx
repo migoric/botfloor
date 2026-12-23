@@ -1,10 +1,12 @@
 import { effect, Scroll, signal, Text, View } from "nsh";
-import { Button as BaseButton, Switch } from "nsh/base";
+import { Button as BaseButton, Input, Switch } from "nsh/base";
 import { MONO } from "../ui/type";
 import { SHADOW_CARD } from "../ui/atmosphere";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
 import {
+  addMemoryFact,
+  memoryAdding,
   auditData,
   cancelTrustConfirm,
   confirmCodeCwdEnable,
@@ -352,8 +354,34 @@ function safeTestIdKey(key: string): string {
 
 function MemorySection(props: { data: () => MemoryDto | null }) {
   const entries = () => (props.data()?.entries ?? []).filter((e) => !e.revoked);
+  const newFact = signal("");
   return (
     <SectionCard testID="gov-memory" index="02" label="长期规矩与记忆" note="落盘保存 · 撤销立即生效">
+      <View class="mb-3 gap-2 rounded-xl border border-border/60 bg-background/60 p-3">
+        <View class="flex-row items-center gap-2">
+          <Input
+            testID="memory-add-input"
+            value={newFact()}
+            onChange={({ value }) => newFact.set(value)}
+            placeholder="记一条偏好或事实，比如：汇报默认用简体中文、控制在三段内"
+            class="h-8 min-w-0 flex-1 bg-transparent text-small text-foreground placeholder:text-faint"
+          />
+          <Button
+            testID="memory-add-submit"
+            label={memoryAdding() ? "记下中…" : "记下"}
+            size="sm"
+            disabled={memoryAdding() || newFact().trim().length === 0}
+            onPress={() => {
+              void addMemoryFact(newFact()).then((ok) => {
+                if (ok) newFact.set("");
+              });
+            }}
+          />
+        </View>
+        <Text class="text-caption leading-snug text-faint">
+          非「以后……」的长期背景/偏好写在这里，后续相关任务会自动回忆并注入上下文；卡号、密钥等敏感内容会被自动拦截。
+        </Text>
+      </View>
       <If when={entries().length > 0}>
         <View class="gap-1.5">
           <Each of={entries().slice()} key={(e) => e.key}>
@@ -383,7 +411,7 @@ function MemorySection(props: { data: () => MemoryDto | null }) {
         </Text>
       </If>
       <If when={entries().length === 0}>
-        <Text class="text-small text-faint">还没有长期规矩。说一句「以后……」就会记在这里，并真正写进专员每次开工的要求。</Text>
+        <Text class="text-small text-faint">还没有长期记忆或规矩。在上面直接记一条，或派活时说一句「以后……」。</Text>
       </If>
       <If when={governanceError() !== null}>
         <Text testID="gov-error" class="mt-2 text-small text-destructive">{governanceError() ?? ""}</Text>

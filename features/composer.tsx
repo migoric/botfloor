@@ -29,6 +29,8 @@ import {
   type Bot,
 } from "./store";
 import type { RouteStepDto } from "./api";
+import { handleComposerDrop, handleComposerPaste, pickAndAddAttachments } from "./attachments";
+import { AttachmentBar, DeliberateSuggestBar } from "./composer-extras";
 
 /**
  * 派活盒（v32「清风」）：白瓷浮板顶部的柔雾输入槽，回车或点青碧按钮派出。
@@ -346,7 +348,7 @@ export function Composer() {
     previewRouteSoon(draft(), target());
   });
   return (
-    <View class="shrink-0 px-4 pb-3 pt-3.5">
+    <View class="shrink-0 px-4 pb-3 pt-3.5" onFileDrop={handleComposerDrop}>
       <If when={dispatchError() !== null}>
         <View class="mb-2 rounded-lg bg-destructive/10 px-3 py-2">
           <Text testID="dispatch-error" class="text-small leading-snug text-destructive">{dispatchError() ?? ""}</Text>
@@ -357,6 +359,8 @@ export function Composer() {
           ref={composerRef}
           testID="dispatch"
           value={draft()}
+          pasteMaxSize={512 * 1024}
+          onPaste={handleComposerPaste}
           onChange={({ value }) => {
             draft.set(value);
             if (dispatchError() !== null) dispatchError.set(null);
@@ -369,6 +373,17 @@ export function Composer() {
           placeholder={deliberateMode() ? "抛出想争论清楚的议题…" : "说一句话，交给你的团队…"}
           class="h-9 min-w-0 flex-1 bg-transparent px-0 text-body text-foreground placeholder:text-faint"
         />
+        <BaseButton
+          testID="composer-attach"
+          accessibilityLabel="添加附件文件"
+          onPress={() => {
+            void pickAndAddAttachments();
+          }}
+          class="h-7 shrink-0 flex-row items-center gap-1 rounded-full px-2 transition-colors duration-150 hover:bg-secondary"
+        >
+          <Icon name="breeze-plus" class="size-3 tint-muted-foreground" />
+          <Text class="text-caption font-medium text-muted-foreground">附文件</Text>
+        </BaseButton>
         <BaseButton
           testID="composer-deliberate"
           accessibilityLabel="圆桌探讨开关"
@@ -389,6 +404,11 @@ export function Composer() {
         <If when={hasDraft()} else={<Kbd label="↵" />}>
           <SendButton sending={sending} label={sendLabel} onPress={() => void dispatch()} />
         </If>
+      </View>
+
+      <View class="mt-1.5 gap-1.5">
+        <AttachmentBar testPrefix="composer-attachment" />
+        <DeliberateSuggestBar source="composer" plan={routePlan} />
       </View>
 
       <Collapsible

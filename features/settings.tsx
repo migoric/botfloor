@@ -1,6 +1,19 @@
 import { Notifications, Scroll, Text, View, effect, openUrl, signal } from "nsh";
 import { Button as BaseButton, Dialog, Input, Switch } from "nsh/base";
-import { API_BASE } from "./api";
+import { API_BASE, isValidApiBase, setApiBase } from "./api";
+import {
+  remoteNotify,
+  remoteNotifyDirty,
+  remoteNotifyError,
+  remoteNotifySaving,
+  remotePushTestOk,
+  remotePushTestResult,
+  remotePushTesting,
+  saveRemoteNotify,
+  setRemoteDraft,
+  testRemotePush,
+  toggleRemoteNotifyEnabled,
+} from "./remote-push";
 import { SHADOW_CARD, SHADOW_FLOAT } from "../ui/atmosphere";
 import { Button, IconButton } from "../ui/button";
 import { Icon, type IconName } from "../ui/icon";
@@ -386,6 +399,33 @@ function GeneralTab() {
   const notifPerm = signal("unknown");
   const syncing = signal(false);
   const testState = signal<"" | "sending" | TestNotificationResult>("");
+  const apiBaseDraft = signal(API_BASE);
+  const apiBaseSaving = signal(false);
+  const apiBaseMsg = signal<string | null>(null);
+  const apiBaseMsgOk = signal(false);
+
+  const applyApiBase = async (value: string | null) => {
+    if (apiBaseSaving()) return;
+    if (value !== null && !isValidApiBase(value)) {
+      apiBaseMsgOk.set(false);
+      apiBaseMsg.set("接口地址格式不对：请填 http:// 或 https:// 开头的完整地址，例如 http://192.168.1.20:8788");
+      return;
+    }
+    apiBaseSaving.set(true);
+    apiBaseMsg.set(null);
+    try {
+      await setApiBase(value);
+      apiBaseDraft.set(API_BASE);
+      await refresh();
+      apiBaseMsgOk.set(true);
+      apiBaseMsg.set(value === null ? "已恢复默认本机地址并立即重连。" : `已切换并记住新地址：${API_BASE}`);
+    } catch (e) {
+      apiBaseMsgOk.set(false);
+      apiBaseMsg.set(e instanceof Error ? e.message : "保存接口地址失败");
+    } finally {
+      apiBaseSaving.set(false);
+    }
+  };
 
   const testFeedback = () => {
     switch (testState()) {
@@ -457,6 +497,39 @@ function GeneralTab() {
           <Text class="w-24 shrink-0 text-small text-muted-foreground">接口地址</Text>
           <Text testID="settings-api-base" class="min-w-0 flex-1 truncate text-caption text-muted-foreground" style={{ fontFamily: MONO }}>
             {API_BASE}
+          </Text>
+        </View>
+        <View class="gap-1.5 rounded-xl bg-background/50 px-3 py-2">
+          <View class="flex-row items-center gap-2">
+            <View class="min-w-0 flex-1">
+              <Input
+                testID="settings-api-base-input"
+                value={apiBaseDraft()}
+                onChange={({ value }) => apiBaseDraft.set(value)}
+                placeholder="http://127.0.0.1:8788 或局域网 IP"
+                class={FIELD}
+              />
+            </View>
+            <View class="shrink-0 flex-row items-center gap-1.5">
+              <Button
+                testID="settings-api-base-save"
+                label={apiBaseSaving() ? "连接中…" : "保存并重连"}
+                size="sm"
+                disabled={apiBaseSaving()}
+                onPress={() => void applyApiBase(apiBaseDraft())}
+              />
+              <Button
+                testID="settings-api-base-reset"
+                label="恢复默认"
+                variant="ghost"
+                size="sm"
+                disabled={apiBaseSaving()}
+                onPress={() => void applyApiBase(null)}
+              />
+            </View>
+          </View>
+          <Text class={`text-caption leading-snug ${apiBaseMsg() !== null && !apiBaseMsgOk() ? "text-destructive" : "text-faint"}`}>
+            {apiBaseMsg() ?? "手机端或远程连接时填家里 Mac 的局域网地址（如 http://192.168.x.x:8788），保存后本机记住。"}
           </Text>
         </View>
         <View class="flex-row items-center border-t border-border/50 pt-2.5">
@@ -560,6 +633,103 @@ function GeneralTab() {
         </If>
       </View>
 
+      <View class="gap-3 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }} testID="settings-remote-notify-card">
+        <View class="flex-row items-center gap-3">
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-body font-semibold text-foreground">远程推送（离开 Mac 也能收到）</Text>
+            <Text class="text-caption text-muted-foreground">由后端直接发 HTTP 到手机，关掉 SuperBot 窗口也有效</Text>
+          </View>
+          <Text class={`text-caption ${remoteNotifyError() !== null ? "font-medium text-destructive" : "text-faint"}`}>
+            {remoteNotifySaving() ? "保存中…" : remoteNotifyError() !== null ? "保存失败" : remoteNotifyDirty() ? "有未保存修改" : "已保存到本机后端"}
+          </Text>
+        </View>
+
+        <View class="flex-row items-center gap-3 rounded-xl bg-background/50 px-3 py-2.5">
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-small font-medium text-foreground">启用远程推送</Text>
+            <Text class="text-caption text-muted-foreground">手机装好 Bark（iPhone）或建好企业微信群机器人，把地址粘到下面即可</Text>
+          </View>
+          <Switch
+            testID="remote-notify-enabled"
+            accessibilityLabel="启用远程推送开关"
+            checked={remoteNotify().enabled}
+            onChange={() => void toggleRemoteNotifyEnabled(!remoteNotify().enabled)}
+            class="shrink-0"
+            trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+            thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+            thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+          />
+        </View>
+
+        <View class={`gap-2 ${remoteNotify().enabled ? "" : "opacity-60"}`}>
+          <Input
+            testID="remote-bark-input"
+            value={remoteNotify().barkUrl}
+            onChange={({ value }) => setRemoteDraft({ barkUrl: value })}
+            placeholder="Bark 地址：https://api.day.app/你的key"
+            class={FIELD}
+          />
+          <Input
+            testID="remote-wechat-input"
+            value={remoteNotify().wechatWebhook}
+            onChange={({ value }) => setRemoteDraft({ wechatWebhook: value })}
+            placeholder="企业微信群机器人 Webhook（可选）"
+            class={FIELD}
+          />
+          <Input
+            testID="remote-webhook-input"
+            value={remoteNotify().webhookUrl}
+            onChange={({ value }) => setRemoteDraft({ webhookUrl: value })}
+            placeholder="通用 Webhook URL，POST JSON（可选）"
+            class={FIELD}
+          />
+        </View>
+
+        <View class="flex-row flex-wrap items-center gap-2">
+          <Text class="mr-1 text-small text-muted-foreground">推送时机</Text>
+          <ChoiceChip
+            testID="remote-events-attention"
+            label="仅待批准与失败"
+            on={remoteNotify().events === "attention"}
+            onPress={() => setRemoteDraft({ events: "attention" })}
+          />
+          <ChoiceChip
+            testID="remote-events-all"
+            label="含完成也推"
+            on={remoteNotify().events === "all"}
+            onPress={() => setRemoteDraft({ events: "all" })}
+          />
+        </View>
+
+        <View class="flex-row items-center gap-2 border-t border-border/50 pt-2.5">
+          <Text class="min-w-0 flex-1 text-caption leading-snug text-faint">「测试推送」用当前草稿真实发一条，不用先保存</Text>
+          <Button
+            testID="remote-notify-test"
+            label={remotePushTesting() ? "发送中…" : "发送测试推送"}
+            variant="secondary"
+            size="sm"
+            disabled={remotePushTesting()}
+            onPress={() => void testRemotePush(remoteNotify())}
+          />
+          <Button
+            testID="remote-notify-save"
+            label={remoteNotifySaving() ? "保存中…" : "保存推送配置"}
+            size="sm"
+            disabled={remoteNotifySaving()}
+            onPress={() => void saveRemoteNotify(remoteNotify())}
+          />
+        </View>
+
+        <If when={remotePushTestResult() !== null}>
+          <Text testID="remote-test-feedback" class={`text-caption leading-snug ${remotePushTestOk() ? "text-done" : "text-destructive"}`}>
+            {remotePushTestResult() ?? ""}
+          </Text>
+        </If>
+        <If when={remoteNotifyError() !== null}>
+          <Text testID="remote-notify-error" class="text-caption text-destructive">{remoteNotifyError() ?? ""}</Text>
+        </If>
+      </View>
+
       <View class="gap-2.5 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>
         <Text class="text-body font-semibold text-foreground">键盘快捷键</Text>
         <View class="flex-row flex-wrap gap-x-4 gap-y-1.5">
@@ -620,7 +790,7 @@ export function SettingsPanel() {
             </View>
             <IconButton testID="settings-close" icon="x" label="关闭设置" size="sm" onPress={closeSettings} />
           </View>
-          <Scroll class="min-h-0 flex-1" fadingEdgeLength={10}>
+          <Scroll testID="settings-scroll" class="min-h-0 flex-1" fadingEdgeLength={10}>
             <If when={settingsTab() === "code"} else={<GeneralTab />}>
               <CodeTab />
             </If>

@@ -169,6 +169,7 @@ interface FakePlan {
   rule?: { botId: string; name: string; text: string };
   automation?: { human: string; task: string; schedule: { freq: string; hour: number; minute: number } };
   duplicateOf?: { taskId: string; title: string; status: string };
+  deliberateSuggestion?: { botIds: string[]; names: string[]; reason: string };
 }
 
 /** 桩 /route：和 superdesk 的规则同构的简化预判（翻译 / 调研成稿 / 并行调研 / 点名 / 规矩 / 自动化） */
@@ -446,9 +447,18 @@ function fakeSuperdesk(seed?: {
   diffs?: Record<string, string>;
   codeDefaults?: { engine: string; mode: string; cwd: string };
   notifications?: { enabled: boolean; scope: string };
+  remoteNotify?: { enabled: boolean; barkUrl: string; wechatWebhook: string; webhookUrl: string; events: string };
 }) {
   const codeDefaults = { engine: "auto", mode: "edit", cwd: "", ...(seed?.codeDefaults ?? {}) };
   const notifications = { enabled: true, scope: "all", ...(seed?.notifications ?? {}) };
+  const remoteNotify = {
+    enabled: false,
+    barkUrl: "",
+    wechatWebhook: "",
+    webhookUrl: "",
+    events: "attention",
+    ...(seed?.remoteNotify ?? {}),
+  };
   const changesFixtures: Record<string, unknown> = { ...(seed?.changes ?? {}) };
   const diffFixtures: Record<string, string> = { ...(seed?.diffs ?? {}) };
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
@@ -1016,6 +1026,14 @@ function fakeSuperdesk(seed?: {
           status: "suspended",
         };
       }
+      if (!body.deliberate && p.intent !== "rule" && /靠不靠谱|要不要|值不值得/.test(body.task ?? "")) {
+        const ids = ["research", "writer", "translator"];
+        p.deliberateSuggestion = {
+          botIds: ids,
+          names: ids.map((id) => botList.find((b) => b.id === id)?.name ?? id),
+          reason: "这题有取舍，适合先交锋一轮",
+        };
+      }
       return { body: p };
     },
     [`GET ${BASE}/suggestions`]: () => ({
@@ -1223,9 +1241,14 @@ function fakeSuperdesk(seed?: {
       if (body.cwd !== undefined) codeDefaults.cwd = body.cwd;
       return { body: { codeDefaults: { ...codeDefaults } } };
     },
-    [`GET ${BASE}/settings`]: () => ({ body: { codeDefaults: { ...codeDefaults }, notifications: { ...notifications } } }),
+    [`GET ${BASE}/settings`]: () => ({
+      body: { codeDefaults: { ...codeDefaults }, notifications: { ...notifications }, remoteNotify: { ...remoteNotify } },
+    }),
     [`PATCH ${BASE}/settings`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { notifications?: Partial<{ enabled: boolean; scope: string }> };
+      const body = JSON.parse(request.body ?? "{}") as {
+        notifications?: Partial<{ enabled: boolean; scope: string }>;
+        remoteNotify?: Partial<typeof remoteNotify>;
+      };
       if (body.notifications !== undefined) {
         const n = body.notifications;
         if (n.enabled !== undefined && typeof n.enabled !== "boolean") {
@@ -1237,11 +1260,80 @@ function fakeSuperdesk(seed?: {
         if (n.enabled !== undefined) notifications.enabled = n.enabled;
         if (n.scope !== undefined) notifications.scope = n.scope;
       }
-      return { body: { codeDefaults: { ...codeDefaults }, notifications: { ...notifications } } };
+      if (body.remoteNotify !== undefined) {
+        const r = body.remoteNotify;
+        for (const k of ["barkUrl", "wechatWebhook", "webhookUrl"] as const) {
+          const v = r[k];
+          if (v !== undefined) {
+            if (typeof v !== "string" || (v.trim() !== "" && !/^https?:\/\//.test(v.trim()))) {
+              return { status: 400, body: { error: `${k} 必须是 http(s) 地址` } };
+            }
+          }
+        }
+        if (r.events !== undefined && r.events !== "attention" && r.events !== "all") {
+          return { status: 400, body: { error: "非法推送时机" } };
+        }
+        if (typeof r.enabled === "boolean") remoteNotify.enabled = r.enabled;
+        if (r.barkUrl !== undefined) remoteNotify.barkUrl = r.barkUrl.trim();
+        if (r.wechatWebhook !== undefined) remoteNotify.wechatWebhook = r.wechatWebhook.trim();
+        if (r.webhookUrl !== undefined) remoteNotify.webhookUrl = r.webhookUrl.trim();
+        if (r.events !== undefined) remoteNotify.events = r.events;
+      }
+      return {
+        body: { codeDefaults: { ...codeDefaults }, notifications: { ...notifications }, remoteNotify: { ...remoteNotify } },
+      };
+    },
+    [`POST ${BASE}/settings/notifications/test-remote`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { remoteNotify?: Partial<typeof remoteNotify> };
+      const draft = { ...remoteNotify, ...(body.remoteNotify ?? {}) };
+      const results: Array<{ channel: string; label: string; ok: boolean; status: number; error?: string }> = [];
+      if (draft.barkUrl) {
+        const bad = draft.barkUrl.includes("bad");
+        results.push(bad ? { channel: "bark", label: "Bark", ok: false, status: 400, error: "HTTP 400 bad key" } : { channel: "bark", label: "Bark", ok: true, status: 200 });
+      }
+      if (draft.webhookUrl) results.push({ channel: "webhook", label: "Webhook", ok: true, status: 200 });
+      if (draft.wechatWebhook) results.push({ channel: "wechat", label: "企业微信", ok: true, status: 200 });
+      if (results.length === 0) {
+        return { status: 400, body: { ok: false, results: [], error: "还没有填写任何推送地址" } };
+      }
+      return { body: { ok: results.every((r) => r.ok), results } };
+    },
+    [`POST ${BASE}/context/file`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { path?: string };
+      const path = body.path ?? "";
+      if (path.endsWith(".env") || path.includes("id_rsa")) {
+        return { status: 400, body: { error: "拒绝读取敏感凭据文件" } };
+      }
+      if (!path.startsWith("/")) {
+        return { status: 400, body: { error: "只支持绝对路径" } };
+      }
+      const name = path.split("/").pop() ?? "file.txt";
+      const content = `文件正文：MOCK_ATTACH_TOKEN_123（来自 ${name}）`;
+      return { body: { name, path, chars: content.length, content } };
+    },
+    [`POST ${BASE}/memory`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { text?: string; topic?: string };
+      const text = (body.text ?? "").trim();
+      if (!text) return { status: 400, body: { error: "内容不能为空" } };
+      if (text.includes("sk-") || text.includes("身份证")) {
+        return { status: 400, body: { error: "未写入：敏感信息默认不存" } };
+      }
+      const topic = (body.topic ?? text.slice(0, 24)).trim();
+      const key = `fact:${topic}`;
+      const existing = memoryEntries.find((m) => m.key === key);
+      if (existing) {
+        existing.value = text;
+        existing.revoked = false;
+        existing.at = 88000;
+      } else {
+        memoryEntries.push({ key, value: text, tier: "profile", origin: "user", source: "ui-memory", at: 88000, confidence: 0.95 });
+      }
+      pushAudit(`记下长期记忆：${text.slice(0, 40)}`, "record", { key });
+      return { body: { ok: true, key, entries: memoryEntries.filter((m) => !m.revoked), count: memoryEntries.filter((m) => !m.revoked).length } };
     },
   };
 
-  return { routes, records, botList, autoList, changesFixtures, diffFixtures, codeDefaults, notifications };
+  return { routes, records, botList, autoList, changesFixtures, diffFixtures, codeDefaults, notifications, remoteNotify, memoryEntries };
 }
 
 function desktop(network: any) {
@@ -3077,4 +3169,169 @@ test("桌面：自动化结构化创建（interval）与再次编辑（回填不
   const patchBody = JSON.parse(patchReq?.body ?? "{}") as { title?: string; schedule?: { freq?: string } };
   expect(patchBody.title).toBe("每半小时汇总代码改动");
   expect(patchBody.schedule?.freq).toBe("interval");
+});
+
+
+test("桌面：审批卡可顺手放权本目录，二段确认后写 /gateway/trust 且不重复点批准", async () => {
+  const cwd = "/Users/migor/Documents/development/software/botfloor";
+  const fake = fakeSuperdesk({ records: [codingWaitingRecord("code_agent", { engine: "kimi", mode: "edit" })] });
+  const app = await desktop(fake.routes);
+  await app.waitFor("id:task-task_code");
+  await app.press("id:task-task_code");
+  await app.waitFor("id:approval-quick-trust");
+
+  // 第一次展开后取消，不应发任何放权请求
+  await app.press("id:approval-quick-trust");
+  await app.waitFor("id:approval-quick-trust-panel");
+  expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust")).length).toBe(0);
+  await app.press("id:approval-quick-trust-cancel");
+  await app.waitFor("id:approval-quick-trust-panel", { state: "gone" });
+
+  // 再次展开并确认：写精确 cwd 放权，后端接管放行，前端不额外调 approve
+  await app.press("id:approval-quick-trust");
+  await app.waitFor("id:approval-quick-trust-panel");
+  await app.press("id:approval-quick-trust-confirm");
+  await app.waitUntil(() =>
+    app.requests().some(
+      (r) => r.method === "POST" && r.url.endsWith("/gateway/trust") && (r.body ?? "").includes(`"cwd":"${cwd}"`),
+    ),
+  );
+  await app.waitFor("id:approval-quick-trust", { state: "gone" });
+  expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/approve")).length).toBe(0);
+});
+
+test("桌面：圆桌权衡建议可一键采纳，按推荐席位开圆桌派活", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:dispatch");
+  await app.type("id:dispatch", "这个方案到底靠不靠谱要不要推进");
+  await app.waitFor("id:composer-deliberate-suggest");
+  await app.press("id:composer-deliberate-accept");
+  await app.waitFor("id:composer-deliberate-suggest", { state: "gone" });
+  await app.waitFor("id:composer-deliberate-seats-toggle");
+
+  await app.press("role:button[开圆桌]");
+  await app.waitUntil(() =>
+    app.requests().some(
+      (r) => r.method === "POST" && r.url.endsWith("/dispatch") && (r.body ?? "").includes('"deliberate":true'),
+    ),
+  );
+  const req = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).pop();
+  const body = JSON.parse(req?.body ?? "{}") as { botIds?: string[]; deliberate?: boolean };
+  expect(body.deliberate).toBe(true);
+  expect(body.botIds).toEqual(["research", "writer", "translator"]);
+});
+
+test("桌面：派活框粘贴文件路径生成附件随任务发送，非文本文件如实提示，成功后清空附件", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:dispatch");
+
+  await app.paste("id:dispatch", { uris: ["file:///Users/migor/Documents/notes.md"] });
+  await app.waitFor("id:composer-attachment-chips");
+  expect(app.texts().some((t) => t.includes("notes.md"))).toBe(true);
+
+  // 选择器选进 png 图片：如实提示不支持，不塞进附件
+  app.onPick(() => [{ name: "shot.png", type: "image/png", data: new Uint8Array([137, 80, 78, 71]) }]);
+  await app.press("id:composer-attach");
+  await app.waitFor("id:composer-attachment-error");
+  expect(app.texts().some((t) => t.includes("不是文本类文件"))).toBe(true);
+
+  await app.type("id:dispatch", "结合我附的笔记写一份摘要");
+  await app.press("role:button[派活]");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "POST" && r.url.endsWith("/dispatch")));
+  const req = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).pop();
+  const body = JSON.parse(req?.body ?? "{}") as { attachments?: Array<{ name: string; text: string }> };
+  expect(body.attachments?.length).toBe(1);
+  expect(body.attachments?.[0]?.name).toBe("notes.md");
+  expect(body.attachments?.[0]?.text).toContain("MOCK_ATTACH_TOKEN_123");
+  await app.waitFor("id:composer-attachment-chips", { state: "gone" });
+});
+
+test("桌面：快捷浮层支持点名专员、切换圆桌席位与附文件", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:quick-open-top");
+  await app.press("id:quick-open-top");
+  await app.waitFor("id:quick-input");
+
+  await app.press("id:quick-target-pick");
+  await app.waitFor("id:quick-picker");
+  await app.press("id:quick-pick-translator");
+  await app.waitFor("id:quick-picker", { state: "gone" });
+  await app.type("id:quick-input", "把这段话润色翻译");
+  await app.waitUntil(() =>
+    app.requests().some((r) => r.method === "POST" && r.url.endsWith("/route") && (r.body ?? "").includes('"botId":"translator"')),
+  );
+
+  await app.press("id:quick-deliberate");
+  await app.waitFor("id:quick-seats-toggle");
+  await app.press("id:quick-seats-toggle");
+  await app.waitFor("id:quick-seats-panel");
+  await app.press("id:quick-seat-writer");
+  await app.waitFor("text:勾选上桌专员（2–5 位 · 已选 2 位）");
+  await app.press("id:quick-seats-reset");
+  await app.waitFor("text:勾选上桌专员（2–5 位 · 已选 3 位）");
+
+  await app.paste("id:quick-input", { uris: ["file:///tmp/quick-brief.md"] });
+  await app.waitFor("id:quick-attachment-chips");
+  await app.press("id:quick-close");
+  await app.waitFor("id:quick-input", { state: "gone" });
+});
+
+test("桌面：设置通用页远程推送先测后存并落库，接口地址非法输入被拦下", async () => {
+  const fake = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(fake.routes);
+  await app.waitFor("id:open-settings-side");
+  await app.press("id:open-settings-side");
+  await app.waitFor("id:code-options-panel");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-notif-card");
+  await app.waitFor("id:settings-remote-notify-card");
+  await app.scroll("id:settings-remote-notify-card", 500);
+
+  // 未填地址先测：如实报错，且不落库
+  await app.press("id:remote-notify-test");
+  await app.waitFor("id:remote-test-feedback");
+  expect(app.texts()).toContain("还没有填写任何推送地址");
+
+  await app.type("id:remote-bark-input", "https://api.day.app/testkey123");
+  await app.press("id:remote-notify-test");
+  await app.waitFor("text:Bark已送达");
+  expect(fake.remoteNotify.barkUrl).toBe("");
+
+  await app.press("id:remote-notify-save");
+  await app.waitUntil(() => fake.remoteNotify.barkUrl === "https://api.day.app/testkey123");
+
+  // 接口地址非法输入拒绝保存，当前地址保持不变
+  await app.scroll("id:settings-api-base-input", -600).catch(() => {});
+  await app.clear("id:settings-api-base-input");
+  await app.type("id:settings-api-base-input", "not-a-valid-url");
+  await app.press("id:settings-api-base-save");
+  await app.waitFor("text:接口地址格式不对：请填 http:// 或 https:// 开头的完整地址，例如 http://192.168.1.20:8788");
+  expect(app.texts()).toContain("http://127.0.0.1:8788");
+});
+
+test("桌面：准则页可直接记一条事实、敏感内容被拦、再一键撤销", async () => {
+  const fake = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(fake.routes);
+  await app.waitFor("id:nav-governance");
+  await app.press("id:nav-governance");
+  await app.waitFor("id:memory-add-input");
+
+  await app.type("id:memory-add-input", "我的 key 是 sk-live-abcdef 帮我记住");
+  await app.press("id:memory-add-submit");
+  await app.waitFor("id:gov-error");
+  expect(app.texts()).toContain("未写入：敏感信息默认不存");
+  expect(fake.memoryEntries.length).toBe(0);
+
+  await app.clear("id:memory-add-input");
+  await app.type("id:memory-add-input", "汇报默认用简体中文三段以内");
+  await app.press("id:memory-add-submit");
+  await app.waitFor("text:汇报默认用简体中文三段以内");
+  expect(fake.memoryEntries.length).toBe(1);
+
+  await app.press("role:button[撤销 汇报默认用简体中文三段以内]");
+  await app.waitFor("text:汇报默认用简体中文三段以内", { state: "gone" });
+  expect(fake.memoryEntries[0]?.revoked).toBe(true);
 });

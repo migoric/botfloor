@@ -1,6 +1,7 @@
 import { Scroll, Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { Composer } from "./composer";
+import { QuickTrustRow } from "./quick-trust";
 import { BotAvatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -83,6 +84,7 @@ function InlineApproval(props: { task: () => Task }) {
             </Text>
           </View>
         </If>
+        <QuickTrustRow task={task} testID="now-quick-trust" />
         <View class="flex-row items-center justify-end gap-2 pt-0.5">
           <Button label="拒绝" variant="secondary" size="sm" onPress={() => reject(task().id)} />
           <Button label="批准" variant="primary" size="sm" onPress={() => approve(task().id)} />

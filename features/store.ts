@@ -1,7 +1,10 @@
 import { computed, effect, signal, Notifications, type InputRef } from "nsh";
 import { platform } from "nsh";
 import { hapticNotify } from "../ui/native";
+import { attachmentsPayload, clearAttachments } from "./attachments";
+import { applyRemoteNotify } from "./remote-push";
 import {
+  postMemoryFact,
   deleteAutomation,
   deleteBotRule,
   deleteCoderCredential,
@@ -600,6 +603,10 @@ function derive(rec: TaskRecord): Derived {
         approval.command = c.command;
         approval.cwd = c.cwd;
       }
+    }
+    // code_agent 在 engine=kimi/deepseek/auto 时 codingCommand 返回 null，也要把精确 cwd 带出来给「顺手放权」
+    if (!approval.cwd && typeof known.input.cwd === "string" && known.input.cwd.trim()) {
+      approval.cwd = known.input.cwd.trim();
     }
     pending.push(approval);
     // 挂起但 trace 里还没有这条 tool.input 时，补一步在时间线上
@@ -1249,6 +1256,16 @@ export function previewQuickSoon(text: string, botId: string | null): void {
   }, 160);
 }
 
+/** 采纳「建议先开圆桌」：设置建议席位并打开圆桌开关，立即重新预判 */
+export function acceptDeliberateSuggestion(source: "composer" | "quick"): void {
+  const s = (source === "composer" ? routePlan() : quickPlan())?.deliberateSuggestion;
+  if (!s || s.botIds.length < 2) return;
+  deliberateBotIds.set(s.botIds.slice(0, 5));
+  deliberateMode.set(true);
+  if (source === "composer") previewRouteSoon(draft(), targetBotId());
+  else previewQuickSoon(quickDraft(), quickTarget());
+}
+
 /** 提交快捷派活：真打 POST /dispatch（带 source=botfloor-quick），成功关窗并选中新任务 */
 export async function submitQuick(): Promise<void> {
   const text = quickDraft().trim();
@@ -1257,12 +1274,17 @@ export async function submitQuick(): Promise<void> {
   quickError.set(null);
   try {
     const forced = effectiveDeliberate(text);
+    const codeOpts = activeCodeOpts();
+    const attachments = draftAttachmentSnapshot();
     const res = await postDispatch(text, {
       botId: quickTarget() ?? undefined,
       source: "botfloor-quick",
       ...(forced ? { deliberate: true } : {}),
       ...(forced && deliberateBotIds() ? { botIds: deliberateBotIds()! } : {}),
+      ...(codeOpts ? { codeOpts } : {}),
+      ...(attachments ? { attachments } : {}),
     });
+    clearAttachments();
     deliberateMode.set(false);
     quickDraft.set("");
     quickOpen.set(false);
@@ -1351,15 +1373,17 @@ export async function refresh(): Promise<void> {
     const wantGov = view() === "governance";
     const wantSlow = !didInitialExtras || Date.now() - lastSlowFetchAt > 30_000;
 
-    const [board, serverBots, hive, autos, serverCoders, suggestions] = await Promise.all([
+    const [board, serverBots, hive, autos, serverCoders, suggestions, slowGateway] = await Promise.all([
       fetchBoard(),
       fetchBots(),
       wantHive ? fetchHive().catch(() => null) : Promise.resolve(null),
       wantAutos ? fetchAutomations().catch(() => null) : Promise.resolve(null),
       wantSlow ? fetchCoders().catch(() => null) : Promise.resolve(null),
       wantSlow ? fetchSuggestions().catch(() => null) : Promise.resolve(null),
+      wantSlow ? fetchGatewayPolicy().catch(() => null) : Promise.resolve(null),
     ]);
     if (wantSlow) lastSlowFetchAt = Date.now();
+    if (slowGateway) gatewayPolicy.set(slowGateway);
     didInitialExtras = true;
 
     const seen: Record<string, TaskRecord> = {};
@@ -1915,6 +1939,12 @@ export function routePlanActive(): RoutePlanDto | null {
   return plan;
 }
 
+/** 取附件快照：空数组时返回 undefined（不往请求里塞空字段，保持默认请求体干净） */
+function draftAttachmentSnapshot(): Array<{ name: string; text: string; path?: string }> | undefined {
+  const list = attachmentsPayload();
+  return list.length > 0 ? list : undefined;
+}
+
 export async function dispatch(): Promise<void> {
   const text = draft().trim();
   if (!text || sending()) return;
@@ -1922,12 +1952,15 @@ export async function dispatch(): Promise<void> {
   try {
     const botId = targetBotId();
     const forced = effectiveDeliberate(text);
+    const attachments = draftAttachmentSnapshot();
     const res = await postDispatch(text, {
       botId: botId ?? undefined,
       ...(forced ? { deliberate: true } : {}),
       ...(forced && deliberateBotIds() ? { botIds: deliberateBotIds()! } : {}),
       ...(activeCodeOpts() ? { codeOpts: activeCodeOpts()! } : {}),
+      ...(attachments ? { attachments } : {}),
     });
+    clearAttachments();
     draft.set("");
     query.set("");
     targetBotId.set(null);
@@ -2138,6 +2171,26 @@ export async function removeBotRule(botId: string, ruleId: string): Promise<void
     await refreshBotsNow();
   } catch (e) {
     syncError.set(messageOf(e));
+  }
+}
+
+export const memoryAdding = signal(false);
+
+/** 准则页显式记一条偏好/事实：POST /memory → 刷新记忆列表（后端自动过滤敏感凭据，相关任务自动召回） */
+export async function addMemoryFact(text: string): Promise<boolean> {
+  const q = text.trim();
+  if (!q || memoryAdding()) return false;
+  memoryAdding.set(true);
+  governanceError.set(null);
+  try {
+    await postMemoryFact(q);
+    await refreshGovernance();
+    return true;
+  } catch (e) {
+    governanceError.set(messageOf(e));
+    return false;
+  } finally {
+    memoryAdding.set(false);
   }
 }
 
@@ -2352,10 +2405,13 @@ function applyNotificationPrefs(p: NotificationPrefsDto): void {
 
 /** App 挂载时从 superdesk 拉一次落盘偏好；只在挂载 effect 里调用一次，不随轮询覆盖用户点击 */
 export async function hydrateCodeDefaults(): Promise<void> {
+  const { ensureApiBaseHydrated } = await import("./api");
+  await ensureApiBaseHydrated();
   const all = await fetchAppSettings().catch(() => null);
   if (all) {
     applyCodeDefaults(all.codeDefaults);
     applyNotificationPrefs(all.notifications);
+    applyRemoteNotify(all.remoteNotify);
     settingsHydrated.set(true);
     return;
   }

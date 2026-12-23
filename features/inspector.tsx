@@ -16,6 +16,7 @@ import { springRise, waveDelay } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
 import { RoundtablePanel } from "./deliberation";
+import { QuickTrustRow } from "./quick-trust";
 import { fetchTaskChanges, fetchTaskDiff, type TaskChangesDto } from "./api";
 import {
   approve,
@@ -204,6 +205,8 @@ function ApprovalCard(props: { task: () => Task }) {
         <Button label="拒绝" variant="secondary" size="sm" onPress={() => reject(task().id)} />
         <Button label="批准" size="sm" onPress={() => approve(task().id)} />
       </View>
+
+      <QuickTrustRow task={task} />
 
       <If when={reasonOpen()} else={
         <View class="flex-row justify-end">

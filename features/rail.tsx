@@ -3,7 +3,7 @@ import { Button as BaseButton, Tab, Tabs } from "nsh/base";
 import { BrandMark } from "../ui/brand";
 import { Icon, type IconName } from "../ui/icon";
 import { CSS_SPRING } from "../ui/motion";
-import { glassStyle, hapticSelection } from "../ui/native";
+import { hapticSelection } from "../ui/native";
 import {
   connection,
   openAutomations,
@@ -84,55 +84,37 @@ export function Rail() {
         </Each>
       </Tabs>
 
-      <View class="mt-auto flex-col items-center gap-2 pb-5">
-        <BaseButton
-          testID="quick-open-rail"
-          accessibilityLabel="快捷派活"
-          onPress={() => openQuick()}
-          class="size-10 items-center justify-center rounded-xl border border-primary/15 transition-transform active:scale-95"
-          style={{
-            ...glassStyle({
-              kind: "regular",
-              interactive: true,
-              blur: 20,
-              tint: "rgba(22, 170, 140, 0.34)",
-              background: "rgba(22, 170, 140, 0.12)",
-            }),
-            transitionTimingFunction: CSS_SPRING.press,
-          }}
-        >
-          <Icon name="breeze-send" class="size-[17px] tint-primary" />
-        </BaseButton>
+      <View class="mt-auto flex-col items-center gap-2.5 pb-4">
+        <View class="flex-row items-center gap-1">
+          <BaseButton
+            testID="quick-open-rail"
+            accessibilityLabel="快捷派活"
+            onPress={() => openQuick()}
+            class="size-8 items-center justify-center rounded-lg bg-primary/[0.09] transition-colors duration-150 hover:bg-primary/15 active:scale-95"
+          >
+            <Icon name="breeze-send" class="size-[15px] tint-primary" />
+          </BaseButton>
+          <BaseButton
+            testID="open-palette-side"
+            accessibilityLabel="命令面板"
+            onPress={() => openPalette()}
+            class="size-8 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-foreground/[0.06] active:scale-95"
+          >
+            <Icon name="breeze-command" class="size-4 tint-muted-foreground" />
+          </BaseButton>
+          <BaseButton
+            testID="open-settings-side"
+            accessibilityLabel="设置"
+            onPress={() => openSettings()}
+            class="size-8 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-foreground/[0.06] active:scale-95"
+          >
+            <Icon name="breeze-settings" class="size-[16px] tint-muted-foreground" />
+          </BaseButton>
+        </View>
 
-        <BaseButton
-          testID="open-palette-side"
-          accessibilityLabel="命令面板"
-          onPress={() => openPalette()}
-          class="size-10 items-center justify-center rounded-xl border border-transparent transition-transform active:scale-95"
-          style={{
-            ...glassStyle({ kind: "clear", interactive: true, blur: 16 }),
-            transitionTimingFunction: CSS_SPRING.press,
-          }}
-        >
-          <Icon name="breeze-command" class="size-4 tint-muted-foreground" />
-        </BaseButton>
-
-        <BaseButton
-          testID="open-settings-side"
-          accessibilityLabel="设置"
-          onPress={() => openSettings()}
-          class="size-10 items-center justify-center rounded-xl border border-transparent transition-transform active:scale-95"
-          style={{
-            ...glassStyle({ kind: "clear", interactive: true, blur: 16 }),
-            transitionTimingFunction: CSS_SPRING.press,
-          }}
-        >
-          <Icon name="breeze-settings" class="size-[18px] tint-muted-foreground" />
-        </BaseButton>
-
-        <View class="mt-1.5 flex-row items-center gap-1.5" accessibilityLabel="连接状态">
-          <View class={`size-1.5 rounded-full ${dotClass()}`} />
-          <Text class="text-[10px] leading-3 text-muted-foreground">
+        <View class="flex-row items-center gap-1" accessibilityLabel="连接状态">
+          <View class={`size-1 rounded-full ${dotClass()}`} />
+          <Text class="text-[10px] leading-3 text-faint">
             {connection() === "online" ? "在线" : connection() === "offline" ? "离线" : "连接中"}
           </Text>
         </View>

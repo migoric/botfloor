@@ -6,7 +6,50 @@
  * nsh.json 的 capabilities.network.hosts 已放行 127.0.0.1 / localhost。
  */
 
-export const API_BASE = "http://127.0.0.1:8788";
+import { Storage } from "nsh";
+
+export const DEFAULT_API_BASE = "http://127.0.0.1:8788";
+const API_BASE_STORAGE_KEY = "superbot.apiBase";
+
+/** 当前生效的后端地址：所有请求都在调用时读取这个变量，改了立即对新请求生效 */
+export let API_BASE = DEFAULT_API_BASE;
+
+export function isValidApiBase(url: string): boolean {
+  const s = url.trim();
+  if (!s.startsWith("http://") && !s.startsWith("https://")) return false;
+  try {
+    const u = new URL(s);
+    return Boolean(u.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** 运行时切换接口地址（传 null 恢复默认 127.0.0.1:8788），并写入 nsh Storage 持久化 */
+export async function setApiBase(url: string | null): Promise<void> {
+  const clean = url === null ? DEFAULT_API_BASE : url.trim().replace(/\/+$/, "");
+  if (!isValidApiBase(clean)) throw new Error("接口地址必须是 http:// 或 https:// 开头的合法地址");
+  API_BASE = clean;
+  if (clean === DEFAULT_API_BASE) await Storage.removeItem(API_BASE_STORAGE_KEY).catch(() => undefined);
+  else await Storage.setItem(API_BASE_STORAGE_KEY, clean).catch(() => undefined);
+}
+
+/** App 启动时恢复上次保存的接口地址（无保存则保持默认本机地址） */
+export async function hydrateApiBase(): Promise<void> {
+  try {
+    const saved = await Storage.getItem(API_BASE_STORAGE_KEY);
+    if (saved && isValidApiBase(saved)) API_BASE = saved.trim().replace(/\/+$/, "");
+  } catch {
+    // Storage 不可用时静默使用默认本机地址
+  }
+}
+
+let apiBaseReadyPromise: Promise<void> | null = null;
+/** 幂等的启动恢复：多个入口（首次请求、设置拉取）await 同一个 promise，避免首请求打到旧地址 */
+export function ensureApiBaseHydrated(): Promise<void> {
+  if (!apiBaseReadyPromise) apiBaseReadyPromise = hydrateApiBase();
+  return apiBaseReadyPromise;
+}
 
 export interface UsageTotal {
   inputTokens?: number;
@@ -229,6 +272,8 @@ export interface RoutePlanDto {
   automation?: { human: string; task: string; schedule: { freq: "daily" | "weekly"; hour: number; minute: number; weekday?: number } };
   /** 开工查重：和正在跑 / 等批准的哪条任务很像 */
   duplicateOf?: { taskId: string; title: string; status: string };
+  /** 涉及权衡取舍时建议先开圆桌（前端一键采纳，不擅自替用户开） */
+  deliberateSuggestion?: { botIds: string[]; names: string[]; reason: string };
 }
 
 export interface TemplateDto {
@@ -417,12 +462,39 @@ export interface NotificationPrefsDto {
   scope: NotificationScope;
 }
 
+export interface RemoteNotifyDto {
+  enabled: boolean;
+  barkUrl: string;
+  wechatWebhook: string;
+  webhookUrl: string;
+  events: "attention" | "all";
+}
+
+export const DEFAULT_REMOTE_NOTIFY: RemoteNotifyDto = {
+  enabled: false,
+  barkUrl: "",
+  wechatWebhook: "",
+  webhookUrl: "",
+  events: "attention",
+};
+
 export interface AppSettingsDto {
   codeDefaults: CodeDefaultsDto;
   notifications: NotificationPrefsDto;
+  remoteNotify: RemoteNotifyDto;
 }
 
 const DEFAULT_NOTIFICATIONS: NotificationPrefsDto = { enabled: true, scope: "all" };
+
+function normalizeRemote(r?: Partial<RemoteNotifyDto>): RemoteNotifyDto {
+  return {
+    enabled: typeof r?.enabled === "boolean" ? r.enabled : DEFAULT_REMOTE_NOTIFY.enabled,
+    barkUrl: typeof r?.barkUrl === "string" ? r.barkUrl : "",
+    wechatWebhook: typeof r?.wechatWebhook === "string" ? r.wechatWebhook : "",
+    webhookUrl: typeof r?.webhookUrl === "string" ? r.webhookUrl : "",
+    events: r?.events === "all" ? "all" : "attention",
+  };
+}
 
 export async function fetchAppSettings(): Promise<AppSettingsDto> {
   const res = await fetch(`${API_BASE}/settings`, { headers: { accept: "application/json" } });
@@ -431,12 +503,14 @@ export async function fetchAppSettings(): Promise<AppSettingsDto> {
   return {
     codeDefaults: body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" },
     notifications: body.notifications ?? DEFAULT_NOTIFICATIONS,
+    remoteNotify: normalizeRemote(body.remoteNotify),
   };
 }
 
 export async function patchAppSettings(input: {
   codeDefaults?: Partial<CodeDefaultsDto>;
   notifications?: Partial<NotificationPrefsDto>;
+  remoteNotify?: Partial<RemoteNotifyDto>;
 }): Promise<AppSettingsDto> {
   const res = await fetch(`${API_BASE}/settings`, {
     method: "PATCH",
@@ -448,7 +522,30 @@ export async function patchAppSettings(input: {
   return {
     codeDefaults: body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" },
     notifications: body.notifications ?? DEFAULT_NOTIFICATIONS,
+    remoteNotify: normalizeRemote(body.remoteNotify),
   };
+}
+
+export interface RemoteSendResultDto {
+  channel: string;
+  label: string;
+  ok: boolean;
+  status?: number;
+  error?: string;
+}
+
+/** 真实发送一条远程推送测试（支持未保存的草稿地址，由后端直接发 HTTP 到 Bark / 企微 / Webhook） */
+export async function postRemoteNotifyTest(
+  input?: Partial<RemoteNotifyDto>,
+): Promise<{ ok: boolean; results: RemoteSendResultDto[]; error?: string }> {
+  const res = await fetch(`${API_BASE}/settings/notifications/test-remote`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(input ? { remoteNotify: input } : {}),
+  });
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; results?: RemoteSendResultDto[]; error?: string };
+  if (!res.ok) throw new Error(body.error ?? `测试推送失败（HTTP ${res.status}）`);
+  return { ok: Boolean(body.ok), results: body.results ?? [], ...(body.error ? { error: body.error } : {}) };
 }
 
 /** 单条任务详情：含 result.trace（列表已剥离 trace）与完整 deliberation，供详情步骤/会话/圆桌渲染 */
@@ -470,7 +567,15 @@ export async function revokeMemory(key: string): Promise<void> {
 
 export async function postDispatch(
   task: string,
-  opts?: { botId?: string; source?: string; deliberate?: boolean; botIds?: string[]; contextId?: string; codeOpts?: CodeOptsDto },
+  opts?: {
+    botId?: string;
+    source?: string;
+    deliberate?: boolean;
+    botIds?: string[];
+    contextId?: string;
+    codeOpts?: CodeOptsDto;
+    attachments?: Array<{ name: string; text: string; path?: string }>;
+  },
 ): Promise<{ taskId: string }> {
   const codeOpts = opts?.codeOpts && Object.keys(opts.codeOpts).length > 0 ? opts.codeOpts : undefined;
   const res = await fetch(`${API_BASE}/dispatch`, {
@@ -484,10 +589,34 @@ export async function postDispatch(
       ...(opts?.botIds && opts.botIds.length > 0 ? { botIds: opts.botIds } : {}),
       ...(opts?.contextId ? { contextId: opts.contextId } : {}),
       ...(codeOpts ? { codeOpts } : {}),
+      ...(opts?.attachments && opts.attachments.length > 0 ? { attachments: opts.attachments } : {}),
     }),
   });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as { taskId: string };
+}
+
+/** 显式写入一条长期偏好/事实（POST /memory，敏感凭据会被后端过滤器拦下并返回 400） */
+export async function postMemoryFact(text: string, topic?: string): Promise<MemoryDto> {
+  const res = await fetch(`${API_BASE}/memory`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ text, ...(topic ? { topic } : {}) }),
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { entries?: MemoryDto["entries"] };
+  return { entries: body.entries ?? [], count: (body.entries ?? []).length };
+}
+
+/** 读取本机一个文本文件作为任务上下文（后端拦截 .env/密钥/二进制/超大文件） */
+export async function readContextFile(path: string): Promise<{ name: string; path: string; chars: number; content: string }> {
+  const res = await fetch(`${API_BASE}/context/file`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as { name: string; path: string; chars: number; content: string };
 }
 
 /** decisions: { tool_use_id: true | false } —— 和 superdesk 的 /approve 契约一致 */

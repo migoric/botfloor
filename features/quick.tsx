@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, platform, Text, View } from "nsh";
+import { cleanup, createMotion, effect, platform, signal, Text, View } from "nsh";
 import { Button as BaseButton, Dialog, Input } from "nsh/base";
 import { Button } from "../ui/button";
 import { Icon } from "../ui/icon";
@@ -8,8 +8,13 @@ import { SPRING, springRise } from "../ui/motion";
 import { glassStyle } from "../ui/native";
 import {
   botById,
+  bots,
   closeQuick,
+  codeSummaryLabel,
+  currentDeliberateSeatIds,
+  deliberateBotIds,
   deliberateMode,
+  openSettings,
   previewQuickSoon,
   quickDraft,
   quickError,
@@ -20,10 +25,14 @@ import {
   quickSending,
   quickTarget,
   recentAsks,
+  resetDeliberateSeats,
   submitQuick,
   templates,
+  toggleDeliberateSeat,
   type Bot,
 } from "./store";
+import { handleComposerDrop, handleComposerPaste, pickAndAddAttachments } from "./attachments";
+import { AttachmentBar, DeliberateSuggestBar } from "./composer-extras";
 
 /**
  * 快捷派活（⇧⌘Space）：不管在干嘛，按一下就把一句话丢进蜂巢。
@@ -250,6 +259,11 @@ export function QuickPanel() {
     previewQuickSoon(text, target);
   });
 
+  const pickOpen = signal(false);
+  const seatsOpen = signal(false);
+  const textSeatBots = () => bots().filter((b) => b.id !== "assistant" && b.kind !== "ops" && b.kind !== "code");
+  const isDelib = () => deliberateMode() || quickPlan()?.intent === "deliberate";
+
   return (
     <Dialog
       open={quickOpen()}
@@ -283,11 +297,13 @@ export function QuickPanel() {
 
         <View class="px-5 pb-1 pt-2">
           <View class="overflow-hidden rounded-xl border border-border/70 bg-card/75 transition-colors duration-150 focus-within:border-signal/40">
-            <View class="min-h-[54px] flex-row items-center gap-2.5 px-4">
+            <View class="min-h-[54px] flex-row items-center gap-2 px-4" onFileDrop={handleComposerDrop}>
               <Input
                 ref={quickRef}
                 testID="quick-input"
                 value={quickDraft()}
+                pasteMaxSize={512 * 1024}
+                onPaste={handleComposerPaste}
                 onChange={({ value }) => quickDraft.set(value)}
                 onSubmit={() => {
                   void submitQuick();
@@ -297,6 +313,16 @@ export function QuickPanel() {
                 placeholder="说一句话，比如：帮我调研 NSH 的动效写法，再整理成一份周报"
                 class="min-h-[52px] min-w-0 flex-1 bg-transparent px-0 text-subhead leading-[1.5] text-foreground placeholder:text-faint"
               />
+              <BaseButton
+                testID="quick-attach"
+                accessibilityLabel="添加附件文件"
+                onPress={() => {
+                  void pickAndAddAttachments();
+                }}
+                class="h-8 shrink-0 flex-row items-center rounded-full px-2 transition-colors duration-150 hover:bg-secondary"
+              >
+                <Icon name="breeze-plus" class="size-3.5 tint-muted-foreground" />
+              </BaseButton>
               <BaseButton
                 testID="quick-deliberate"
                 accessibilityLabel="圆桌探讨开关"
@@ -329,6 +355,121 @@ export function QuickPanel() {
         <View class="gap-3 px-5 pb-4 pt-2">
           <TargetPill />
           <PlanLine />
+          <View class="gap-1.5">
+            <AttachmentBar testPrefix="quick-attachment" />
+            <DeliberateSuggestBar source="quick" plan={quickPlan} />
+          </View>
+
+          {/* 与主派活框对齐的快捷控制：点名换人、圆桌选席位、查看编程默认参数 */}
+          <View class="flex-row flex-wrap items-center gap-2 px-1">
+            <BaseButton
+              testID="quick-target-pick"
+              onPress={() => pickOpen.update((v) => !v)}
+              class={`h-6 flex-row items-center rounded-md px-2 transition-colors ${pickOpen() ? "bg-accent" : "hover:bg-secondary"}`}
+            >
+              <Text class="text-caption font-medium text-muted-foreground">{quickTarget() !== null ? "换人 / 取消点名" : "点名专员"}</Text>
+            </BaseButton>
+            <If when={isDelib()}>
+              <BaseButton
+                testID="quick-seats-toggle"
+                onPress={() => seatsOpen.update((v) => !v)}
+                class={`h-6 flex-row items-center rounded-md px-2 transition-colors ${seatsOpen() ? "bg-accent" : "hover:bg-secondary"}`}
+              >
+                <Text class="text-caption font-medium text-muted-foreground">
+                  {deliberateBotIds() !== null ? `已选 ${currentDeliberateSeatIds().length} 席` : "选席位"}
+                </Text>
+              </BaseButton>
+            </If>
+            <View class="flex-1" />
+            <If when={codeSummaryLabel() !== null}>
+              <BaseButton
+                testID="quick-code-summary"
+                onPress={() => {
+                  closeQuick();
+                  openSettings("code");
+                }}
+                class="h-6 flex-row items-center rounded-md px-2 hover:bg-secondary"
+              >
+                <Text class="max-w-[230px] truncate text-caption text-faint">{`编程：${codeSummaryLabel() ?? ""}`}</Text>
+              </BaseButton>
+            </If>
+          </View>
+
+          <If when={pickOpen()}>
+            <View testID="quick-picker" class="flex-row flex-wrap gap-1.5 px-1">
+              <Each of={bots()} key={(b) => b.id}>
+                {(b) => (
+                  <BaseButton
+                    testID={`quick-pick-${b().id}`}
+                    onPress={() => {
+                      quickTarget.set(b().id);
+                      pickOpen.set(false);
+                    }}
+                    class={`h-7 flex-row items-center rounded-full px-2.5 transition-all ${
+                      quickTarget() === b().id ? "bg-primary" : "border border-border/70 bg-card hover:bg-accent/50"
+                    }`}
+                  >
+                    <Text class={`text-small ${quickTarget() === b().id ? "font-medium text-primary-foreground" : "text-foreground"}`}>
+                      {b().name}
+                    </Text>
+                  </BaseButton>
+                )}
+              </Each>
+              <BaseButton
+                testID="quick-pick-auto"
+                onPress={() => {
+                  quickTarget.set(null);
+                  pickOpen.set(false);
+                }}
+                class="h-7 flex-row items-center rounded-full px-2 hover:bg-secondary/70"
+              >
+                <Text class="text-small text-muted-foreground">让小助自己分</Text>
+              </BaseButton>
+            </View>
+          </If>
+
+          <If when={seatsOpen() && isDelib()}>
+            <View testID="quick-seats-panel" class="gap-2 rounded-xl border border-border/70 bg-card/80 p-2.5">
+              <View class="flex-row items-center gap-2">
+                <Text class="min-w-0 flex-1 text-caption text-muted-foreground">{`勾选上桌专员（2–5 位 · 已选 ${currentDeliberateSeatIds().length} 位）`}</Text>
+                <If when={deliberateBotIds() !== null}>
+                  <BaseButton
+                    testID="quick-seats-reset"
+                    onPress={() => {
+                      resetDeliberateSeats();
+                      previewQuickSoon(quickDraft(), quickTarget());
+                    }}
+                    class="h-5 rounded-md px-1.5 hover:bg-secondary"
+                  >
+                    <Text class="text-caption font-medium text-signal-ink">默认三席</Text>
+                  </BaseButton>
+                </If>
+              </View>
+              <View class="flex-row flex-wrap gap-1.5">
+                <Each of={textSeatBots()} key={(b) => b.id}>
+                  {(b) => {
+                    const on = () => currentDeliberateSeatIds().includes(b().id);
+                    return (
+                      <BaseButton
+                        testID={`quick-seat-${b().id}`}
+                        onPress={() => {
+                          toggleDeliberateSeat(b().id);
+                          previewQuickSoon(quickDraft(), quickTarget());
+                        }}
+                        class={`h-7 flex-row items-center gap-1.5 rounded-full border px-2.5 ${
+                          on() ? "border-primary/35 bg-accent" : "border-border/70 bg-background/60"
+                        }`}
+                      >
+                        <View class={`size-1.5 rounded-full ${on() ? "bg-primary" : "bg-faint/40"}`} />
+                        <Text class={`text-small ${on() ? "font-medium text-foreground" : "text-muted-foreground"}`}>{b().name}</Text>
+                      </BaseButton>
+                    );
+                  }}
+                </Each>
+              </View>
+            </View>
+          </If>
+
           <If when={!hasDraft()}>
             <View class="gap-3">
               <TemplateChips />

@@ -1,4 +1,4 @@
-import { cleanup, createMotion, effect, mount, Notifications, platform, Text, View } from "nsh";
+import { cleanup, createMotion, effect, mount, Notifications, platform, signal, Text, View } from "nsh";
 import { Application, GlobalShortcut, Tray, Window } from "nsh/desktop";
 import { Button as BaseButton, TitleBar } from "nsh/base";
 import hexagonIcon from "./assets/icons/hexagon.svg";
@@ -57,14 +57,51 @@ import {
  */
 
 function OfflineBanner() {
+  const waking = signal(false);
+  const wakeMsg = signal<string | null>(null);
+  const wakeService = async () => {
+    if (waking()) return;
+    waking.set(true);
+    wakeMsg.set(null);
+    try {
+      const { run } = await import("process");
+      const out = await run(
+        "/bin/sh",
+        ["-c", 'launchctl kickstart -k gui/$(id -u)/com.superbot.superdesk 2>/dev/null || launchctl bootstrap gui/$(id -u) "$HOME/Library/LaunchAgents/com.superbot.superdesk.plist"'],
+        { timeoutMs: 20000 },
+      );
+      await new Promise((r) => setTimeout(r, 1800));
+      await refresh();
+      wakeMsg.set(out.code === 0 ? "已向本机 launchd 发送拉起指令，若仍未连接请确认后端已安装。" : "拉起失败：本机尚未安装 launchd 服务，可先点「重试」或在终端跑 scripts/service.sh install。");
+    } catch (e) {
+      wakeMsg.set(e instanceof Error ? `拉起失败：${e.message}` : "拉起失败");
+    } finally {
+      waking.set(false);
+    }
+  };
   return (
     <View
       testID="offline-banner"
-      class="mx-5 mb-2 h-9 shrink-0 flex-row items-center gap-2.5 rounded-xl border border-destructive/20 bg-destructive/[0.07] ps-3.5 pe-2"
+      class="mx-5 mb-2 shrink-0 gap-1.5 rounded-xl border border-destructive/20 bg-destructive/[0.07] px-3.5 py-2"
     >
-      <View class="size-2 rounded-full bg-failed" />
-      <Text class="min-w-0 flex-1 truncate text-small text-destructive">{`未连接 superdesk（${API_BASE}）`}</Text>
-      <Button label="重试" variant="ghost" size="sm" onPress={() => void refresh()} />
+      <View class="flex-row items-center gap-2.5">
+        <View class="size-2 shrink-0 rounded-full bg-failed" />
+        <Text class="min-w-0 flex-1 truncate text-small text-destructive">{`未连接 superdesk（${API_BASE}）`}</Text>
+        <If when={platform.os === "macos"}>
+          <Button
+            testID="offline-wake-service"
+            label={waking() ? "拉起中…" : "拉起本地服务"}
+            variant="secondary"
+            size="sm"
+            disabled={waking()}
+            onPress={() => void wakeService()}
+          />
+        </If>
+        <Button label="重试" variant="ghost" size="sm" onPress={() => void refresh()} />
+      </View>
+      <If when={wakeMsg() !== null}>
+        <Text testID="offline-wake-msg" class="text-caption leading-snug text-muted-foreground">{wakeMsg() ?? ""}</Text>
+      </If>
     </View>
   );
 }
@@ -384,6 +421,8 @@ export function Root() {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const loop = async () => {
+      const { ensureApiBaseHydrated } = await import("./features/api");
+      await ensureApiBaseHydrated();
       await refresh();
       if (!alive) return;
       const busy = counts().running > 0 || tasks().some((t) => t.state === "running" || t.state === "queued" || t.deliberation?.status === "running");

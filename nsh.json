@@ -42,6 +42,10 @@
     "application": true,
     "openUrl": true,
     "notifications": true,
-    "clipboard": true
+    "clipboard": true,
+    "picker": true,
+    "process": {
+      "execute": ["/bin/launchctl", "/bin/sh"]
+    }
   }
 }
