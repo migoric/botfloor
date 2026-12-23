@@ -229,7 +229,7 @@ function EntryRow(props: { entry: () => SessionEntry; task: () => Task; index: n
           <Text class="text-small leading-relaxed text-muted-foreground">{entry().note}</Text>
         </If>
 
-        {/* Claude Code：把真正会跑的命令和目录摊开，和审批卡同一套写法 */}
+        {/* 编程 CLI：把真正会跑的命令和目录摊开，和审批卡同一套写法；API 引擎无单条命令时展示上方步骤说明 */}
         <If when={entry().command !== undefined}>
           <View class="gap-1 rounded-xl border border-border/60 bg-secondary/45 px-3 py-2.5">
             <View class="flex-row items-start gap-2">
@@ -350,7 +350,7 @@ function SessionCard(props: { session: () => AgentSession; task: () => Task; ind
             <View class="gap-3">
               <If when={session().ask !== null}>
                 <View class="gap-1">
-                  <Text class="text-caption font-semibold text-faint">交给 Claude Code 的活</Text>
+                  <Text class="text-caption font-semibold text-faint">交给编程引擎的活</Text>
                   <Text class="text-small leading-[1.7] text-foreground">{session().ask ?? ""}</Text>
                 </View>
               </If>

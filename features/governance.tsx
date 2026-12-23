@@ -6,14 +6,14 @@ import { Button } from "../ui/button";
 import {
   auditData,
   cancelTrustConfirm,
-  confirmClaudeCwdEnable,
+  confirmCodeCwdEnable,
   confirmTrustEnable,
   gatewayPolicy,
   governanceError,
   memoryData,
   memoryRevoking,
   refreshGovernance,
-  requestClaudeCwdToggle,
+  requestCodeCwdToggle,
   requestTrustToggle,
   revokeMemoryEntry,
   trustConfirmCwd,
@@ -140,7 +140,7 @@ function ToolTrustRow(props: { item: () => TrustCandidateDto }) {
   );
 }
 
-function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: () => Array<{ name: string; path: string }> }) {
+function CodeDirTrustCard(props: { item: () => TrustCandidateDto; projects: () => Array<{ name: string; path: string }> }) {
   const t = props.item;
   const expanded = signal(false);
   const cwds = () => t().cwds ?? [];
@@ -184,14 +184,14 @@ function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: ()
           </If>
         </View>
         <Text class="text-caption leading-snug text-muted-foreground">
-          按项目目录精确放权：只对勾选目录本身生效，子目录与其他目录里的 Claude Code 仍然每次问你。
+          按项目目录精确放权：只对勾选目录本身生效，子目录与其他目录里的编程任务（Claude Code / Codex / Kimi / DeepSeek）仍然每次问你。
         </Text>
       </View>
 
       <View class="flex-row items-center gap-3 rounded-xl bg-card/85 px-3.5 py-2.5">
         <Text class={`min-w-0 flex-1 truncate text-caption ${cwds().length > 0 ? "text-signal-ink" : "text-faint"}`}>{summary()}</Text>
         <Button
-          testID="trust-claude-expand"
+          testID="trust-code-expand"
           label={expanded() ? "收起目录" : `项目目录（${dirList().length}）`}
           variant="secondary"
           size="xs"
@@ -200,13 +200,13 @@ function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: ()
       </View>
 
       <If when={expanded()}>
-      <View class="gap-2" testID="trust-claude-dirs">
+      <View class="gap-2" testID="trust-code-dirs">
         <Each of={dirList()} key={(d) => d.path}>
           {(d) => {
             const on = () => cwds().includes(d().path);
             const key = () => trustCwdTestKey(d().path);
             const confirmOpen = () => trustConfirmCwd() === d().path;
-            const busy = () => trustSaving() === `claude_code:${d().path}`;
+            const busy = () => trustSaving() === `code_agent:${d().path}`;
             return (
               <View class={`rounded-xl border px-3.5 py-2.5 ${confirmOpen() || on() ? "border-signal/25 bg-card" : "border-border/45 bg-card/80"}`}>
                 <View class="flex-row items-center gap-3">
@@ -216,9 +216,9 @@ function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: ()
                   </View>
                   <Switch
                     testID={`trust-cwd-toggle-${key()}`}
-                    accessibilityLabel={on() ? `收回 ${d().name} 的 Claude Code 免审批` : `开启 ${d().name} 的 Claude Code 免审批`}
+                    accessibilityLabel={on() ? `收回 ${d().name} 的编程任务免审批` : `开启 ${d().name} 的编程任务免审批`}
                     checked={on()}
-                    onChange={() => requestClaudeCwdToggle(d().path, on())}
+                    onChange={() => requestCodeCwdToggle(d().path, on())}
                     class="shrink-0"
                     trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
                     thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
@@ -228,7 +228,7 @@ function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: ()
 
                 <If when={confirmOpen()}>
                   <View class="mt-2.5 gap-2 rounded-lg border border-approval/35 bg-secondary/40 p-3" testID={`trust-cwd-card-${key()}`}>
-                    <Text class="text-small font-semibold text-foreground">只对「{d().name}」开启 Claude Code 免审批？</Text>
+                    <Text class="text-small font-semibold text-foreground">只对「{d().name}」开启编程任务免审批？</Text>
                     <Text class="text-caption leading-relaxed text-muted-foreground">
                       仅当调用的工作目录精确等于下面这个目录时才自动批准，其他目录与它的子目录仍然逐次问你：
                     </Text>
@@ -249,7 +249,7 @@ function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: ()
                         variant="primary"
                         size="sm"
                         disabled={trustSaving() !== null}
-                        onPress={() => void confirmClaudeCwdEnable(d().path)}
+                        onPress={() => void confirmCodeCwdEnable(d().path)}
                       />
                     </View>
                   </View>
@@ -269,8 +269,8 @@ function ClaudeDirTrustCard(props: { item: () => TrustCandidateDto; projects: ()
 
 function TrustCandidateRow(props: { item: () => TrustCandidateDto; projects: () => Array<{ name: string; path: string }> }) {
   return (
-    <If when={props.item().name === "claude_code"} else={<ToolTrustRow item={props.item} />}>
-      <ClaudeDirTrustCard item={props.item} projects={props.projects} />
+    <If when={props.item().name === "code_agent"} else={<ToolTrustRow item={props.item} />}>
+      <CodeDirTrustCard item={props.item} projects={props.projects} />
     </If>
   );
 }

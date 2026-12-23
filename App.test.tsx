@@ -114,6 +114,8 @@ function waitingRecord(id = "task_wait", title = "给李伟回复报价邮件"):
 interface FakeCoder {
   id: string;
   label: string;
+  kind?: "cli" | "api";
+  model?: string;
   bin: string;
   available: boolean;
   version: string | null;
@@ -245,8 +247,8 @@ function fakePlan(task: string, bots: FakeBot[], botId?: string): FakePlan {
   return plan("research", [step(find("research"))]);
 }
 
-/** 一条挂起等批准的 coding 任务：小码 → claude_code 工具。真实挂起记录 trace 里只有 approval.requested */
-function codingWaitingRecord(): FakeRecord {
+/** 一条挂起等批准的 coding 任务：小码 → code_agent（或旧 claude_code）工具。真实挂起记录 trace 里只有 approval.requested */
+function codingWaitingRecord(tool = "claude_code", inputExtra: Record<string, unknown> = {}): FakeRecord {
   return {
     taskId: "task_code",
     status: "suspended",
@@ -261,11 +263,12 @@ function codingWaitingRecord(): FakeRecord {
             {
               type: "tool_use",
               id: "tu_code",
-              name: "claude_code",
+              name: tool,
               input: {
                 cwd: "/Users/migor/Documents/development/software/botfloor",
                 task: "修复状态栏计数不更新的 bug，并跑一遍 nsh test",
                 mode: "edit",
+                ...inputExtra,
               },
             },
           ],
@@ -280,7 +283,7 @@ function codingWaitingRecord(): FakeRecord {
             kind: "run",
             name: "superdesk-router",
             events: [
-              { time: 1, name: "approval.requested", body: { tool_use_ids: ["tu_code"], tools: ["claude_code"] } },
+              { time: 1, name: "approval.requested", body: { tool_use_ids: ["tu_code"], tools: [tool] } },
             ],
           },
         ],
@@ -507,19 +510,20 @@ function fakeSuperdesk(seed?: {
   const TRUST_CATALOG = [
     { name: "screen_click", label: "点击屏幕元素", description: "在 Mac 前台窗口点击按钮、链接等控件", warning: "开启后，小助判断要点的位置会直接点下去，不再逐次问你。", level: "L2" },
     { name: "screen_set_text", label: "向输入框写入文本", description: "在 Mac 前台窗口的输入框里填入文字", warning: "开启后，会直接向前台输入框填入模型生成的文字。", level: "L2" },
-    { name: "claude_code", label: "Claude Code 改代码跑命令", description: "按项目目录放权：只对勾选目录里的 Claude Code 自动批准", warning: "开启后，该目录下的 edit 任务会直接修改文件并运行 shell 命令。", level: "L2" },
+    { name: "code_agent", label: "编程 Agent 改代码跑命令", description: "按项目目录放权：对勾选目录里的编程任务（Claude Code / Codex / Kimi / DeepSeek 等引擎）自动批准", warning: "开启后，该目录下的 edit 编程任务会直接修改文件并运行 shell 命令（不区分具体编程引擎），不再逐次等你点头。", level: "L2" },
   ];
   const trustPayload = () => {
     const dirs = Array.from(claudeCwds).sort();
-    const isOn = (name: string) => (name === "claude_code" ? dirs.length > 0 : trustSet.has(name));
+    const isOn = (name: string) => (name === "code_agent" ? dirs.length > 0 : trustSet.has(name));
     return {
       autoApprove: TRUST_CATALOG.filter((c) => isOn(c.name)).map((c) => c.name),
+      codeCwds: dirs,
       claudeCodeCwds: dirs,
       projects: TRUST_PROJECTS,
       candidates: TRUST_CATALOG.map((c) => ({
         ...c,
         autoApprove: isOn(c.name),
-        ...(c.name === "claude_code" ? { cwds: dirs } : {}),
+        ...(c.name === "code_agent" ? { cwds: dirs } : {}),
       })),
     };
   };
@@ -579,14 +583,14 @@ function fakeSuperdesk(seed?: {
       if (!item || typeof body.enabled !== "boolean") {
         return { status: 400, body: { error: `工具「${body.tool ?? ""}」不在可放权清单里` } };
       }
-      if (item.name === "claude_code") {
+      if (item.name === "code_agent") {
         if (typeof body.cwd !== "string" || !body.cwd.startsWith("/")) {
-          return { status: 400, body: { error: "Claude Code 放权必须指定绝对路径项目目录" } };
+          return { status: 400, body: { error: "编程任务放权必须指定绝对路径项目目录" } };
         }
         if (body.enabled) claudeCwds.add(body.cwd);
         else claudeCwds.delete(body.cwd);
         pushAudit(
-          `${body.enabled ? "放权免审批" : "收回放权"}：Claude Code 目录 ${body.cwd}`,
+          `${body.enabled ? "放权免审批" : "收回放权"}：编程 Agent 目录 ${body.cwd}`,
           body.enabled ? "allow" : "record",
           { tool: item.name, cwd: body.cwd, autoApprove: body.enabled },
         );
@@ -794,7 +798,7 @@ function fakeSuperdesk(seed?: {
         b.id === "ops"
           ? ["screen_snapshot", "screen_click", "screen_set_text"]
           : b.id === "coder"
-            ? ["claude_code"]
+            ? ["code_agent"]
             : b.id === "research"
               ? ["researcher"]
               : b.id === "writer"
@@ -811,7 +815,7 @@ function fakeSuperdesk(seed?: {
         kind: "router",
         builtin: true,
         skills: ["听懂意图", "分工调度", "汇总成稿"],
-        tools: ["researcher", "writer", "translator", "delegate", "screen_*", "claude_code"],
+        tools: ["researcher", "writer", "translator", "delegate", "screen_*", "code_agent"],
         trust: "router",
         agent: "agentia",
         effort: "high",
@@ -2224,41 +2228,41 @@ test("手机：管理页能删专员规矩和定时任务，底部双 Tab 切换
   expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/automations/auto_m"))).toBe(true);
 });
 
-test("桌面：Claude Code 无全局放权开关，按项目目录二次确认后才对指定目录放行", async () => {
+test("桌面：编程任务（code_agent）无全局放权开关，按项目目录二次确认后对目录下所有编程引擎生效", async () => {
   const { routes } = fakeSuperdesk();
   const app = await desktop(routes);
   const proj = "/Users/migor/Documents/development/software/botfloor";
   const key = proj.replace(/[^a-zA-Z0-9_-]/g, "_");
   await app.waitFor("id:nav-governance");
   await app.press("id:nav-governance");
-  await app.waitFor("id:trust-claude-expand");
+  await app.waitFor("id:trust-code-expand");
 
   // 默认折叠目录列表保持页面清爽，点「项目目录」展开；没有一刀切总开关
   expect(app.shows(`id:trust-cwd-toggle-${key}`)).toBe(false);
-  await app.press("id:trust-claude-expand");
+  await app.press("id:trust-code-expand");
   await app.waitFor(`id:trust-cwd-toggle-${key}`);
-  expect(app.shows("id:trust-toggle-claude_code")).toBe(false);
+  expect(app.shows("id:trust-toggle-code_agent")).toBe(false);
   const otherKey = "/tmp/other-app".replace(/[^a-zA-Z0-9_-]/g, "_");
   expect(app.shows(`id:trust-cwd-toggle-${otherKey}`)).toBe(true);
 
   // 拨目录开关先出确认卡、不发请求；确认后只对该项目目录 POST
   await app.press(`id:trust-cwd-toggle-${key}`);
   await app.waitFor(`id:trust-cwd-card-${key}`);
-  expect(app.texts().some((t) => t.includes("只对「botfloor」开启 Claude Code 免审批"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("只对「botfloor」开启编程任务免审批"))).toBe(true);
   expect(app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust")).length).toBe(0);
 
   await app.press(`id:trust-cwd-confirm-${key}`);
   await app.waitFor("text:已放权 1 个目录");
   const reqs = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
   expect(reqs.length).toBe(1);
-  expect(reqs[0]?.body).toBe(JSON.stringify({ tool: "claude_code", enabled: true, cwd: proj }));
+  expect(reqs[0]?.body).toBe(JSON.stringify({ tool: "code_agent", enabled: true, cwd: proj }));
 
   // 拨回收回该目录：无需确认直接恢复该目录人工批准
   await app.press(`id:trust-cwd-toggle-${key}`);
   await app.waitFor("text:已放权 1 个目录", { state: "gone" });
   const after = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/gateway/trust"));
   expect(after.length).toBe(2);
-  expect(after[1]?.body).toBe(JSON.stringify({ tool: "claude_code", enabled: false, cwd: proj }));
+  expect(after[1]?.body).toBe(JSON.stringify({ tool: "code_agent", enabled: false, cwd: proj }));
 });
 
 test("应用更名：手机顶栏显示 SuperBot，不再显示旧名 BotFloor", async () => {
@@ -2352,4 +2356,63 @@ test("桌面：快速来回切侧栏视图，旧页面元素不残留", async ()
   await app.press("id:nav-hive");
   await app.waitFor("text:HIVE · 蜂巢调度台");
   expect(app.shows("id:gov-gateway")).toBe(false);
+});
+
+test("桌面：多引擎 code_agent——Kimi 内置编程 Agent 就绪时不提示 Claude 缺失，审批卡如实标注引擎且不伪造 $ 命令", async () => {
+  const coders = [
+    { ...readyClaude(), ready: false, note: "没找到 claude 命令（不在 PATH 里）" },
+    { id: "kimi", label: "Kimi Code", kind: "api" as const, model: "kimi-k2.5", bin: "", available: true, version: "kimi-k2.5", ready: true },
+    { id: "deepseek", label: "DeepSeek", kind: "api" as const, model: "deepseek-chat", bin: "", available: true, version: "deepseek-chat", ready: false, note: "未配置 DEEPSEEK_API_KEY" },
+  ];
+  const { routes } = fakeSuperdesk({
+    coders,
+    records: [doneRecord(), codingWaitingRecord("code_agent", { engine: "kimi", mode: "edit" })],
+  });
+  const app = await desktop(routes);
+  await app.waitFor("text:小码");
+  expect(app.shows("id:coder-hint")).toBe(false);
+  await app.press("id:task-task_code");
+  await app.waitFor("text:用 Kimi Code 在 botfloor 改代码跑命令");
+  expect(app.texts().some((t) => t.includes("引擎：Kimi Code"))).toBe(true);
+  expect(app.texts().some((t) => t.includes("claude -p"))).toBe(false);
+  expect(app.texts().some((t) => t.includes("codex exec"))).toBe(false);
+});
+
+test("桌面：多引擎 code_agent——Codex CLI 审批卡展示真实 codex exec 沙箱命令，engine=auto 标为编程 Agent 自动选", async () => {
+  const { routes } = fakeSuperdesk({
+    records: [doneRecord(), codingWaitingRecord("code_agent", { engine: "codex", mode: "edit" })],
+  });
+  const app = await desktop(routes);
+  await app.waitFor("text:小码");
+  await app.press("id:task-task_code");
+  await app.waitFor("text:用 Codex 在 botfloor 改代码跑命令");
+  expect(app.texts().some((t) => t.includes('codex exec --sandbox workspace-write --full-auto'))).toBe(true);
+
+  // engine=auto 的任务步骤标注「自动选引擎」，不承诺某一个具体引擎
+  const { routes: autoRoutes } = fakeSuperdesk({
+    records: [doneRecord(), codingWaitingRecord("code_agent", { engine: "auto", mode: "plan" })],
+  });
+  const app2 = await desktop(autoRoutes);
+  await app2.waitFor("text:小码");
+  await app2.press("id:task-task_code");
+  await app2.waitFor("text:让编程 Agent 只读分析 botfloor");
+  expect(app2.texts().some((t) => t.includes("自动选引擎"))).toBe(true);
+});
+
+test("桌面：多引擎 coderHint——所有编程引擎都没就绪时给出配置指引，指定 Codex 未登录时点名 Codex", async () => {
+  const noneReady = [
+    { ...readyClaude(), ready: false, note: "没找到 claude 命令（不在 PATH 里）" },
+    { id: "kimi", label: "Kimi Code", kind: "api" as const, model: "kimi-k2.5", bin: "", available: true, version: "kimi-k2.5", ready: false, note: "未配置 KIMI_API_KEY" },
+  ];
+  const { routes } = fakeSuperdesk({ coders: noneReady });
+  const app = await desktop(routes);
+  await app.waitFor("text:未配置可用的编程引擎（可配 Kimi/DeepSeek Key）");
+
+  const codexNoLogin = [
+    { ...readyClaude(), ready: false, note: "没找到 claude 命令（不在 PATH 里）" },
+    { id: "codex", label: "Codex", kind: "cli" as const, bin: "codex", available: true, version: "0.42.0", ready: false, note: "本机 Codex 还没登录：在终端运行 codex login 完成登录" },
+  ];
+  const { routes: r2 } = fakeSuperdesk({ coders: codexNoLogin });
+  const app2 = await desktop(r2);
+  await app2.waitFor("text:Codex 未登录");
 });

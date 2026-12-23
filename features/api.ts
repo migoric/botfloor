@@ -234,10 +234,13 @@ export interface SuggestionsDto {
   recent: RecentDto[];
 }
 
-/** GET /coders：本机 coding CLI 检测（Claude Code 装了没 / 登录了没） */
+/** GET /coders：多引擎编程状态（Claude Code / Codex 本机 CLI 检测 + Kimi / DeepSeek 内置模型编程 Agent 密钥状态） */
 export interface CoderDto {
   id: string;
   label: string;
+  /** cli = 本机命令行（用各自登录态）；api = 内置模型编程 Agent（用 API Key，无需装 CLI） */
+  kind?: "cli" | "api";
+  model?: string;
   bin: string;
   available: boolean;
   version: string | null;
@@ -527,7 +530,7 @@ export interface TrustCandidateDto {
   warning: string;
   level: string;
   autoApprove: boolean;
-  /** 仅 claude_code：已放权的绝对项目目录（精确匹配 cwd） */
+  /** 仅 code_agent：已放权的绝对项目目录（精确匹配 cwd，对该目录下所有编程引擎生效） */
   cwds?: string[];
 }
 
@@ -537,6 +540,7 @@ export interface GatewayPolicyDto {
   tools: Array<{ name: string; level: string }>;
   trust?: {
     autoApprove: string[];
+    codeCwds?: string[];
     claudeCodeCwds?: string[];
     projects?: Array<{ name: string; path: string }>;
     candidates: TrustCandidateDto[];

@@ -17,7 +17,7 @@ import {
   bots,
   cancelTrustConfirm,
   cleanErrorText,
-  confirmClaudeCwdEnable,
+  confirmCodeCwdEnable,
   confirmTrustEnable,
   continueTask,
   deliberateMode,
@@ -27,7 +27,7 @@ import {
   gatewayPolicy,
   governanceError,
   phoneManageOpen,
-  requestClaudeCwdToggle,
+  requestCodeCwdToggle,
   requestTrustToggle,
   trustConfirmCwd,
   trustConfirmTool,
@@ -845,13 +845,13 @@ function PhoneManage() {
               <Each of={(gatewayPolicy()?.trust?.candidates ?? []).slice()} key={(c) => c.name}>
                 {(c) => (
                   <If
-                    when={c().name !== "claude_code"}
+                    when={c().name !== "code_agent"}
                     else={
                       <View class="gap-2 rounded-xl bg-secondary/30 px-3 py-2.5">
                         <View class="gap-0.5">
                           <Text class="text-small font-semibold text-foreground">{c().label}</Text>
                           <Text class="text-caption leading-snug text-faint">
-                            按项目目录放权（已放权 {(c().cwds ?? []).length} 个目录），其他目录仍需人工批准。
+                            按项目目录放权（已放权 {(c().cwds ?? []).length} 个目录），对目录下各编程引擎生效，其他目录仍需人工批准。
                           </Text>
                         </View>
                         <Each
@@ -889,7 +889,7 @@ function PhoneManage() {
                                     testID={`phone-trust-cwd-toggle-${key()}`}
                                     checked={on()}
                                     accessibilityLabel={on() ? `收回 ${d().name}` : `开启 ${d().name}`}
-                                    onChange={() => requestClaudeCwdToggle(d().path, on())}
+                                    onChange={() => requestCodeCwdToggle(d().path, on())}
                                     class="shrink-0"
                                     trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
                                     thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
@@ -909,7 +909,7 @@ function PhoneManage() {
                                         variant="primary"
                                         size="sm"
                                         disabled={trustSaving() !== null}
-                                        onPress={() => void confirmClaudeCwdEnable(d().path)}
+                                        onPress={() => void confirmCodeCwdEnable(d().path)}
                                       />
                                     </View>
                                   </View>

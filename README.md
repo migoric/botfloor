@@ -18,7 +18,7 @@ AGENTIA_MOCK=1 npm run dev        # 不花 token 的 mock 模型；填真 key �
 ```bash
 cd ../botfloor
 nsh check .                       # 类型检查
-nsh test .                        # 69 个测试（网络全部由 nsh/test 的 network 桩接管）
+nsh test .                        # 72 个测试（网络全部由 nsh/test 的 network 桩接管）
 nsh run . --target macos          # 原生 macOS 窗口
 nsh run . --target ios            # iPhone 模拟器（同一份代码切到手机版式）
 ```
@@ -51,7 +51,7 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:
 | 蜂巢投影 | `GET /hive` | 蜂巢要的一切：小助 + 专员名单（skills / tools / trust / 此刻在忙什么 / stats）+ summary；拿不到时 store 用 bots + tasks 现拼同形兜底 |
 | 派活预判 | `POST /route` `{ task, botId? }` | 不调模型的分工预判（intent / steps / approvals / summary）；v17 还会认 `intent:"rule"`（带 `rule`）、`intent:"automate"`（带 `automation`）、文本里的 `@名字`，以及和正在跑的任务很像时给 `duplicateOf`；派活卡与快捷派活输入时防抖实时调用 |
 | 起手式 | `GET /suggestions` | 快捷派活的 8 条起手式模板（v17 加「记一条规矩」「定时自动化」）+ 最近派过的活（来自真实任务） |
-| coding CLI 状态 | `GET /coders` | Claude Code 装了没 / 登录了没；失败只当空，不把连接判成 offline |
+| 编程引擎状态 | `GET /coders` | 四个引擎（Claude Code / Codex CLI 与内置 Kimi / DeepSeek API Agent）的 `kind` / `model` / `ready` / `note`；失败只当空，不把连接判成 offline |
 | 新建 bot | `POST /bots` `{ name, role, brief, hue, skills?, agent?, effort?, quota?, workspace? }` | superdesk 写 `.superdesk/bots.json` 并重建 Router 的 system 名单；v17 起带智能体 / 推理强度 / 额度来源 / 工作区 |
 | 改助手设置 | `PATCH /bots/:id` 同上字段（缺省保持原样） | 自建专员可随时改；内置专员 400（写死在代码里）；改完重建 Router |
 | 长期规矩 | `POST /bots/:id/rules` `{ text }` · `DELETE /bots/:id/rules/:ruleId` | 某位专员的长期规矩（`GET /bots` 每位带 `rules`）；规矩也能在派活里说「以后……」直接记 |
@@ -87,14 +87,14 @@ printf '%s\n' 'await app.press("id:phone-task-task_…"); await app.waitFor("id:
 
 `nsh.json` 加了 `capabilities`：`network.hosts: ["127.0.0.1", "localhost"]`、`windows: true`、`application: true`、`clipboard: true`（复制结果用系统剪贴板；声明 capabilities 后不列出来的都不给，连 `<Window>` 和菜单都要）。
 
-## Coding：小码 = 你本机的 Claude Code
+## Coding：小码 = 四引擎编程台（Claude Code / Codex / Kimi / DeepSeek）
 
-superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 chart-4）。coding 任务不走 superdesk 自己的模型，而是交给用户本机装好的 Claude Code（用他自己的登录态/订阅）在项目目录里改文件、跑测试。
+superdesk 内置第四个 bot「小码 写代码」（`kind:"code"`，身份色 chart-4）。编程任务统一走 `code_agent` 工具（`engine` 参数可选 `auto` / `claude` / `codex` / `kimi` / `deepseek`）：Claude Code 与 Codex 调用户本机 CLI（用他自己的登录态/订阅），Kimi 与 DeepSeek 由 superdesk 内置模型编程 Agent 直接跑（只需 API Key，无需装 CLI）。
 
-- **派活与预判**：`pickBot` 在「小操」之后、「小墨」之前加一类关键词（代码 / coding / bug / 报错 / 重构 / 函数 / 脚本 / 接口 / 组件 / 编译 / 测试 / 仓库 / 实现 / 修复 / 项目…）→ 预判「大概交给 小码 · 需批准」。派活输入框留白只写「派一个活…」，右侧在有草稿时显示预判。
-- **步骤与审批卡**：`claude_code` 的步骤名是「用 Claude Code 改 botfloor」（`mode:"plan"` 是「用 Claude Code 看 botfloor」），下面一行等宽小注 `可改文件、跑命令 · /绝对路径`；审批卡标题「用你的 Claude Code 改 botfloor」，再下面是一块等宽终端预览：`$ claude -p "<task>" --output-format json --dangerously-skip-permissions`（plan 模式是 `--permission-mode plan`）和 `cwd`，批准前就能看清到底会跑什么命令、在哪个目录。
-- **不可用提示**：每轮顺带拉 `GET /coders`，Claude Code 没装/没登录时，侧栏小码那一行的第二行直接换成琥珀色的「Claude Code 未登录」；就绪时安静显示角色「写代码」。`/coders` 失败不影响看板在线判定。
-- **批准之后**：superdesk 才真正 spawn `claude -p …`；结果（改了什么、验证、费用）由 Router 写进 `finalText`，详情页「结果」里能看到；Claude Code 报错（例如没登录）也会被 Router 如实带回。
+- **派活与预判**：`pickBot` 在「小操」之后、「小墨」之前加一类关键词（代码 / coding / bug / 报错 / 重构 / 函数 / 脚本 / 接口 / 组件 / 编译 / 测试 / 仓库 / 实现 / 修复 / 项目…）→ 预判「大概交给 小码 · 需批准」。
+- **步骤与审批卡**：`code_agent` 步骤名按引擎如实显示「用 Kimi Code 改 botfloor」/「用 Claude Code 改 botfloor」（`mode:"plan"` 为只读分析文案，`engine:"auto"` 显示「让编程 Agent 改… · 自动选引擎」），小注写明 `引擎：…` 与绝对路径。CLI 引擎显示真实命令预览（`claude -p …` 或 `codex exec --sandbox workspace-write --full-auto …`）；Kimi / DeepSeek 等 API 引擎不伪造 `$` 终端命令，改显真实执行方式说明。旧历史 trace 里的 `claude_code` 原样兼容显示。
+- **不可用提示**：每轮顺带拉 `GET /coders`，只要任一引擎 `ready` 就安静显示角色「写代码」；全部未就绪时显示「未配置可用的编程引擎（可配 Kimi/DeepSeek Key）」，点名 Claude / Codex 但 CLI 未登录时点名提示「Claude Code 未登录 / Codex 未登录」。`/coders` 失败不影响看板在线判定。
+- **批准之后**：superdesk 才按所选引擎执行（CLI spawn 或内置 Agent 工具循环）；结果首句标明真实引擎与模型，写进 `finalText` 在详情页「结果」展示，报错也如实带回。
 
 ## 蜂巢与快捷派活（v16：从「任务列表」到「一群专员」）
 
@@ -427,6 +427,18 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **应用更名 SuperBot**：`nsh.json` `name` 与 `window.title` 改为 `SuperBot`，实测 macOS 菜单栏应用名、窗口标题均为 `SuperBot`；托盘 tooltip / 菜单项（`打开 SuperBot` / `退出 SuperBot`）与手机顶栏品牌文字同步更名。`id`（`com.example.botfloor`）与后端 `source: "botfloor"` 刻意保持不变，避免应用身份与 TCC 权限变动。
 - **魔法学徒 Logo 与全平台应用图标**：主 Logo 为「魔法学徒小精灵」（延续青碧毛绒小幽灵 IP，配深靛丝绒巫师帽、香槟金星形挂坠与金色星尘轨道环），原图 `assets/brand/logo-familiar.png`（另两款备选概念原图 `logo-astrolabe.png` 秘法星盘、`logo-potion.png` 灵药魔瓶同目录保留）。`nsh.json` `icon` 按平台配置：`macos` 指向按官方规范制作的 824/1024 内缩圆角透明底 `assets/icons/app-icon-macos.png`（`nsh run` Dock 与打包 `AppIcon.icns` 通用），`ios` / `android` / `windows` / `linux` / `web` 指向满幅无透明通道的 `assets/icons/app-icon.png`（兼容 iOS `actool` 无 alpha 要求）。
 - **正式包 `SuperBot.app` 落地**：`nsh package --target macos --sign -` 产出 `.nsh/out/SuperBot.app`（`CFBundleName` / `CFBundleDisplayName` 均为 `SuperBot`，主可执行文件 `Contents/MacOS/SuperBot`，内嵌 1.89 MB `AppIcon.icns`，ad hoc 签名 `codesign --verify --deep --strict` 通过）。已用 `ditto` 安装到 `/Applications/SuperBot.app` 并实机启动验证：Dock 名称与菜单栏应用名为 `SuperBot`，无需 dev-server 即可直连 `127.0.0.1:8788` 加载真实任务数据。应用内 Rail / 手机顶栏 `BrandMark` 保留可动的毛绒 APNG 吉祥物不变。
+
+## v39「多引擎编程：Claude Code / Codex / Kimi / DeepSeek」
+
+之前编程工具写死 `claude_code` 只调本机 `claude` CLI，没装 Claude 就整个编程功能瘫痪。现在前后端一起升级为**真四引擎**（不是只加个下拉框）：`nsh check .` 0 错、`nsh test .` **72/72 通过**（v38 的 69 条基础上新增 3 条多引擎用例）。
+
+- **统一工具 `code_agent` 与引擎标签（`features/store.ts`）**：
+  - 新增导出 `isCodingTool(tool)`（同时认 `code_agent` 和历史 `claude_code`）与 `codingEngineName(tool, input)`（`Claude Code` / `Codex` / `Kimi Code` / `DeepSeek` / 默认 `编程 Agent`），任务归属识别、会话步骤、审批卡、手机端、治理页统一走这两个函数；历史 `claude_code` trace 的展示标签保持不变。
+  - `code_agent` 步骤与审批文案按 `input.engine` 如实标注：`engine:"auto"` 显示「让编程 Agent 改/只读分析 <项目>」并标 `自动选引擎`；点名引擎显示如「用 Kimi Code 在 botfloor 改代码跑命令」，detail 带 `引擎：Kimi Code`。
+- **不伪造 `$` 命令预览**：`codingCommand(tool, input)` 只对 Claude CLI 和 Codex CLI 拼真实命令（Claude `claude -p "<task>" --output-format json …`，Codex `codex exec --cd <cwd> --skip-git-repo-check --color never --sandbox workspace-write --full-auto "<task>"` 或 plan `--sandbox read-only`）；Kimi / DeepSeek / auto 返回 `null`，审批卡与详情自动改显真实执行方式说明（内置编程 Agent + 模型，或自动选引擎）。
+- **多引擎 `coderHint()` 状态提示**：拉 `GET /coders`（`CoderDto` 新增 `kind?: "cli"|"api"`、`model?: string`）——任一引擎 `ready` 即返回 `null`（侧栏不再误报 Claude 缺失）；全部未就绪时，若 Claude 已装未登录提示 `Claude Code 未登录`、Codex 已装未登录提示 `Codex 未登录`，否则提示 `未配置可用的编程引擎（可配 Kimi/DeepSeek Key）`；`engine` 点名 Codex 且未就绪时明确提示 Codex 原因。
+- **目录放权同步升级**：放权对象改为 `code_agent`（文案「编程 Agent 改代码跑命令」，明确说明对 Claude Code / Codex / Kimi / DeepSeek 生效），组件改名 `CodeDirTrustCard`、放权函数改名 `requestCodeCwdToggle` / `confirmCodeCwdEnable`，testID 改为 `trust-code-expand` / `trust-code-dirs` / `trust-toggle-code_agent`；接口同时兼容读 `codeCwds`（前端读取 `trust.codeCwds`）。老配置由后端从 `claudeCodeCwds` 无损迁移。
+- **真机与线上 E2E 验收**：后端重启加载多引擎后，`GET /coders` 返回 4 引擎（本机未装 claude/codex，Kimi 凭现有 `KIMI_API_KEY` 就绪，DeepSeek 提示缺 `DEEPSEEK_API_KEY`）。在临时目录 `superbot-e2e-tmp` 开启 `code_agent` 目录放权并派「用 Kimi 新建 hello-superbot.txt 并 cat 验证」：Router 调 `code_agent`（`engine:"kimi"`），`trust-policy` 自动批准（审计 `decidedBy:"trust-policy"`），17s 完成且磁盘文件内容精确一致（结果如实写明 `引擎：Kimi（kimi-k2.5 内置编程 Agent）`）。验收后已收回放权（线上 `autoApprove: []`、`codeCwds: []`）、删除临时目录，并重新打包安装 `/Applications/SuperBot.app`。
 
 ## v35「苹果原生效果全面落地」—— Liquid Glass、AppKit 材质、系统菜单、Haptics、原生弹簧与 GPU Shader
 

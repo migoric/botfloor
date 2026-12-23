@@ -209,15 +209,36 @@ const ROUTER_BOT: Bot = { id: "assistant", name: "小助", role: "统一入口",
 
 export const bots = signal<Bot[]>([ROUTER_BOT]);
 
-/** 本机 coding CLI 状态（GET /coders）：小码能不能真开工，看 Claude Code 装了/登录了没 */
+/** 多引擎编程状态（GET /coders）：小码能不能真开工，看有没有就绪的编程引擎（CLI 或已配 key 的 API） */
 export const coders = signal<CoderDto[]>([]);
 
-/** 小码不可用时的提示文案（侧栏小码下方一行安静的话）；就绪或没检测到就返回 null */
+/** 是不是编程工具调用（新工具 code_agent；claude_code 为旧任务历史 trace 兼容） */
+export function isCodingTool(tool: string): boolean {
+  return tool === "code_agent" || tool === "claude_code";
+}
+
+/** 输入参数对应的引擎显示名（auto / 未填返回「编程 Agent」） */
+export function codingEngineName(tool: string, input: Record<string, unknown>): string {
+  if (tool === "claude_code") return "Claude Code";
+  switch (input.engine) {
+    case "claude": return "Claude Code";
+    case "codex": return "Codex";
+    case "kimi": return "Kimi Code";
+    case "deepseek": return "DeepSeek";
+    default: return "编程 Agent";
+  }
+}
+
+/** 侧栏编程不可用时的提示文案（一行安静的话）；只要有任一款编程引擎就绪就不提示 */
 export function coderHint(): string | null {
-  const c = coders().find((x) => x.id === "claude");
-  if (!c || c.ready) return null;
-  if (c.note && /登录|login/i.test(c.note)) return "Claude Code 未登录";
-  return "未检测到可用的 Claude Code";
+  const list = coders();
+  if (list.length === 0) return null;
+  if (list.some((x) => x.ready)) return null;
+  const c = list.find((x) => x.id === "claude" && !x.ready && x.available);
+  if (c && c.note && /登录|login/i.test(c.note)) return "Claude Code 未登录";
+  const cx = list.find((x) => x.id === "codex" && !x.ready && x.available);
+  if (cx && cx.note && /登录|login/i.test(cx.note)) return "Codex 未登录";
+  return "未配置可用的编程引擎（可配 Kimi/DeepSeek Key）";
 }
 
 const HOST_PHONE = platform.os === "ios" || platform.os === "android";
@@ -267,9 +288,13 @@ function projectName(cwd: unknown): string {
 
 function toolStepLabel(tool: string, input: Record<string, unknown>): string {
   if (tool === "screen_snapshot") return "读取当前界面";
-  if (tool === "claude_code") {
+  if (isCodingTool(tool)) {
     const proj = projectName(input.cwd);
-    return input.mode === "plan" ? `用 Claude Code 看 ${proj}` : `用 Claude Code 改 ${proj}`;
+    const plan = input.mode === "plan";
+    if (tool === "claude_code") return plan ? `用 Claude Code 看 ${proj}` : `用 Claude Code 改 ${proj}`;
+    const name = codingEngineName(tool, input);
+    if (name === "编程 Agent") return plan ? `让编程 Agent 看 ${proj}` : `让编程 Agent 改 ${proj}`;
+    return plan ? `用 ${name} 看 ${proj}` : `用 ${name} 改 ${proj}`;
   }
   if (tool === "screen_click") return `点击 ${String(input.id ?? "元素")}`;
   if (tool === "screen_set_text") return `填写 ${String(input.id ?? "输入框")}`;
@@ -284,9 +309,13 @@ function toolStepLabel(tool: string, input: Record<string, unknown>): string {
 }
 
 function approvalAction(tool: string, input: Record<string, unknown>): string {
-  if (tool === "claude_code") {
+  if (isCodingTool(tool)) {
     const proj = projectName(input.cwd);
-    return input.mode === "plan" ? `用你的 Claude Code 只读分析 ${proj}` : `用你的 Claude Code 改 ${proj}`;
+    const plan = input.mode === "plan";
+    if (tool === "claude_code") return plan ? `用你的 Claude Code 只读分析 ${proj}` : `用你的 Claude Code 改 ${proj}`;
+    const name = codingEngineName(tool, input);
+    if (name === "编程 Agent") return plan ? `让编程 Agent 只读分析 ${proj}` : `让编程 Agent 在 ${proj} 改代码跑命令`;
+    return plan ? `用 ${name} 只读分析 ${proj}` : `用 ${name} 在 ${proj} 改代码跑命令`;
   }
   if (tool === "screen_click") return `点击元素 ${String(input.id ?? "")}`.trim();
   if (tool === "screen_set_text") return `写入 ${String(input.id ?? "输入框")}`;
@@ -294,10 +323,16 @@ function approvalAction(tool: string, input: Record<string, unknown>): string {
 }
 
 function approvalDetail(tool: string, input: Record<string, unknown>): string {
-  if (tool === "claude_code") {
+  if (isCodingTool(tool)) {
     const task = typeof input.task === "string" ? input.task : "";
     const mode = input.mode === "plan" ? "只读分析，不改文件" : "可改文件、跑命令";
-    return `${task} · ${mode} · ${String(input.cwd ?? "")}`;
+    const engineText =
+      tool === "claude_code"
+        ? "Claude Code"
+        : codingEngineName(tool, input) === "编程 Agent"
+          ? "自动选择已就绪引擎"
+          : codingEngineName(tool, input);
+    return `${task} · ${mode} · 引擎：${engineText} · ${String(input.cwd ?? "")}`;
   }
   const why = typeof input.why === "string" ? input.why : "";
   if (tool === "screen_set_text" && typeof input.value === "string") {
@@ -308,18 +343,35 @@ function approvalDetail(tool: string, input: Record<string, unknown>): string {
 
 /** 步骤下的等宽小注：只给机器信息（项目目录 / 分析还是可写），其余步骤留空不凑字 */
 function stepNote(tool: string, input: Record<string, unknown>): string | null {
-  if (tool !== "claude_code") return null;
+  if (!isCodingTool(tool)) return null;
   const mode = input.mode === "plan" ? "只读分析" : "可改文件、跑命令";
   const cwd = typeof input.cwd === "string" ? input.cwd : "";
-  return cwd ? `${mode} · ${cwd}` : mode;
+  const base = cwd ? `${mode} · ${cwd}` : mode;
+  if (tool === "claude_code") return base;
+  const name = codingEngineName(tool, input);
+  return `${name === "编程 Agent" ? "自动选引擎" : name} · ${base}`;
 }
 
-/** Claude Code 实际会执行的命令（和 superdesk src/coders.ts 的拼法一致），摊在审批卡里给人看 */
-function claudeCommand(input: Record<string, unknown>): { command: string; cwd: string } {
+/**
+ * 编程任务在审批卡/时间线上展示的命令预览：
+ * - 旧 claude_code / 指定 Claude：拼与后端一致的 claude CLI 命令；
+ * - 指定 Codex：拼 codex exec 真实沙箱命令；
+ * - Kimi / DeepSeek / 自动：返回 null（API 引擎不是单条 shell 命令，不编假 $ 命令，详情看 detail/stepNote 里的模式与目录）。
+ */
+function codingCommand(tool: string, input: Record<string, unknown>): { command: string; cwd: string } | null {
   const task = typeof input.task === "string" ? input.task : "";
   const cwd = typeof input.cwd === "string" ? input.cwd : "";
-  const flags = input.mode === "plan" ? "--permission-mode plan" : "--dangerously-skip-permissions";
-  return { command: `claude -p "${task}" --output-format json ${flags}`, cwd };
+  const plan = input.mode === "plan";
+  const engine = tool === "claude_code" ? "claude" : input.engine;
+  if (engine === "claude") {
+    const flags = plan ? "--permission-mode plan" : "--dangerously-skip-permissions";
+    return { command: `claude -p "${task}" --output-format json ${flags}`, cwd };
+  }
+  if (engine === "codex") {
+    const sandbox = plan ? "read-only" : "workspace-write --full-auto";
+    return { command: `codex exec --sandbox ${sandbox} --cd "${cwd}" "${task}"`, cwd };
+  }
+  return null;
 }
 
 function stateOf(status: string): TaskState {
@@ -360,7 +412,7 @@ function derive(rec: TaskRecord): Derived {
   const workers = new Set<string>();
   const noteWorker = (tool: string, input: Record<string, unknown>) => {
     if (tool.startsWith("screen_")) workers.add("ops");
-    else if (tool === "claude_code") workers.add("coder");
+    else if (isCodingTool(tool)) workers.add("coder");
     else if (tool === "researcher") workers.add("research");
     else if (tool === "writer") workers.add("writer");
     else if (tool === "translator") workers.add("translator");
@@ -440,10 +492,12 @@ function derive(rec: TaskRecord): Derived {
       action: approvalAction(known.tool, known.input),
       detail: approvalDetail(known.tool, known.input),
     };
-    if (known.tool === "claude_code") {
-      const c = claudeCommand(known.input);
-      approval.command = c.command;
-      approval.cwd = c.cwd;
+    if (isCodingTool(known.tool)) {
+      const c = codingCommand(known.tool, known.input);
+      if (c) {
+        approval.command = c.command;
+        approval.cwd = c.cwd;
+      }
     }
     pending.push(approval);
     // 挂起但 trace 里还没有这条 tool.input 时，补一步在时间线上
@@ -618,15 +672,17 @@ function buildSessions(rec: TaskRecord, steps: Step[]): AgentSession[] {
       }
       ops.entries.push(entry());
       if (ops.at === null) ops.at = r.at;
-    } else if (r.tool === "claude_code") {
+    } else if (isCodingTool(r.tool)) {
       if (!coder) {
         coder = { id: "session:coder", botId: "coder", kind: "coder", state: "running", at: r.at, ask: null, report: null, entries: [] };
         sessions.push(coder);
       }
-      const c = claudeCommand(r.input);
+      const c = codingCommand(r.tool, r.input);
       const e = entry();
-      e.command = c.command;
-      e.cwd = c.cwd;
+      if (c) {
+        e.command = c.command;
+        e.cwd = c.cwd;
+      }
       e.ask = typeof r.input.task === "string" ? r.input.task : null;
       coder.entries.push(e);
       if (coder.ask === null && e.ask) coder.ask = e.ask;
@@ -796,9 +852,9 @@ const SKILLS_FALLBACK: Record<string, string[]> = {
 };
 
 function toolsFallback(id: string, kind?: string): string[] {
-  if (id === "assistant") return ["researcher", "writer", "translator", "delegate", "screen_*", "claude_code"];
+  if (id === "assistant") return ["researcher", "writer", "translator", "delegate", "screen_*", "code_agent"];
   if (kind === "ops" || id === "ops") return ["screen_snapshot", "screen_click", "screen_set_text"];
-  if (kind === "code" || id === "coder") return ["claude_code"];
+  if (kind === "code" || id === "coder") return ["code_agent"];
   if (id === "research") return ["researcher"];
   if (id === "writer") return ["writer"];
   if (id === "translator") return ["translator"];
@@ -1912,7 +1968,7 @@ export async function revokeMemoryEntry(key: string): Promise<void> {
 // 按工具逐项显式放权：开启必须先展开二次确认面板，收回立即生效
 export const trustSaving = signal<string | null>(null);
 export const trustConfirmTool = signal<string | null>(null);
-/** Claude Code 正在二次确认的项目目录（与工具级确认互斥，一次只展开一张确认卡） */
+/** 编程任务正在二次确认的项目目录（与工具级确认互斥，一次只展开一张确认卡） */
 export const trustConfirmCwd = signal<string | null>(null);
 
 export function cancelTrustConfirm(): void {
@@ -1922,7 +1978,7 @@ export function cancelTrustConfirm(): void {
 
 async function applyTrustChange(tool: string, enabled: boolean, cwd?: string): Promise<void> {
   if (trustSaving() !== null) return;
-  trustSaving.set(tool === "claude_code" && cwd ? `claude_code:${cwd}` : tool);
+  trustSaving.set(tool === "code_agent" && cwd ? `code_agent:${cwd}` : tool);
   governanceError.set(null);
   try {
     await postGatewayTrust(tool, enabled, cwd);
@@ -1936,7 +1992,7 @@ async function applyTrustChange(tool: string, enabled: boolean, cwd?: string): P
 }
 
 export function requestTrustToggle(tool: string, currentlyEnabled: boolean): void {
-  if (tool === "claude_code" || trustSaving() !== null) return;
+  if (tool === "code_agent" || trustSaving() !== null) return;
   if (currentlyEnabled) {
     cancelTrustConfirm();
     void applyTrustChange(tool, false);
@@ -1951,19 +2007,19 @@ export async function confirmTrustEnable(tool: string): Promise<void> {
   await applyTrustChange(tool, true);
 }
 
-export function requestClaudeCwdToggle(cwd: string, currentlyEnabled: boolean): void {
+export function requestCodeCwdToggle(cwd: string, currentlyEnabled: boolean): void {
   if (trustSaving() !== null) return;
   if (currentlyEnabled) {
     cancelTrustConfirm();
-    void applyTrustChange("claude_code", false, cwd);
+    void applyTrustChange("code_agent", false, cwd);
     return;
   }
   trustConfirmTool.set(null);
   trustConfirmCwd.set(trustConfirmCwd() === cwd ? null : cwd);
 }
 
-export async function confirmClaudeCwdEnable(cwd: string): Promise<void> {
-  await applyTrustChange("claude_code", true, cwd);
+export async function confirmCodeCwdEnable(cwd: string): Promise<void> {
+  await applyTrustChange("code_agent", true, cwd);
 }
 
 // ---------------------------------------------------------------- 自动化（定时任务，对照 Mira）
