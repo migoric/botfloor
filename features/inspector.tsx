@@ -1,5 +1,6 @@
-import { effect, Scroll, signal, Text, View } from "nsh";
+import { Clipboard, effect, Scroll, signal, Text, View } from "nsh";
 import type { ScrollRef } from "nsh";
+import { revealPath } from "nsh/desktop";
 import { Input, MenuButton, Button as BaseButton } from "nsh/base";
 import type { MenuButtonItem } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
@@ -15,12 +16,16 @@ import { springRise, waveDelay } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
 import { TaskSession, FailureBlock, ModeSwitch, copied, copyText } from "./session";
 import { RoundtablePanel } from "./deliberation";
+import { fetchTaskChanges, fetchTaskDiff, type TaskChangesDto } from "./api";
 import {
   approve,
   botById,
+  cancelTask,
   continueTask,
   followUpError,
   followUpSending,
+  isTaskActive,
+  openRenameTask,
   rejectWithReason,
   botFilter,
   botMood,
@@ -33,7 +38,10 @@ import {
   redispatch,
   reject,
   selectedTask,
+  taskCancelling,
   taskCode,
+  toggleArchiveTask,
+  togglePinTask,
   view,
   type StepState,
   type Task,
@@ -306,6 +314,157 @@ function ResultSection(props: { task: () => Task; copied: () => boolean; onCopy:
   );
 }
 
+const changesByTask = signal<Record<string, TaskChangesDto>>({});
+const diffTextByKey = signal<Record<string, string>>({});
+const diffOpenFile = signal<string | null>(null);
+const diffLoadingFile = signal<string | null>(null);
+const finderNotice = signal<string | null>(null);
+const fetchedChangeKeys = new Set<string>();
+let changesLastTaskId = "";
+
+function diffLinesOf(text: string): { id: string; text: string; tone: string }[] {
+  return text.split("\n").slice(0, 400).map((raw, i) => {
+    const line = raw.replace(/^ +/, (s) => s.replace(/ /g, " "));
+    if (raw.startsWith("+") && !raw.startsWith("+++")) return { id: String(i), text: line, tone: "text-done" };
+    if (raw.startsWith("-") && !raw.startsWith("---")) return { id: String(i), text: line, tone: "text-failed" };
+    if (raw.startsWith("@@")) return { id: String(i), text: line, tone: "font-medium text-signal-ink" };
+    return { id: String(i), text: line, tone: "text-muted-foreground" };
+  });
+}
+
+function ChangesCard(props: { task: () => Task }) {
+  const task = () => props.task();
+  const snapshot = () => changesByTask()[task().id];
+  const visible = () => {
+    const s = snapshot();
+    return s !== undefined && s.available && s.files.length > 0;
+  };
+  effect(() => {
+    const t = task();
+    const id = t.id;
+    if (id !== changesLastTaskId) {
+      changesLastTaskId = id;
+      diffOpenFile.set(null);
+      finderNotice.set(null);
+    }
+    const key = `${id}:${t.state}:${t.finishedAt ?? ""}`;
+    if (fetchedChangeKeys.has(key)) return;
+    fetchedChangeKeys.add(key);
+    void fetchTaskChanges(id)
+      .then((res) => {
+        if (res && res.available && res.files && res.files.length > 0) {
+          changesByTask.update((m) => ({ ...m, [id]: res }));
+        }
+      })
+      .catch(() => {});
+  });
+
+  const toggleFile = (path: string) => {
+    const id = task().id;
+    if (diffOpenFile() === path) {
+      diffOpenFile.set(null);
+      return;
+    }
+    diffOpenFile.set(path);
+    const key = `${id}:${path}`;
+    if (diffTextByKey()[key] !== undefined) return;
+    diffLoadingFile.set(path);
+    void fetchTaskDiff(id, path)
+      .then((r) => diffTextByKey.update((m) => ({ ...m, [key]: r.diff || "（没有可显示的文本 diff）" })))
+      .catch(() => diffTextByKey.update((m) => ({ ...m, [key]: "（diff 快照不存在或已被清理）" })))
+      .finally(() => {
+        if (diffLoadingFile() === path) diffLoadingFile.set(null);
+      });
+  };
+
+  const reveal = (file: string) => {
+    const s = snapshot();
+    const cwd = s?.cwd ?? "";
+    const abs = file.startsWith("/") || !cwd ? file : `${cwd.replace(/\/+$/, "")}/${file}`;
+    void revealPath(abs).catch(() => {
+      void Clipboard.writeText(abs)
+        .then(() => finderNotice.set(`未授予 Finder 权限，已复制绝对路径：${abs}`))
+        .catch(() => finderNotice.set(`文件路径：${abs}`));
+    });
+  };
+
+  return (
+    <If when={visible()}>
+      <View testID="changes-card" class="gap-3 rounded-2xl border border-border/70 bg-secondary/20 p-4">
+        <View class="flex-row items-baseline gap-2">
+          <Text class="text-body font-semibold text-foreground">工作区改动</Text>
+          <Text class="text-caption tabular-nums text-faint">{`${snapshot()?.files.length ?? 0} 个文件`}</Text>
+          <View class="flex-1" />
+          <Text class="text-caption text-muted-foreground">git 实测</Text>
+        </View>
+        <Text class="text-caption leading-snug text-faint">
+          {`相对 HEAD 统计，可能包含本次任务之前的未提交改动${snapshot()?.cwd ? ` · ${snapshot()?.cwd}` : ""}`}
+        </Text>
+        <View class="gap-1">
+          <Each of={snapshot()?.files ?? []} key={(f) => f.path}>
+            {(f, i) => {
+              const open = () => diffOpenFile() === f().path;
+              const statusText = () => (f().status === "added" ? "新增" : f().status === "deleted" ? "删除" : "修改");
+              return (
+                <View class="gap-1.5">
+                  <View class="flex-row items-center gap-1">
+                    <BaseButton
+                      testID={`diff-file-${i()}`}
+                      onPress={() => toggleFile(f().path)}
+                      class={`h-9 min-w-0 flex-1 flex-row items-center gap-2 rounded-lg px-2.5 text-left transition-colors ${
+                        open() ? "bg-secondary" : "hover:bg-secondary/70"
+                      }`}
+                    >
+                      <Text class="w-7 shrink-0 text-caption font-medium text-signal-ink">{statusText()}</Text>
+                      <Text class="min-w-0 flex-1 truncate text-small text-foreground" style={{ fontFamily: MONO, numberOfLines: 1 }}>
+                        {f().path}
+                      </Text>
+                      <Text class="shrink-0 text-caption tabular-nums text-muted-foreground" style={{ fontFamily: MONO }}>
+                        {`+${f().added} -${f().removed}`}
+                      </Text>
+                    </BaseButton>
+                    <BaseButton
+                      testID={`diff-reveal-${i()}`}
+                      accessibilityLabel="在 Finder 中显示"
+                      onPress={() => reveal(f().path)}
+                      class="h-9 shrink-0 items-center justify-center rounded-lg px-2 hover:bg-secondary"
+                    >
+                      <Text class="text-caption text-muted-foreground">Finder</Text>
+                    </BaseButton>
+                  </View>
+                  <If when={open()}>
+                    <View class="overflow-hidden rounded-xl border border-border/60 bg-background/80">
+                      <If when={diffLoadingFile() === f().path}>
+                        <Text class="p-3 text-caption text-muted-foreground">读取 diff…</Text>
+                      </If>
+                      <If when={diffTextByKey()[`${task().id}:${f().path}`] !== undefined}>
+                        <Scroll class="max-h-[260px]">
+                          <View class="py-2">
+                            <Each of={diffLinesOf(diffTextByKey()[`${task().id}:${f().path}`] ?? "")} key={(l) => l.id}>
+                              {(line) => (
+                                <Text class={`px-3 text-[11px] leading-4 ${line().tone}`} style={{ fontFamily: MONO }}>
+                                  {line().text.length > 0 ? line().text : " "}
+                                </Text>
+                              )}
+                            </Each>
+                          </View>
+                        </Scroll>
+                      </If>
+                    </View>
+                  </If>
+                </View>
+              );
+            }}
+          </Each>
+        </View>
+        <If when={finderNotice() !== null}>
+          <Text testID="diff-finder-notice" class="text-caption leading-snug text-muted-foreground">{finderNotice() ?? ""}</Text>
+        </If>
+      </View>
+    </If>
+  );
+}
+
 export function TaskDetail(props: { task: () => Task }) {
   const task = () => props.task();
   const bot = () => botById(task().botId);
@@ -337,6 +496,10 @@ export function TaskDetail(props: { task: () => Task }) {
         ]
       : []),
     ...(task().state === "failed" ? [{ id: "redispatch", label: "再派一次", icon: "arrow.clockwise" }] : []),
+    ...(isTaskActive(task()) ? [{ id: "cancel", label: "取消任务", icon: "xmark.circle", destructive: true }] : []),
+    { id: "pin", label: task().pinned ? "取消置顶" : "置顶", icon: "pin" },
+    { id: "rename", label: "重命名", icon: "pencil" },
+    { id: "archive", label: task().archived ? "取消归档" : "归档", icon: "archivebox" },
     { id: "copy-result", label: "复制结果", icon: "doc.on.doc", disabled: !task().resultText },
     { id: "filter-bot", label: bot()?.name ? `只看 ${bot()!.name}` : "筛选这位专员", icon: "person.crop.circle" },
   ];
@@ -345,6 +508,10 @@ export function TaskDetail(props: { task: () => Task }) {
     if (id === "approve") approve(task().id);
     else if (id === "reject") reject(task().id);
     else if (id === "redispatch") void redispatch(task().id);
+    else if (id === "cancel") void cancelTask(task().id);
+    else if (id === "pin") void togglePinTask(task().id);
+    else if (id === "rename") openRenameTask(task().id);
+    else if (id === "archive") void toggleArchiveTask(task().id);
     else if (id === "copy-result" && task().resultText) copyText(task().resultText ?? "");
     else if (id === "filter-bot") {
       hapticSelection();
@@ -370,6 +537,16 @@ export function TaskDetail(props: { task: () => Task }) {
         <Text class="min-w-0 flex-1 truncate text-caption tabular-nums text-faint">
           {`${formatClock(task().createdAt)} 创建`}
         </Text>
+        <If when={isTaskActive(task())}>
+          <Button
+            testID="task-cancel-detail"
+            label={taskCancelling() === task().id ? "取消中…" : "取消任务"}
+            variant="ghost"
+            size="sm"
+            disabled={taskCancelling() !== null}
+            onPress={() => void cancelTask(task().id)}
+          />
+        </If>
         <ModeSwitch />
         <MenuButton
           testID="task-more"
@@ -394,7 +571,7 @@ export function TaskDetail(props: { task: () => Task }) {
                     <Text class="shrink-0 text-small font-semibold text-foreground">{bot()?.name}</Text>
                     <Text class="truncate text-small text-muted-foreground">{bot()?.role}</Text>
                     <View class="flex-1" />
-                    <StatusBadge state={task().state} pulse={running()} />
+                    <StatusBadge state={task().state} pulse={running()} cancelled={task().cancelled === true} />
                   </View>
 
                   <Text
@@ -441,6 +618,8 @@ export function TaskDetail(props: { task: () => Task }) {
                     </Each>
                   </View>
                 </If>
+
+                <ChangesCard task={task} />
 
                 <If when={hasResult() && task().deliberation === undefined}>
                   <ResultSection task={task} copied={copied} onCopy={() => copyText(task().resultText ?? "")} />

@@ -6,15 +6,13 @@ import { Icon } from "../ui/icon";
 import { SHADOW_FLOAT } from "../ui/atmosphere";
 import { SPRING } from "../ui/motion";
 import {
-  botDraftAgent,
+  botById,
   botDraftBrief,
   botDraftEffort,
   botDraftHue,
   botDraftName,
-  botDraftQuota,
   botDraftRole,
   botDraftSkills,
-  botDraftWorkspace,
   botEditingId,
   botFormError,
   botFormOpen,
@@ -25,15 +23,10 @@ import {
 } from "./store";
 
 /**
- * 新建 / 编辑专员对话框——版式对照 Mira 的「新建助手 / 助手设置」：
- * 上面一张身份卡（大头像 + 名字 / 角色 + 身份色），同一张卡下半是「它帮你做什么」；
- * 中间两列设置卡：左边「智能体 / 推理强度 / 额度来源」三行，右边「工作区」；
- * 下面「会的本事」，底部左边「去助手市场挑现成的」，右边 取消 / 创建。
- * 新建走 POST /bots，编辑（从蜂巢档案的「编辑设置」进）走 PATCH /bots/:id；
- * 提交后 superdesk 写盘并重建 Router 名单；建好的专员会直接长在蜂巢里（多一格六边形）。
- * 用 nsh/base 的 Dialog（原生层、Esc/点背景关闭、关闭后焦点回到原控件）；
- * 遮罩带一层模糊，卡片本身从 97% 放大到 100% 并上浮 6pt（280ms soft settle）。
- * 自建 bot 只能是纯文本专员：会碰本机、要审批闸的能力不能自建（服务端会拒绝）。
+ * 新建 / 编辑专员对话框。
+ * 只保留真实生效的设置：名字与角色（内置专员固定）、职责 brief、会的本事 skills、推理强度 effort、身份色。
+ * 运行方式固定为内置模型专员（独立上下文，带只读材料工具）；写代码由内置小码走多引擎编程。
+ * 内置专员允许改职责 / 本事 / 推理强度 / 身份色（服务端写入覆盖文件，不改名字）。
  */
 
 const HUES: { hue: number; dot: string }[] = [
@@ -50,52 +43,13 @@ const FIELD =
 const BARE =
   "w-full bg-transparent px-0 text-foreground placeholder:text-faint";
 
-function TextField(props: {
-  label: string;
-  hint?: string;
-  testID: string;
-  value: () => string;
-  onInput: (v: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <View class="gap-1.5">
-      <View class="flex-row items-baseline gap-1.5">
-        <Text class="text-small font-medium text-foreground">{props.label}</Text>
-        <If when={props.hint !== undefined}>
-          <Text class="text-small text-faint">{props.hint ?? ""}</Text>
-        </If>
-      </View>
-      <Input
-        testID={props.testID}
-        value={props.value()}
-        onChange={({ value }) => props.onInput(value)}
-        onSubmit={() => void submitBot()}
-        submitBehavior="submit"
-        placeholder={props.placeholder}
-        class={FIELD}
-      />
-    </View>
-  );
-}
-
-const AGENTS: { id: string; label: string }[] = [
-  { id: "agentia", label: "Agentia" },
-  { id: "claude-code", label: "Claude Code" },
-  { id: "default", label: "跟随空间" },
-];
 const EFFORTS: { id: string; label: string }[] = [
   { id: "low", label: "低" },
   { id: "medium", label: "中" },
   { id: "high", label: "高" },
   { id: "xhigh", label: "极高" },
 ];
-const QUOTAS: { id: string; label: string }[] = [
-  { id: "auto", label: "自动" },
-  { id: "space", label: "空间额度" },
-];
 
-/** 一排胶囊单选（智能体 / 推理强度 / 额度来源）：对照 Mira 的「模型、推理强度、额度来源」 */
 function ChipRow(props: {
   label: string;
   hint?: string;
@@ -162,6 +116,12 @@ function HuePicker() {
 export function BotForm() {
   const busy = () => botSaving();
   const editing = () => botEditingId() !== null;
+  const editingBot = () => {
+    const id = botEditingId();
+    return id ? botById(id) : undefined;
+  };
+  const isBuiltin = () => editingBot()?.builtin === true;
+  const isCoder = () => editingBot()?.id === "coder";
   const pop = createMotion({
     enter: {
       spring: SPRING.breeze,
@@ -196,34 +156,37 @@ export function BotForm() {
             {editing() ? "编辑专员" : "新建 bot"}
           </Text>
           <Text class="text-small leading-relaxed text-muted-foreground">
-            {editing()
-              ? "改它的职责、本事、智能体和推理强度——保存后 Router 与蜂巢立刻按新设置来。"
-              : "一句话就够，建好直接用。以后跟它说「以后……」，它会自己记成规矩。"}
+            {isBuiltin()
+              ? "内置专员的名字与角色固定；职责、本事、推理强度和身份色可改，保存后立即生效。"
+              : editing()
+                ? "改它的职责、本事和推理强度——保存后小助与专员名册立刻按新设置来。"
+                : "一句话就够，建好直接用。以后跟它说「以后……」，它会自己记成规矩。"}
           </Text>
         </View>
 
-        {/* 身份卡：大头像 + 名字 / 角色 + 身份色；下半是「它帮你做什么」（对照 Mira 的第一张卡） */}
         <View class="gap-3 rounded-2xl border border-border/60 bg-card p-4">
           <View class="flex-row items-center gap-3">
-            <BotAvatar hue={botDraftHue()} mood="idle" name={botDraftName().trim() || "助"} size="lg" />
+            <BotAvatar hue={botDraftHue()} mood="idle" name={botDraftName().trim() || "助"} botId={botEditingId() ?? undefined} size="lg" />
             <View class="min-w-0 flex-1 gap-0.5">
               <Input
                 testID="bot-name"
                 value={botDraftName()}
+                readonly={isBuiltin()}
                 onChange={({ value }) => botDraftName.set(value)}
                 onSubmit={() => void submitBot()}
                 submitBehavior="submit"
                 placeholder="它的名字，比如 小译"
-                class={`h-7 ${BARE} text-body font-medium`}
+                class={`h-7 ${BARE} text-body font-medium ${isBuiltin() ? "opacity-60" : ""}`}
               />
               <Input
                 testID="bot-role"
                 value={botDraftRole()}
+                readonly={isBuiltin()}
                 onChange={({ value }) => botDraftRole.set(value)}
                 onSubmit={() => void submitBot()}
                 submitBehavior="submit"
                 placeholder="角色标签（可选），比如 翻译"
-                class={`h-6 ${BARE} text-small text-muted-foreground`}
+                class={`h-6 ${BARE} text-small text-muted-foreground ${isBuiltin() ? "opacity-60" : ""}`}
               />
             </View>
             <HuePicker />
@@ -232,7 +195,7 @@ export function BotForm() {
           <View class="gap-1.5">
             <View class="flex-row items-baseline gap-1.5">
               <Text class="text-small font-medium text-foreground">它帮你做什么</Text>
-              <Text class="text-small text-faint">一句话，会写进它的职责</Text>
+              <Text class="text-small text-faint">一句话，写进它的职责说明</Text>
             </View>
             <Input
               testID="bot-brief"
@@ -246,58 +209,36 @@ export function BotForm() {
           </View>
         </View>
 
-        {/* 两列设置卡：左 智能体 / 推理强度 / 额度来源，右 工作区（对照 Mira 的第二排卡片） */}
-        <View class="flex-row items-stretch gap-3">
-          <View class="min-w-0 flex-1 gap-3 rounded-2xl border border-border/60 bg-card p-4">
-            <ChipRow
-              label="智能体"
-              hint="谁在背后干"
-              testPrefix="bot-agent"
-              options={AGENTS}
-              value={botDraftAgent}
-              onPick={(id) => botDraftAgent.set(id)}
-            />
-            <View class="h-px bg-border/50" />
-            <ChipRow
-              label="推理强度"
-              testPrefix="bot-effort"
-              options={EFFORTS}
-              value={botDraftEffort}
-              onPick={(id) => botDraftEffort.set(id)}
-            />
-            <View class="h-px bg-border/50" />
-            <ChipRow
-              label="额度来源"
-              hint="花哪份额度"
-              testPrefix="bot-quota"
-              options={QUOTAS}
-              value={botDraftQuota}
-              onPick={(id) => botDraftQuota.set(id)}
-            />
+        <View class="gap-3 rounded-2xl border border-border/60 bg-card p-4">
+          <View class="flex-row items-center gap-2">
+            <Text class="text-small font-medium text-foreground">运行方式</Text>
+            <View class="flex-1" />
+            <View
+              testID="bot-agent-agentia"
+              class="h-7 flex-row items-center rounded-full bg-primary px-3"
+            >
+              <Text class="text-small font-medium text-primary-foreground">内置模型专员</Text>
+            </View>
           </View>
-          <View class="w-[184px] shrink-0 gap-1.5 rounded-2xl border border-border/60 bg-card p-4">
-            <Text class="text-small font-medium text-foreground">工作区</Text>
-            <Input
-              testID="bot-workspace"
-              value={botDraftWorkspace()}
-              onChange={({ value }) => botDraftWorkspace.set(value)}
-              onSubmit={() => void submitBot()}
-              submitBehavior="submit"
-              placeholder="/Users/me/work/blog"
-              class="h-8 w-full rounded-xl border border-border/70 bg-secondary/45 px-2 text-small text-foreground transition-[border-color] duration-200 ease-out placeholder:text-faint focus:border-ring"
-            />
-            <Text class="text-caption leading-relaxed text-faint">没指明位置的活在哪个文件夹里跑；留空 = 跟随任务</Text>
-          </View>
+          <Text class="text-caption leading-relaxed text-muted-foreground">
+            {isCoder()
+              ? "小码按任务自动或按指定引擎调度 Claude Code / Codex / Kimi / DeepSeek；推理强度真实控制它的迭代轮数与输出预算。"
+              : "独立上下文运行，带只读材料工具（读文件、列目录、看 git 改动、抓网页），不改你的本机文件。"}
+          </Text>
+          <View class="h-px bg-border/50" />
+          <ChipRow
+            label="推理强度"
+            hint="真实控制思考深度、输出篇幅与编程迭代预算"
+            testPrefix="bot-effort"
+            options={EFFORTS}
+            value={botDraftEffort}
+            onPick={(id) => botDraftEffort.set(id)}
+          />
         </View>
 
-        <TextField
-          label="会的本事"
-          hint="可选，用逗号隔开，最多 6 个"
-          testID="bot-skills"
-          value={botDraftSkills}
-          onInput={(v) => botDraftSkills.set(v)}
-          placeholder="比如：中英互译，保留术语，润色"
-        />
+        <View class="gap-1.5">
+          <TextFieldSkills />
+        </View>
 
         <If when={botFormError() !== null}>
           <Text class="text-small text-destructive" testID="bot-error">
@@ -320,7 +261,7 @@ export function BotForm() {
                 <Text class="text-small font-medium text-signal-ink">去助手市场挑现成的</Text>
               </BaseButton>
             </View>
-            <Text class="text-caption text-faint">自建 bot 只做纯文本；写代码交给内置的小码</Text>
+            <Text class="text-caption text-faint">自建专员专注纯文本产出；改代码请交给内置的小码</Text>
           </View>
           <Button label="取消" variant="ghost" size="md" onPress={closeBotForm} disabled={busy()} />
           <Button
@@ -332,5 +273,25 @@ export function BotForm() {
         </View>
       </View>
     </Dialog>
+  );
+}
+
+function TextFieldSkills() {
+  return (
+    <View class="gap-1.5">
+      <View class="flex-row items-baseline gap-1.5">
+        <Text class="text-small font-medium text-foreground">会的本事</Text>
+        <Text class="text-caption text-faint">可选，用逗号隔开，最多 6 个；写进分工名单，小助按它派活</Text>
+      </View>
+      <Input
+        testID="bot-skills"
+        value={botDraftSkills()}
+        onChange={({ value }) => botDraftSkills.set(value)}
+        onSubmit={() => void submitBot()}
+        submitBehavior="submit"
+        placeholder="比如：中英互译，保留术语，润色"
+        class={FIELD}
+      />
+    </View>
   );
 }

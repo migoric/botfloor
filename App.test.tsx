@@ -21,6 +21,11 @@ interface FakeRecord {
   deliberation?: Record<string, unknown>;
   contextId?: string;
   source?: string;
+  customTitle?: string;
+  archived?: boolean;
+  pinned?: boolean;
+  error?: unknown;
+  liveSteps?: Array<{ id: string; tool: string; title: string; detail?: string; status: string; startedAt: number }>;
 }
 
 function doneRecord(): FakeRecord {
@@ -437,7 +442,11 @@ function fakeSuperdesk(seed?: {
   bots?: FakeBot[];
   coders?: FakeCoder[];
   automations?: Array<Record<string, unknown>>;
+  changes?: Record<string, unknown>;
+  diffs?: Record<string, string>;
 }) {
+  const changesFixtures: Record<string, unknown> = { ...(seed?.changes ?? {}) };
+  const diffFixtures: Record<string, string> = { ...(seed?.diffs ?? {}) };
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
   const botList: FakeBot[] = seed?.bots ?? builtinBots();
   const coderList: FakeCoder[] = seed?.coders ?? [readyClaude()];
@@ -529,14 +538,16 @@ function fakeSuperdesk(seed?: {
   };
 
   const board = () => {
-    const recent = [...records].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+    const pool = records.filter((r) => r.archived !== true);
+    const recent = [...pool].sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
     return {
       summary: {
-        total: records.length,
+        total: pool.length,
         inFlight: 0,
-        needsAction: records.filter((r) => r.status === "suspended").length,
+        needsAction: pool.filter((r) => r.status === "suspended").length,
+        filteredTotal: pool.length,
       },
-      needsAction: records.filter((r) => r.status === "suspended"),
+      needsAction: pool.filter((r) => r.status === "suspended"),
       recent,
     };
   };
@@ -577,18 +588,38 @@ function fakeSuperdesk(seed?: {
       const u = new URL(request.url ?? `${BASE}/board`, BASE);
       const limit = Math.max(1, Math.min(100, Number(u.searchParams.get("limit") ?? 30)));
       const offset = Math.max(0, Number(u.searchParams.get("offset") ?? 0));
+      const archivedOnly = u.searchParams.get("archived") === "1";
+      const q = (u.searchParams.get("q") ?? "").trim().toLowerCase();
       const b = board();
-      const pool = [...b.recent].sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0));
+      const basePool = archivedOnly ? records.filter((r) => r.archived === true) : [...b.recent];
+      const pool = basePool
+        .filter((r) => {
+          if (!q) return true;
+          const msgText = (r.spec?.messages ?? []).map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
+          return `${r.customTitle ?? ""}\n${msgText}\n${r.result?.finalText ?? ""}`.toLowerCase().includes(q);
+        })
+        .sort((x, y) => (y.createdAt ?? 0) - (x.createdAt ?? 0));
       return {
         body: {
           ...b,
+          needsAction: pool.filter((r) => r.status === "suspended"),
           recent: pool.slice(offset, offset + limit),
           hasMore: pool.length > offset + limit,
         },
       };
     },
     [`GET ${BASE}/tasks/*`]: (request: { url?: string }) => {
-      const id = decodeURIComponent(String(request.url ?? "").split("/tasks/")[1]?.split("?")[0] ?? "");
+      const u = new URL(request.url ?? `${BASE}/tasks/x`, BASE);
+      const parts = (u.pathname.split("/tasks/")[1] ?? "").split("/");
+      const id = decodeURIComponent(parts[0] ?? "");
+      const sub = parts[1];
+      if (sub === "changes") return { body: changesFixtures[id] ?? { available: false, files: [] } };
+      if (sub === "diff") {
+        const file = u.searchParams.get("file") ?? "";
+        const diff = diffFixtures[`${id}:${file}`];
+        if (diff === undefined) return { status: 404, body: { error: "没有该文件的 diff 快照" } };
+        return { body: { file, diff } };
+      }
       const rec = records.find((r) => r.taskId === id);
       if (!rec) return { status: 404, body: { error: "任务不存在" } };
       return { body: rec };
@@ -717,8 +748,16 @@ function fakeSuperdesk(seed?: {
       const body = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
       const bot = botList.find((b) => b.id === id);
       if (!bot) return { status: 404, body: { error: "专员不存在" } };
-      if (bot.builtin) return { status: 400, body: { error: "内置专员的设置写死在代码里；新建的专员可以随时改" } };
-      Object.assign(bot, body);
+      if (bot.builtin) {
+        if (body.name !== undefined && body.name !== bot.name) {
+          return { status: 400, body: { error: "内置专员名字固定，可改职责、本事与推理强度" } };
+        }
+        for (const k of ["brief", "hue", "skills", "effort"] as const) {
+          if (body[k] !== undefined) (bot as unknown as Record<string, unknown>)[k] = body[k];
+        }
+      } else {
+        Object.assign(bot, body);
+      }
       return { body: { bot: { ...bot, rules: bot.rules ?? [] } } };
     },
     [`DELETE ${BASE}/bots/*/rules/*`]: (request: { url?: string }) => {
@@ -775,7 +814,39 @@ function fakeSuperdesk(seed?: {
     },
     [`GET ${BASE}/automations`]: () => ({ body: { automations: autoList } }),
     [`POST ${BASE}/automations`]: (request: { body?: string }) => {
-      const body = JSON.parse(request.body ?? "{}") as { text?: string };
+      const body = JSON.parse(request.body ?? "{}") as {
+        text?: string;
+        title?: string;
+        botId?: string | null;
+        schedule?: { freq: string; hour?: number; minute?: number; intervalMinutes?: number; runAt?: number };
+      };
+      if (body.schedule) {
+        const s = body.schedule;
+        const hm = `${String(s.hour ?? 0).padStart(2, "0")}:${String(s.minute ?? 0).padStart(2, "0")}`;
+        const human =
+          s.freq === "interval"
+            ? `每 ${s.intervalMinutes ?? 60} 分钟`
+            : s.freq === "once"
+              ? "单次提醒"
+              : s.freq === "weekly"
+                ? `每周 ${hm}`
+                : `每天 ${hm}`;
+        const auto = {
+          id: `auto_${autoList.length}`,
+          title: body.title ?? "",
+          botId: body.botId ?? null,
+          schedule: s,
+          human,
+          enabled: true,
+          createdAt: 50000 + autoList.length,
+          lastRunAt: null,
+          lastTaskId: null,
+          nextRunAt: Date.now() + 3600_000,
+          runs: [],
+        };
+        autoList.push(auto);
+        return { status: 201, body: { automation: auto } };
+      }
       const text = (body.text ?? "").trim();
       const head = text.match(/^(每天|每日|每周[一二三四五六日天])/);
       const tm = text.match(/(?:早上|上午|下午|晚上)?\s*(\d{1,2})\s*(?:点|:|：)\s*(\d{1,2})?/);
@@ -1081,9 +1152,59 @@ function fakeSuperdesk(seed?: {
       pushAudit(reason ? `拒绝并附意见：${reason}` : "批准操作", reason ? "deny" : "allow", reason ? { reason } : {}, id);
       return { body: { taskId: id, status: "succeeded" } };
     },
+    [`PATCH ${BASE}/automations/*`]: (request: { url?: string; body?: string }) => {
+      const u = new URL(request.url ?? `${BASE}/automations/x`, BASE);
+      const id = u.pathname.split("/automations/")[1] ?? "";
+      const auto = autoList.find((a) => a.id === id) as Record<string, unknown> | undefined;
+      if (!auto) return { status: 404, body: { error: "自动化不存在" } };
+      const body = JSON.parse(request.body ?? "{}") as {
+        title?: string;
+        botId?: string | null;
+        enabled?: boolean;
+        schedule?: { freq: string; hour?: number; minute?: number; intervalMinutes?: number };
+      };
+      if (body.title !== undefined) auto.title = body.title;
+      if (body.botId !== undefined) auto.botId = body.botId;
+      if (typeof body.enabled === "boolean") auto.enabled = body.enabled;
+      if (body.schedule) {
+        auto.schedule = body.schedule;
+        const s = body.schedule;
+        const hm = `${String(s.hour ?? 0).padStart(2, "0")}:${String(s.minute ?? 0).padStart(2, "0")}`;
+        auto.human = s.freq === "interval" ? `每 ${s.intervalMinutes ?? 60} 分钟` : s.freq === "weekly" ? `每周 ${hm}` : `每天 ${hm}`;
+      }
+      return { body: { automation: auto } };
+    },
+    [`POST ${BASE}/tasks/*/cancel`]: (request: { url?: string }) => {
+      const id = String(request.url ?? "").split("/tasks/")[1]?.split("/")[0] ?? "";
+      const rec = records.find((r) => r.taskId === id);
+      if (!rec) return { status: 404, body: { error: "任务不存在" } };
+      rec.status = "cancelled";
+      rec.finishedAt = 26000;
+      rec.error = "任务已取消";
+      delete rec.pendingApprovals;
+      return { body: { taskId: id, status: "cancelled" } };
+    },
+    [`POST ${BASE}/tasks/*/meta`]: (request: { url?: string; body?: string }) => {
+      const id = String(request.url ?? "").split("/tasks/")[1]?.split("/")[0] ?? "";
+      const rec = records.find((r) => r.taskId === id);
+      if (!rec) return { status: 404, body: { error: "任务不存在" } };
+      const body = JSON.parse(request.body ?? "{}") as { title?: string; archived?: boolean; pinned?: boolean };
+      if (typeof body.title === "string" && body.title.trim()) rec.customTitle = body.title.trim();
+      if (typeof body.archived === "boolean") rec.archived = body.archived;
+      if (typeof body.pinned === "boolean") rec.pinned = body.pinned;
+      return { body: { ok: true, meta: { customTitle: rec.customTitle, archived: rec.archived ?? false, pinned: rec.pinned ?? false } } };
+    },
+    [`GET ${BASE}/projects`]: () => ({
+      body: {
+        projects: [
+          { name: "botfloor", path: "/Users/migor/Documents/development/software/botfloor" },
+          { name: "superdesk", path: "/Users/migor/Documents/development/software/superdesk" },
+        ],
+      },
+    }),
   };
 
-  return { routes, records, botList };
+  return { routes, records, botList, autoList, changesFixtures, diffFixtures };
 }
 
 function desktop(network: any) {
@@ -1628,9 +1749,8 @@ test("桌面：蜂巢档案显示助手设置与长期规矩，删规矩走 DELE
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
   await app.waitFor("text:助手设置");
-  expect(app.texts()).toContain("Agentia · 推理中");
-  expect(app.texts()).toContain("自动");
-  expect(app.texts()).toContain("跟随任务");
+  expect(app.texts().some((t) => t.includes("Agentia · 推理中"))).toBe(true);
+  expect(app.texts()).not.toContain("空间额度");
   expect(app.texts()).toContain("长期规矩");
   expect(app.texts()).toContain("1 条");
   expect(app.texts()).toContain("翻译都保留术语，不要意译");
@@ -1639,18 +1759,20 @@ test("桌面：蜂巢档案显示助手设置与长期规矩，删规矩走 DELE
   await app.waitFor("id:rules-empty");
   const del = app.requests().find((r) => r.method === "DELETE" && r.url.endsWith("/bots/bot_new_5/rules/rule_1"));
   expect(del !== undefined).toBe(true);
-  // 编辑设置：改推理强度和工作区
+  // 编辑设置：改推理强度与本事的标签，不再提交假的工作区/额度字段
   await app.press("id:bot-edit");
   await app.waitFor("text:编辑专员");
   await app.press("id:bot-effort-high");
-  await app.type("id:bot-workspace", "/Users/me/work/blog");
+  await app.clear("id:bot-skills");
+  await app.type("id:bot-skills", "合同审校，术语统一");
   await app.press("role:button[保存]");
   await app.waitFor("text:它帮你做什么", { state: "gone" });
   const patch = app.requests().find((r) => r.method === "PATCH" && r.url.endsWith("/bots/bot_new_5"));
   expect(patch?.body).toContain('"effort":"high"');
-  expect(patch?.body).toContain('"workspace":"/Users/me/work/blog"');
-  await app.waitFor("text:Agentia · 推理高");
-  expect(app.texts()).toContain("/Users/me/work/blog");
+  expect(patch?.body).toContain('"skills":["合同审校","术语统一"]');
+  expect(patch?.body).not.toContain('"workspace"');
+  expect(patch?.body).not.toContain('"quota"');
+  await app.waitFor("text:合同审校");
 });
 
 test("桌面：助手市场浮层添加内容团 → POST /market/install，蜂巢多出三位专员，组长可以调用成员", async () => {
@@ -1823,7 +1945,7 @@ test("桌面：派活卡把「以后……」和「每天早上 9 点……」�
   expect(app.texts()).toContain("和正在跑的「给李伟回复报价邮件」很像 · 可能重复开工");
 });
 
-test("桌面：新建专员可选智能体/推理强度、填工作区，随 POST /bots 提交并在蜂巢档案显示", async () => {
+test("桌面：新建专员只提交真生效的本事与推理强度（无 Claude Code / 额度 / 工作区假控件）", async () => {
   const { routes } = fakeSuperdesk();
   const app = await desktop(routes);
   await app.waitFor("text:小研");
@@ -1832,24 +1954,24 @@ test("桌面：新建专员可选智能体/推理强度、填工作区，随 POS
   await app.type("id:bot-name", "小译");
   await app.type("id:bot-role", "翻译");
   await app.type("id:bot-brief", "把中英文材料互译");
-  await app.press("id:bot-agent-claude-code");
+  await app.type("id:bot-skills", "合同翻译, 术语统一");
+  expect(app.shows("id:bot-agent-claude-code")).toBe(false);
+  expect(app.shows("id:bot-quota-space")).toBe(false);
+  expect(app.shows("id:bot-workspace")).toBe(false);
   await app.press("id:bot-effort-high");
-  await app.press("id:bot-quota-space");
-  await app.type("id:bot-workspace", "/Users/me/work/blog");
   await app.press("role:button[创建]");
   await app.waitFor("text:它帮你做什么", { state: "gone" });
   const req = app.requests().find((r) => r.method === "POST" && r.url.endsWith("/bots"));
-  expect(req?.body).toContain('"agent":"claude-code"');
+  expect(req?.body).toContain('"agent":"agentia"');
   expect(req?.body).toContain('"effort":"high"');
-  expect(req?.body).toContain('"quota":"space"');
-  expect(req?.body).toContain('"workspace":"/Users/me/work/blog"');
+  expect(req?.body).toContain('"skills":["合同翻译","术语统一"]');
+  expect(req?.body).not.toContain('"workspace"');
+  expect(req?.body).not.toContain('"quota"');
   await app.press("id:nav-hive");
   await app.waitFor("text:HIVE · 蜂巢调度台");
   await app.press("id:hive-cell-bot_new_5");
   await app.waitFor("id:hive-detail");
-  expect(app.texts()).toContain("Claude Code · 推理高");
-  expect(app.texts()).toContain("空间额度");
-  expect(app.texts()).toContain("/Users/me/work/blog");
+  expect(app.texts().some((t) => t.includes("Agentia") && t.includes("推理高"))).toBe(true);
   expect(app.texts()).toContain("把中英文材料互译");
   expect(app.shows("id:bot-edit")).toBe(true);
 });
@@ -2514,4 +2636,285 @@ test("桌面：准则页编程引擎卡可配置 DeepSeek 密钥（脱敏回显�
   await new Promise((r) => setTimeout(r, 500));
   expect(app.requests().some((r) => r.method === "DELETE" && r.url.endsWith("/coders/credentials/deepseek"))).toBe(true);
   await app.waitFor("id:coder-key-open-deepseek");
+});
+
+
+// ------------------------------------------------------------------ P0/P1 修复回归：取消、实时步骤、编程参数、任务元数据、diff、自动化
+
+test("桌面：运行中显示实时步骤，详情页取消与右键菜单取消都会 POST /cancel 并稳定为已取消", async () => {
+  const r1: FakeRecord = {
+    taskId: "task_run_a",
+    status: "running",
+    createdAt: 9000,
+    startedAt: 9000,
+    spec: { messages: [{ role: "user", content: "用 Kimi 改 botfloor 登录页" }] },
+    liveSteps: [
+      { id: "s1", tool: "code_agent", title: "用 Kimi 改 botfloor", detail: "src/login.ts", status: "running", startedAt: 9100 },
+    ],
+  };
+  const r2: FakeRecord = {
+    taskId: "task_run_b",
+    status: "running",
+    createdAt: 8000,
+    startedAt: 8000,
+    spec: { messages: [{ role: "user", content: "后台长任务乙" }] },
+  };
+  const { routes } = fakeSuperdesk({ records: [r1, r2] });
+  const app = await desktop(routes);
+
+  await app.waitFor("id:task-task_run_a");
+  await app.press("id:task-task_run_a");
+  await app.waitFor("text:用 Kimi 改 botfloor");
+  await app.waitFor("id:task-cancel-detail");
+  await app.press("id:task-cancel-detail");
+  await app.press("id:task-task_run_a");
+  await app.waitFor("id:cancelled-block");
+  const cancelsA = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/tasks/task_run_a/cancel"));
+  expect(cancelsA.length).toBe(1);
+  expect(app.shows("id:task-cancel-detail")).toBe(false);
+
+  await app.rightClick("id:task-task_run_b");
+  await app.press("role:menuitem[取消任务]");
+  await app.waitUntil(() =>
+    app.requests().some((r) => r.method === "POST" && r.url.endsWith("/tasks/task_run_b/cancel")),
+  );
+});
+
+test("桌面：编程选项默认不带 codeOpts，显式选 Kimi/只读方案/指定目录后才带上，切回默认再次省略", async () => {
+  const { routes } = fakeSuperdesk({ records: [doneRecord()] });
+  const app = await desktop(routes);
+  await app.waitFor("id:dispatch");
+
+  await app.type("id:dispatch", "先按默认方式改一下登录页样式");
+  await app.press("role:button[派活]");
+  await app.waitUntil(() => app.requests().some((r) => r.method === "POST" && r.url.endsWith("/dispatch")));
+  const first = JSON.parse(
+    app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).pop()?.body ?? "{}",
+  ) as Record<string, unknown>;
+  expect("codeOpts" in first).toBe(false);
+
+  await app.press("id:code-options-toggle");
+  await app.waitFor("id:code-options-panel");
+  await app.waitFor("id:code-cwd-0");
+  await app.press("id:code-engine-kimi");
+  await app.press("id:code-mode-plan");
+  await app.press("id:code-cwd-0");
+  await app.type("id:dispatch", "用 Kimi 只读分析 botfloor 登录模块");
+  await app.press("role:button[派活]");
+  await app.waitUntil(() =>
+    app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).length >= 2,
+  );
+  const second = JSON.parse(
+    app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).pop()?.body ?? "{}",
+  ) as { codeOpts?: Record<string, unknown> };
+  expect(second.codeOpts).toEqual({
+    engine: "kimi",
+    mode: "plan",
+    cwd: "/Users/migor/Documents/development/software/botfloor",
+  });
+
+  await app.press("id:code-engine-auto");
+  await app.press("id:code-mode-edit");
+  await app.press("id:code-cwd-auto");
+  await app.type("id:dispatch", "再派一条默认参数的");
+  await app.press("role:button[派活]");
+  await app.waitUntil(() =>
+    app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).length >= 3,
+  );
+  const third = JSON.parse(
+    app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/dispatch")).pop()?.body ?? "{}",
+  ) as Record<string, unknown>;
+  expect("codeOpts" in third).toBe(false);
+});
+
+test("桌面：右键可置顶、重命名（写 customTitle）与归档，归档筛选能重新看到归档任务", async () => {
+  const a: FakeRecord = {
+    taskId: "task_meta_a",
+    status: "succeeded",
+    createdAt: 10000,
+    finishedAt: 11000,
+    spec: { messages: [{ role: "user", content: "整理季度销售数字" }] },
+    result: { finalText: "季度销售数字已整理完毕" },
+  };
+  const b: FakeRecord = {
+    taskId: "task_meta_b",
+    status: "succeeded",
+    createdAt: 9000,
+    finishedAt: 9500,
+    spec: { messages: [{ role: "user", content: "备份下载目录照片" }] },
+    result: { finalText: "下载目录照片已备份" },
+  };
+  const { routes } = fakeSuperdesk({ records: [a, b] });
+  const app = await desktop(routes);
+  await app.waitFor("id:task-task_meta_a");
+  await app.waitFor("id:task-task_meta_b");
+
+  await app.rightClick("id:task-task_meta_a");
+  await app.press("role:menuitem[置顶]");
+  await app.waitUntil(() =>
+    app.requests().some(
+      (r) => r.method === "POST" && r.url.endsWith("/tasks/task_meta_a/meta") && (r.body ?? "").includes('"pinned":true'),
+    ),
+  );
+  await app.waitFor("text:置顶");
+
+  await app.rightClick("id:task-task_meta_a");
+  await app.press("role:menuitem[重命名]");
+  await app.waitFor("id:task-rename-input");
+  await app.clear("id:task-rename-input");
+  await app.type("id:task-rename-input", "季度复盘终稿");
+  await app.press("id:task-rename-save");
+  await app.waitFor("text:季度复盘终稿");
+  await app.waitFor("id:task-rename-input", { state: "gone" });
+  expect(
+    app.requests().some(
+      (r) =>
+        r.method === "POST" &&
+        r.url.endsWith("/tasks/task_meta_a/meta") &&
+        (r.body ?? "").includes('"title":"季度复盘终稿"'),
+    ),
+  ).toBe(true);
+
+  await app.rightClick("id:task-task_meta_b");
+  await app.press("role:menuitem[归档]");
+  await app.waitFor("id:task-task_meta_b", { state: "gone" });
+  expect(
+    app.requests().some(
+      (r) =>
+        r.method === "POST" &&
+        r.url.endsWith("/tasks/task_meta_b/meta") &&
+        (r.body ?? "").includes('"archived":true'),
+    ),
+  ).toBe(true);
+
+  await app.press("id:filter-archived");
+  await app.waitFor("id:task-task_meta_b");
+});
+
+test("桌面：搜索框输入关键词后会去服务端拉 /board?q= 全文结果", async () => {
+  const hidden: FakeRecord = {
+    taskId: "task_search_hit",
+    status: "succeeded",
+    createdAt: 500,
+    finishedAt: 900,
+    customTitle: "蓝莓季度归档报告",
+    spec: { messages: [{ role: "user", content: "蓝莓季度归档报告" }] },
+    result: { finalText: "蓝莓季度归档报告已生成" },
+  };
+  // 默认 board 只放 doneRecord，但 q 查询时能搜到 hidden —— 通过种子放进 records 再搜索 unique 词验证 q 请求与展示
+  const { routes } = fakeSuperdesk({ records: [doneRecord(), hidden] });
+  const app = await desktop(routes);
+  await app.waitFor("id:search");
+  await app.type("id:search", "蓝莓季度");
+  await app.waitUntil(() =>
+    app.requests().some((r) => r.method === "GET" && r.url.includes("/board?") && r.url.includes("q=")),
+  );
+  await app.waitFor("text:蓝莓季度归档报告");
+});
+
+test("桌面：有 git 实测改动的任务展示工作区改动卡，点击文件拉取并展开 diff 着色行", async () => {
+  const rec = doneRecord();
+  rec.taskId = "task_diff_1";
+  rec.spec = { messages: [{ role: "user", content: "给登录模块加上重试" }] };
+  const { routes } = fakeSuperdesk({
+    records: [rec],
+    changes: {
+      task_diff_1: {
+        available: true,
+        cwd: "/tmp/proj",
+        isGit: true,
+        files: [{ path: "src/auth.ts", status: "modified", added: 5, removed: 2 }],
+      },
+    },
+    diffs: { "task_diff_1:src/auth.ts": "@@ -1 +1 @@\n-旧代码行\n+新代码行" },
+  });
+  const app = await desktop(routes);
+  await app.waitFor("id:changes-card");
+  expect(app.texts().some((t) => t.includes("相对 HEAD 统计"))).toBe(true);
+  await app.press("id:diff-file-0");
+  await app.waitFor("text:+新代码行");
+  expect(app.texts()).toContain("-旧代码行");
+  expect(app.requests().some((r) => r.method === "GET" && r.url.includes("/tasks/task_diff_1/diff"))).toBe(true);
+});
+
+test("桌面：内置专员编辑保存只 PATCH 真实生效的 brief/skills/effort/hue，不改名字也不传假工作区", async () => {
+  const { routes } = fakeSuperdesk();
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-hive");
+  await app.press("id:nav-hive");
+  await app.waitFor("id:hive-cell-research");
+  await app.press("id:hive-cell-research");
+  await app.waitFor("id:bot-edit");
+  await app.press("id:bot-edit");
+  await app.waitFor("id:bot-effort-xhigh");
+  await app.press("id:bot-effort-xhigh");
+  await app.press("role:button[保存]");
+  await app.waitUntil(() =>
+    app.requests().some((r) => r.method === "PATCH" && r.url.endsWith("/bots/research")),
+  );
+  const patch = app.requests().filter((r) => r.method === "PATCH" && r.url.endsWith("/bots/research")).pop();
+  const body = JSON.parse(patch?.body ?? "{}") as Record<string, unknown>;
+  expect(body.effort).toBe("xhigh");
+  expect("name" in body).toBe(false);
+  expect("workspace" in body).toBe(false);
+  expect("quota" in body).toBe(false);
+  await app.waitFor("text:Agentia · 推理极高 · 独立上下文");
+});
+
+test("桌面：自动化结构化创建（interval）与再次编辑（回填不出 undefined），并展示运行记录与异常提示", async () => {
+  const seedAuto = {
+    id: "auto_seed",
+    title: "每晚汇总工作区改动",
+    human: "每天 21:00",
+    enabled: false,
+    botId: "research",
+    schedule: { freq: "daily", hour: 21, minute: 0 },
+    nextRunAt: null,
+    lastRunAt: 1700000000000,
+    lastTaskId: "task_done",
+    consecutiveFailures: 3,
+    needsAttention: true,
+    missedCount: 2,
+    runs: [{ taskId: "task_done", at: 1700000000000, trigger: "auto", status: "succeeded", settled: true }],
+  };
+  const { routes } = fakeSuperdesk({ automations: [seedAuto] });
+  const app = await desktop(routes);
+  await app.waitFor("id:nav-automations");
+  await app.press("id:nav-automations");
+
+  await app.waitFor("id:automation-runs-auto_seed");
+  expect(app.texts().some((t) => t.includes("自动暂停") || t.includes("连续失败"))).toBe(true);
+  await app.press("id:automation-runs-auto_seed");
+  await app.waitFor("id:automation-run-item-0");
+
+  await app.press("id:automation-advanced-toggle");
+  await app.waitFor("id:automation-title-input");
+  await app.type("id:automation-title-input", "汇总每日代码改动");
+  await app.press("id:automation-preset-every30");
+  await app.press("id:automation-bot-research");
+  await app.press("id:automation-save-structured");
+  await app.waitFor("id:automation-auto_1");
+  const createReq = app.requests().filter((r) => r.method === "POST" && r.url.endsWith("/automations")).pop();
+  const createBody = JSON.parse(createReq?.body ?? "{}") as {
+    title?: string;
+    botId?: string;
+    schedule?: { freq?: string; intervalMinutes?: number };
+  };
+  expect(createBody.title).toBe("汇总每日代码改动");
+  expect(createBody.botId).toBe("research");
+  expect(createBody.schedule?.freq).toBe("interval");
+  expect(createBody.schedule?.intervalMinutes).toBe(30);
+
+  // 再编辑刚创建的 interval 任务：标题回填正确，改标题后走 PATCH
+  await app.press("id:automation-edit-auto_1");
+  await app.waitFor("id:automation-title-input");
+  await app.clear("id:automation-title-input");
+  await app.type("id:automation-title-input", "每半小时汇总代码改动");
+  await app.press("id:automation-save-structured");
+  await app.waitFor("text:每半小时汇总代码改动");
+  const patchReq = app.requests().filter((r) => r.method === "PATCH" && r.url.endsWith("/automations/auto_1")).pop();
+  expect(patchReq !== undefined).toBe(true);
+  const patchBody = JSON.parse(patchReq?.body ?? "{}") as { title?: string; schedule?: { freq?: string } };
+  expect(patchBody.title).toBe("每半小时汇总代码改动");
+  expect(patchBody.schedule?.freq).toBe("interval");
 });

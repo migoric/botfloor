@@ -36,7 +36,6 @@ const AGENT_LABEL: Record<string, string> = {
   default: "跟随空间",
 };
 const EFFORT_LABEL: Record<string, string> = { low: "低", medium: "中", high: "高", xhigh: "极高" };
-const QUOTA_LABEL: Record<string, string> = { auto: "自动", space: "空间额度" };
 
 const STATUS_DOT: Record<HiveBotDto["status"], string> = {
   working: "bg-signal animate-pulse",
@@ -202,7 +201,7 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
     <View testID="hive-detail" class="gap-4 pb-4" style={enter.style}>
       <View class="flex-row items-center gap-2">
         <Text class="flex-1 text-small font-semibold text-muted-foreground">专员档案</Text>
-        <If when={!bot().builtin && bot().kind !== "router"}>
+        <If when={bot().kind !== "router"}>
           <BaseButton
             testID="bot-edit"
             onPress={() => {
@@ -281,17 +280,11 @@ function BotProfile(props: { bot: () => HiveBotDto }) {
         <Text class="text-small font-semibold text-muted-foreground">助手设置</Text>
         <View class="gap-2.5">
           <View class="flex-row items-center gap-2">
-            <Text class="w-[52px] shrink-0 text-caption text-faint">智能体</Text>
-            <Text class="min-w-0 flex-1 truncate text-small text-foreground">{`${AGENT_LABEL[bot().agent] ?? bot().agent} · 推理${EFFORT_LABEL[bot().effort] ?? bot().effort}`}</Text>
-          </View>
-          <View class="flex-row items-center gap-2">
-            <Text class="w-[52px] shrink-0 text-caption text-faint">额度</Text>
-            <Text class="min-w-0 flex-1 truncate text-small text-foreground">{QUOTA_LABEL[bot().quota] ?? bot().quota}</Text>
-          </View>
-          <View class="flex-row items-center gap-2">
-            <Text class="w-[52px] shrink-0 text-caption text-faint">工作区</Text>
-            <Text class="min-w-0 flex-1 truncate text-small text-foreground" style={{ fontFamily: bot().workspace ? "ui-monospace, SFMono-Regular, Menlo, monospace" : undefined }}>
-              {bot().workspace || "跟随任务"}
+            <Text class="w-[52px] shrink-0 text-caption text-faint">运行</Text>
+            <Text class="min-w-0 flex-1 text-small leading-snug text-foreground">
+              {bot().kind === "code"
+                ? `多引擎编程（Claude / Codex / Kimi / DeepSeek） · 推理${EFFORT_LABEL[bot().effort] ?? bot().effort}`
+                : `${AGENT_LABEL[bot().agent] ?? "Agentia"} · 推理${EFFORT_LABEL[bot().effort] ?? bot().effort} · 独立上下文`}
             </Text>
           </View>
           <If when={bot().canCall.length > 0}>

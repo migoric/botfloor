@@ -17,13 +17,15 @@ const TEXT: Record<TaskState, string> = {
   failed: "text-destructive",
 };
 
-export function StatusBadge(props: { state: TaskState; pulse?: boolean }) {
+export function StatusBadge(props: { state: TaskState; pulse?: boolean; cancelled?: boolean }) {
   const meta = () => STATE_META[props.state];
-  const live = () => props.pulse || props.state === "running";
+  const live = () => !props.cancelled && (props.pulse || props.state === "running");
   return (
     <View class="shrink-0 flex-row items-center gap-1.5">
-      <View class={`size-1.5 rounded-full ${DOT[props.state]} ${live() ? "animate-pulse" : ""}`} />
-      <Text class={`text-caption leading-4 font-medium ${TEXT[props.state]}`}>{meta().label}</Text>
+      <View class={`size-1.5 rounded-full ${props.cancelled ? "bg-faint" : DOT[props.state]} ${live() ? "animate-pulse" : ""}`} />
+      <Text class={`text-caption leading-4 font-medium ${props.cancelled ? "text-muted-foreground" : TEXT[props.state]}`}>
+        {props.cancelled ? "已取消" : meta().label}
+      </Text>
     </View>
   );
 }

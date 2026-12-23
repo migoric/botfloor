@@ -458,13 +458,19 @@ export function FailureBlock(props: { task: () => Task }) {
   const needsLogin = () => /登录|login/i.test(task().error ?? "");
   const enter = riseIn({ distance: 10, duration: 360 });
   return (
-    <View class="gap-3 rounded-[18px] border border-border bg-card p-5" style={enter.style}>
+    <View
+      testID={task().cancelled ? "cancelled-block" : undefined}
+      class="gap-3 rounded-[18px] border border-border bg-card p-5"
+      style={enter.style}
+    >
       <View class="gap-1.5">
         <View class="flex-row items-center gap-2">
-          <View class="size-2 shrink-0 rounded-full bg-failed" />
-          <Text class="text-small font-semibold text-foreground">失败原因</Text>
+          <View class={`size-2 shrink-0 rounded-full ${task().cancelled ? "bg-faint" : "bg-failed"}`} />
+          <Text class="text-small font-semibold text-foreground">{task().cancelled ? "已取消" : "失败原因"}</Text>
         </View>
-        <Text class="min-w-0 text-body leading-[1.7] text-foreground">{cleanErrorText(task().error)}</Text>
+        <Text class="min-w-0 text-body leading-[1.7] text-foreground">
+          {task().cancelled ? "这条任务已中止，执行循环与子进程已停止。" : cleanErrorText(task().error)}
+        </Text>
       </View>
 
       <If when={needsLogin()}>

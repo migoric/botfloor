@@ -23,12 +23,14 @@ import { SHADOW_CARD } from "./ui/atmosphere";
 import { CSS_SPRING, SPRING } from "./ui/motion";
 import { glassStyle, hapticImpact, hapticSelection } from "./ui/native";
 import {
+  bindNotificationPress,
   botFilter,
   botFormOpen,
   bots,
   coderHint,
   connection,
   counts,
+  ensureNotificationPermission,
   marketOpen,
   openBotForm,
   openMarket,
@@ -36,6 +38,7 @@ import {
   paletteOpen,
   quickOpen,
   refresh,
+  startSearchSync,
   tasks,
   tick,
   view,
@@ -340,6 +343,15 @@ function DesktopApp() {
 const IS_PHONE = platform.os === "ios" || platform.os === "android";
 
 export function Root() {
+  startSearchSync();
+
+  // 系统通知：点横幅打开对应任务详情；首次询问权限，未签名包 / 不支持平台静默降级
+  effect(() => {
+    const unsub = bindNotificationPress(() => showMain());
+    void ensureNotificationPermission();
+    cleanup(() => unsub());
+  });
+
   // Dock / 主屏幕图标角标跟随待批数量（用户清掉待批即归零；权限未授予时静默忽略）
   effect(() => {
     const pending = counts().approval;

@@ -50,9 +50,24 @@ export interface ApprovalRecord {
   requestedAt?: number;
 }
 
+/** 运行中实时步骤（未落 trace 前由后端 liveSteps 提供） */
+export interface LiveStepDto {
+  id: string;
+  tool: string;
+  title: string;
+  detail?: string;
+  status: string;
+  startedAt: number;
+  endedAt?: number;
+}
+
 export interface TaskRecord {
   taskId: string;
   status: string;
+  customTitle?: string;
+  archived?: boolean;
+  pinned?: boolean;
+  liveSteps?: LiveStepDto[];
   spec?: { messages?: Array<{ role?: string; content?: unknown }> };
   createdAt?: number;
   startedAt?: number;
@@ -116,7 +131,7 @@ export interface DeliberationViewDto {
 }
 
 export interface Board {
-  summary: { total: number; inFlight: number; needsAction: number };
+  summary: { total: number; inFlight: number; needsAction: number; filteredTotal?: number };
   needsAction: TaskRecord[];
   recent: TaskRecord[];
   hasMore?: boolean;
@@ -283,11 +298,92 @@ async function httpError(res: Response): Promise<Error> {
   return err;
 }
 
-export async function fetchBoard(opts?: { limit?: number; offset?: number }): Promise<Board> {
-  const qs = opts ? `?limit=${opts.limit ?? 30}&offset=${opts.offset ?? 0}` : "";
+export async function fetchBoard(opts?: { limit?: number; offset?: number; q?: string; archived?: boolean }): Promise<Board> {
+  let qs = "";
+  if (opts) {
+    const params = new URLSearchParams({ limit: String(opts.limit ?? 30), offset: String(opts.offset ?? 0) });
+    if (opts.q && opts.q.trim()) params.set("q", opts.q.trim());
+    if (opts.archived) params.set("archived", "1");
+    qs = `?${params.toString()}`;
+  }
   const res = await fetch(`${API_BASE}/board${qs}`, { headers: { accept: "application/json" } });
   if (!res.ok) throw await httpError(res);
   return (await res.json()) as Board;
+}
+
+export interface CodeOptsDto {
+  engine?: string;
+  mode?: string;
+  cwd?: string;
+}
+
+export interface GitFileChangeDto {
+  path: string;
+  status: "added" | "modified" | "deleted" | string;
+  added: number;
+  removed: number;
+}
+
+export interface TaskChangesDto {
+  available: boolean;
+  cwd?: string;
+  isGit?: boolean;
+  engine?: string;
+  mode?: string;
+  collectedAt?: number;
+  files: GitFileChangeDto[];
+}
+
+export interface ProjectDto {
+  name: string;
+  path: string;
+}
+
+/** 真取消任务：POST /tasks/:id/cancel（终止运行中的内部循环与子进程组） */
+export async function postCancelTask(taskId: string): Promise<{ taskId?: string; status?: string }> {
+  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/cancel`, {
+    method: "POST",
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as { taskId?: string; status?: string };
+}
+
+/** 任务元数据：自定义标题 / 归档 / 置顶 */
+export async function postTaskMeta(
+  taskId: string,
+  patch: { title?: string; archived?: boolean; pinned?: boolean },
+): Promise<{ ok: boolean; meta: { customTitle?: string; archived: boolean; pinned: boolean } }> {
+  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/meta`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as { ok: boolean; meta: { customTitle?: string; archived: boolean; pinned: boolean } };
+}
+
+export async function fetchTaskChanges(taskId: string): Promise<TaskChangesDto> {
+  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/changes`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as TaskChangesDto;
+}
+
+export async function fetchTaskDiff(taskId: string, file: string): Promise<{ file: string; diff: string }> {
+  const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}/diff?file=${encodeURIComponent(file)}`, {
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw await httpError(res);
+  return (await res.json()) as { file: string; diff: string };
+}
+
+export async function fetchProjects(): Promise<ProjectDto[]> {
+  const res = await fetch(`${API_BASE}/projects`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { projects?: ProjectDto[] };
+  return body.projects ?? [];
 }
 
 /** 单条任务详情：含 result.trace（列表已剥离 trace）与完整 deliberation，供详情步骤/会话/圆桌渲染 */
@@ -309,8 +405,9 @@ export async function revokeMemory(key: string): Promise<void> {
 
 export async function postDispatch(
   task: string,
-  opts?: { botId?: string; source?: string; deliberate?: boolean; botIds?: string[]; contextId?: string },
+  opts?: { botId?: string; source?: string; deliberate?: boolean; botIds?: string[]; contextId?: string; codeOpts?: CodeOptsDto },
 ): Promise<{ taskId: string }> {
+  const codeOpts = opts?.codeOpts && Object.keys(opts.codeOpts).length > 0 ? opts.codeOpts : undefined;
   const res = await fetch(`${API_BASE}/dispatch`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -321,6 +418,7 @@ export async function postDispatch(
       ...(opts?.deliberate ? { deliberate: true } : {}),
       ...(opts?.botIds && opts.botIds.length > 0 ? { botIds: opts.botIds } : {}),
       ...(opts?.contextId ? { contextId: opts.contextId } : {}),
+      ...(codeOpts ? { codeOpts } : {}),
     }),
   });
   if (!res.ok) throw await httpError(res);
@@ -445,11 +543,29 @@ export async function postMarketInstall(kind: "team" | "single", id: string): Pr
 }
 
 /** 自动化（定时任务）：说一句「每天早上 9 点……」就建，到点服务自己开工 */
+export interface AutomationScheduleDto {
+  freq: "daily" | "weekly" | "interval" | "once";
+  hour: number;
+  minute: number;
+  weekday?: number;
+  days?: number[];
+  intervalMinutes?: number;
+  runAt?: number;
+}
+
+export interface AutomationRunDto {
+  taskId: string;
+  at: number;
+  trigger: string;
+  status?: string | null;
+  settled?: boolean;
+}
+
 export interface AutomationDto {
   id: string;
   title: string;
   botId: string | null;
-  schedule: { freq: "daily" | "weekly"; hour: number; minute: number; weekday?: number; days?: number[] };
+  schedule: AutomationScheduleDto;
   human: string;
   enabled: boolean;
   createdAt: number;
@@ -457,6 +573,40 @@ export interface AutomationDto {
   lastTaskId: string | null;
   nextRunAt: number;
   lastStatus?: string | null;
+  runs?: AutomationRunDto[];
+  consecutiveFailures?: number;
+  needsAttention?: boolean;
+  missedCount?: number;
+  lastMissedAt?: number | null;
+}
+
+export async function postAutomationStructured(input: {
+  title: string;
+  botId?: string | null;
+  schedule: AutomationScheduleDto;
+}): Promise<AutomationDto> {
+  const res = await fetch(`${API_BASE}/automations`, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { automation: AutomationDto };
+  return body.automation;
+}
+
+export async function patchAutomation(
+  id: string,
+  patch: { title?: string; botId?: string | null; schedule?: AutomationScheduleDto; enabled?: boolean },
+): Promise<AutomationDto> {
+  const res = await fetch(`${API_BASE}/automations/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as { automation: AutomationDto };
+  return body.automation;
 }
 
 export async function fetchAutomations(): Promise<AutomationDto[]> {

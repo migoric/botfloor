@@ -16,6 +16,7 @@ import {
   automations,
   botById,
   bots,
+  cancelTask,
   cancelTrustConfirm,
   cleanErrorText,
   confirmCodeCwdEnable,
@@ -40,6 +41,7 @@ import {
   runAutomationNow,
   setTargetBot,
   toggleAutomation,
+  togglePinTask,
   botMood,
   composerRef,
   connection,
@@ -180,6 +182,10 @@ function PhoneCard(props: { task: () => Task; index: number }) {
         ]
       : []),
     ...(task().state === "failed" ? [{ id: "redispatch", label: "再派一次", icon: "arrow.clockwise" }] : []),
+    ...(task().state === "running" || task().state === "queued" || task().state === "needs_approval"
+      ? [{ id: "cancel", label: "取消任务", icon: "xmark.circle", destructive: true }]
+      : []),
+    { id: "pin", label: task().pinned ? "取消置顶" : "置顶", icon: "pin" },
     { id: "detail", label: "查看详情", icon: "doc.text.magnifyingglass" },
   ];
 
@@ -187,6 +193,8 @@ function PhoneCard(props: { task: () => Task; index: number }) {
     if (id === "approve") approve(task().id);
     else if (id === "reject") reject(task().id);
     else if (id === "redispatch") void redispatch(task().id);
+    else if (id === "cancel") void cancelTask(task().id);
+    else if (id === "pin") void togglePinTask(task().id);
     else if (id === "detail") selectTask(task().id);
   };
 

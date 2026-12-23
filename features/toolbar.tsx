@@ -14,6 +14,7 @@ const FILTERS: { id: FilterId; label: string }[] = [
   { id: "approval", label: "待批" },
   { id: "running", label: "进行" },
   { id: "done", label: "结束" },
+  { id: "archived", label: "归档" },
 ];
 
 export function Toolbar() {

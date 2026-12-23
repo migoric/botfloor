@@ -1,4 +1,4 @@
-import { computed, signal, type InputRef } from "nsh";
+import { computed, effect, signal, Notifications, type InputRef } from "nsh";
 import { platform } from "nsh";
 import { hapticNotify } from "../ui/native";
 import {
@@ -10,6 +10,7 @@ import {
   fetchBots,
   fetchCoders,
   fetchHive,
+  fetchProjects,
   fetchAudit,
   fetchGatewayPolicy,
   fetchMemory,
@@ -17,19 +18,26 @@ import {
   fetchSuggestions,
   fetchTask,
   revokeMemory,
+  patchAutomation,
   patchBot,
   postAutomation,
   postAutomationRun,
+  postAutomationStructured,
   postAutomationToggle,
   postBot,
+  postCancelTask,
   postCoderCredential,
   postDecision,
   postDispatch,
   postGatewayTrust,
   postMarketInstall,
   postRoute,
+  postTaskMeta,
   type AuditDto,
   type AutomationDto,
+  type AutomationScheduleDto,
+  type CodeOptsDto,
+  type ProjectDto,
   type BotDto,
   type CoderDto,
   type CoderCredentialsDto,
@@ -146,6 +154,10 @@ export interface Task {
   deliberation?: DeliberationViewDto;
   contextId?: string;
   source?: string;
+  customTitle?: string;
+  archived?: boolean;
+  pinned?: boolean;
+  cancelled?: boolean;
 }
 
 export interface Bot {
@@ -173,7 +185,7 @@ export interface Bot {
   rules?: RuleDto[];
 }
 
-export type FilterId = "all" | "approval" | "running" | "done";
+export type FilterId = "all" | "approval" | "running" | "done" | "archived";
 export type BotMood = "idle" | "working" | "waiting" | "failed";
 
 export const STATE_META: Record<TaskState, { label: string; dot: string }> = {
@@ -812,19 +824,43 @@ function buildSessions(rec: TaskRecord, steps: Step[]): AgentSession[] {
   return sessions;
 }
 
+function liveStepsOf(rec: TaskRecord): Step[] {
+  return (rec.liveSteps ?? []).map((s) => ({
+    id: `live:${s.id}`,
+    label: s.title || s.tool,
+    state:
+      s.status === "running"
+        ? "running"
+        : s.status === "failed"
+          ? "failed"
+          : s.status === "done"
+            ? "done"
+            : "pending",
+    at: s.startedAt ?? null,
+    note: s.detail && s.detail.trim() ? s.detail.slice(0, 120) : null,
+  }));
+}
+
 function toTask(rec: TaskRecord): Task {
   const d = derive(rec);
   const usage = rec.usageTotal ?? {};
   const tokens =
     (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheCreationTokens ?? 0);
   const state = stateOf(rec.status);
+  const live = liveStepsOf(rec);
+  const steps = d.steps.length === 0 && live.length > 0 ? live : d.steps;
+  const custom = rec.customTitle?.trim();
   return {
     id: rec.taskId,
-    title: titleOf(rec),
+    title: custom ? custom : titleOf(rec),
+    customTitle: rec.customTitle,
+    archived: rec.archived === true,
+    pinned: rec.pinned === true,
+    cancelled: rec.status === "cancelled",
     botId: d.botId,
     state,
-    steps: d.steps,
-    sessions: buildSessions(rec, d.steps),
+    steps,
+    sessions: buildSessions(rec, steps),
     tokens,
     cost: usage.costEstimate ?? 0,
     createdAt: rec.createdAt ?? Date.now(),
@@ -1338,6 +1374,7 @@ export async function refresh(): Promise<void> {
     tasks.set(mapped);
     connection.set("online");
     syncError.set(null);
+    trackTaskNotifications(mapped);
 
     if (wantGov) void refreshGovernance();
 
@@ -1514,8 +1551,36 @@ export async function submitBot(): Promise<void> {
       ...(botDraftWorkspace().trim() ? { workspace: botDraftWorkspace().trim() } : {}),
     };
     const editing = botEditingId();
-    if (editing) await patchBot(editing, input);
-    else await postBot(input);
+    const targetBot = editing ? bots().find((b) => b.id === editing) : undefined;
+    if (targetBot?.builtin) {
+      // 内置专员：名字与角色固定，职责 / 本事 / 推理强度 / 身份色走服务端覆盖文件真实保存
+      await patchBot(editing!, {
+        brief: input.brief,
+        hue: input.hue,
+        ...(skills.length > 0 ? { skills } : {}),
+        effort: input.effort,
+      });
+    } else if (editing) {
+      await patchBot(editing, {
+        name: input.name,
+        role: input.role,
+        brief: input.brief,
+        hue: input.hue,
+        ...(skills.length > 0 ? { skills } : {}),
+        agent: "agentia",
+        effort: input.effort,
+      });
+    } else {
+      await postBot({
+        name: input.name,
+        role: input.role,
+        brief: input.brief,
+        hue: input.hue,
+        ...(skills.length > 0 ? { skills } : {}),
+        agent: "agentia",
+        effort: input.effort,
+      });
+    }
     botFormOpen.set(false);
     botEditingId.set(null);
     await refresh();
@@ -1544,13 +1609,18 @@ export function rejectSelected() {
   if (t && t.state === "needs_approval") reject(t.id);
 }
 
+const archivedCache = signal<Task[]>([]);
+
 export const counts = computed(() => {
   const list = tasks();
+  const seen = new Set(list.filter((t) => t.archived).map((t) => t.id));
+  const extraArchived = archivedCache().filter((t) => t.archived && !seen.has(t.id)).length;
   return {
-    all: list.length,
-    approval: list.filter((t) => t.state === "needs_approval").length,
-    running: list.filter((t) => t.state === "running" || t.state === "queued").length,
-    done: list.filter((t) => t.state === "done" || t.state === "failed").length,
+    all: list.filter((t) => !t.archived).length,
+    approval: list.filter((t) => !t.archived && t.state === "needs_approval").length,
+    running: list.filter((t) => !t.archived && (t.state === "running" || t.state === "queued")).length,
+    done: list.filter((t) => !t.archived && (t.state === "done" || t.state === "failed")).length,
+    archived: list.filter((t) => t.archived).length + extraArchived,
   };
 });
 
@@ -1572,13 +1642,19 @@ export const MOOD_LABEL: Record<BotMood, string> = {
   failed: "有失败",
 };
 
-function matchesFilters(t: Task): boolean {
+function matchesFilters(t: Task, skipQuery = false): boolean {
   const b = botFilter();
   if (b && t.botId !== b) return false;
   const f = filter();
+  if (f === "archived") {
+    if (!t.archived) return false;
+    return true;
+  }
+  if (t.archived) return false;
   if (f === "approval" && t.state !== "needs_approval") return false;
   if (f === "running" && t.state !== "running" && t.state !== "queued") return false;
   if (f === "done" && t.state !== "done" && t.state !== "failed") return false;
+  if (skipQuery) return true;
   const q = query().trim().toLowerCase();
   if (q) {
     const bot = botById(t.botId);
@@ -1611,9 +1687,28 @@ const LANE: Record<TaskState, number> = {
  * 默认选中的是「屏幕上的第一条」，所以它和列表里高亮的那行永远是同一条。
  */
 export function visibleTasks(): Task[] {
-  return tasks()
-    .filter(matchesFilters)
-    .sort((a, b) => LANE[a.state] - LANE[b.state] || b.createdAt - a.createdAt);
+  const base = tasks();
+  if (filter() === "archived") {
+    const seen = new Set(base.filter((t) => t.archived).map((t) => t.id));
+    const merged = [...base, ...archivedCache().filter((t) => !seen.has(t.id))];
+    return merged.filter((t) => matchesFilters(t)).sort((a, b) => b.createdAt - a.createdAt);
+  }
+  const local = base.filter((t) => matchesFilters(t));
+  const q = query().trim();
+  if (q && filter() !== "archived") {
+    const seen = new Set(local.map((t) => t.id));
+    for (const rec of remoteSearchRecords()) {
+      if (seen.has(rec.taskId)) continue;
+      const t = toTask(rec);
+      if (matchesFilters(t)) local.push(t);
+    }
+  }
+  return local.sort(
+    (a, b) =>
+      LANE[a.state] - LANE[b.state] ||
+      Number(b.pinned === true) - Number(a.pinned === true) ||
+      b.createdAt - a.createdAt,
+  );
 }
 
 /** 选中的任务；它被筛掉时退回到列表里的第一条，详情永远说的是屏幕上看得见的任务。 */
@@ -1630,10 +1725,16 @@ function withDetail(base: Task): Task {
   const rec = taskDetails()[base.id];
   if (!rec) return base;
   const full = toTask(rec);
+  const steps = full.steps.length > 0 ? full.steps : base.steps;
   return {
     ...full,
     title: base.title,
+    customTitle: base.customTitle,
+    archived: base.archived,
+    pinned: base.pinned,
+    cancelled: base.cancelled ?? full.cancelled,
     state: base.state,
+    steps,
     resultText: base.state === "done" ? (full.resultText ?? base.resultText) : base.resultText,
     pending: base.state === "needs_approval" ? (full.pending.length > 0 ? full.pending : base.pending) : [],
     deliberation: rec.deliberation ?? base.deliberation,
@@ -1817,6 +1918,7 @@ export async function dispatch(): Promise<void> {
       botId: botId ?? undefined,
       ...(forced ? { deliberate: true } : {}),
       ...(forced && deliberateBotIds() ? { botIds: deliberateBotIds()! } : {}),
+      ...(activeCodeOpts() ? { codeOpts: activeCodeOpts()! } : {}),
     });
     draft.set("");
     query.set("");
@@ -1888,8 +1990,8 @@ export async function redispatch(id: string): Promise<void> {
   if (!t || sending()) return;
   sending.set(true);
   try {
-    const res = await postDispatch(t.title);
-    if (filter() === "done" || filter() === "approval") {
+    const res = await postDispatch(t.title, t.contextId ? { contextId: t.contextId } : undefined);
+    if (filter() === "done" || filter() === "approval" || filter() === "archived") {
       filter.set("all");
       botFilter.set(null);
     }
@@ -2187,4 +2289,410 @@ export async function removeAutomation(id: string): Promise<void> {
   } catch (e) {
     automationError.set(messageOf(e));
   }
+}
+
+// ---------------------------------------------------------------- 编程显式参数（引擎 / 模式 / 项目目录）
+
+export const codeOptionsOpen = signal(false);
+export const codeEngine = signal("auto");
+export const codeMode = signal("edit");
+export const codeCwd = signal("");
+export const projectOptions = signal<ProjectDto[]>([]);
+let projectsLoaded = false;
+
+export async function loadProjectsOnce(): Promise<void> {
+  if (projectsLoaded) return;
+  projectsLoaded = true;
+  const list = await fetchProjects().catch(() => [] as ProjectDto[]);
+  projectOptions.set(list);
+}
+
+export function toggleCodeOptions(): void {
+  const next = !codeOptionsOpen();
+  codeOptionsOpen.set(next);
+  if (next) void loadProjectsOnce();
+}
+
+export function codeSummaryLabel(): string | null {
+  if (codeEngine() === "auto" && codeMode() === "edit" && !codeCwd()) return null;
+  const eng = codeEngine() === "auto" ? "自动选引擎" : codeEngine() === "claude" ? "Claude Code" : codeEngine() === "codex" ? "Codex" : codeEngine() === "kimi" ? "Kimi Code" : "DeepSeek";
+  const mode = codeMode() === "plan" ? "只读方案" : "直接改";
+  const cwd = codeCwd() ? codeCwd().split("/").filter(Boolean).pop() ?? codeCwd() : "自动目录";
+  return `${eng} · ${mode} · ${cwd}`;
+}
+
+function activeCodeOpts(): CodeOptsDto | undefined {
+  const out: CodeOptsDto = {
+    ...(codeEngine() !== "auto" ? { engine: codeEngine() } : {}),
+    ...(codeMode() !== "edit" ? { mode: codeMode() } : {}),
+    ...(codeCwd() ? { cwd: codeCwd() } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+// ---------------------------------------------------------------- 任务管理：取消 / 置顶 / 归档 / 重命名 / 全文搜索
+
+export const actionError = signal<string | null>(null);
+export const taskCancelling = signal<string | null>(null);
+export const taskRenamingId = signal<string | null>(null);
+export const taskRenameDraft = signal("");
+export const taskRenameSaving = signal(false);
+export const remoteSearchRecords = signal<TaskRecord[]>([]);
+
+export function isTaskActive(t: Task): boolean {
+  return t.state === "running" || t.state === "queued" || t.state === "needs_approval";
+}
+
+export async function cancelTask(id: string): Promise<void> {
+  if (taskCancelling()) return;
+  const t = tasks().find((x) => x.id === id);
+  if (!t || !isTaskActive(t)) return;
+  taskCancelling.set(id);
+  actionError.set(null);
+  try {
+    await postCancelTask(id);
+    taskDetails.update((m) => {
+      const next = { ...m };
+      delete next[id];
+      return next;
+    });
+    await refresh();
+    await loadTaskDetail(id);
+  } catch (e) {
+    if (isHttpClientError(e)) actionError.set(messageOf(e));
+    else {
+      connection.set("offline");
+      syncError.set(messageOf(e));
+    }
+  } finally {
+    taskCancelling.set(null);
+  }
+}
+
+function applyLocalMeta(id: string, patch: Partial<Task>): void {
+  tasks.update((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  archivedCache.update((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+  remoteSearchRecords.update((list) =>
+    list.map((r) =>
+      r.taskId === id
+        ? {
+            ...r,
+            ...(patch.title !== undefined ? { customTitle: patch.title } : {}),
+            ...(patch.archived !== undefined ? { archived: patch.archived } : {}),
+            ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+          }
+        : r,
+    ),
+  );
+}
+
+export async function togglePinTask(id: string): Promise<void> {
+  const t = tasks().find((x) => x.id === id);
+  if (!t) return;
+  const next = !t.pinned;
+  applyLocalMeta(id, { pinned: next });
+  actionError.set(null);
+  try {
+    await postTaskMeta(id, { pinned: next });
+  } catch (e) {
+    applyLocalMeta(id, { pinned: !next });
+    actionError.set(messageOf(e));
+  }
+}
+
+export async function toggleArchiveTask(id: string): Promise<void> {
+  const t = tasks().find((x) => x.id === id);
+  if (!t) return;
+  const next = !t.archived;
+  applyLocalMeta(id, { archived: next });
+  archivedCache.update((list) => {
+    const rest = list.filter((x) => x.id !== id);
+    return next ? [{ ...t, archived: true }, ...rest] : rest;
+  });
+  actionError.set(null);
+  try {
+    await postTaskMeta(id, { archived: next });
+    if (next && selectedId() === id) {
+      const rest = visibleTasks().filter((x) => x.id !== id);
+      selectedId.set(rest[0]?.id ?? null);
+    }
+  } catch (e) {
+    applyLocalMeta(id, { archived: !next });
+    actionError.set(messageOf(e));
+  }
+}
+
+export function openRenameTask(id: string): void {
+  const t = tasks().find((x) => x.id === id) ?? (taskDetails()[id] ? toTask(taskDetails()[id]) : undefined);
+  if (!t) return;
+  taskRenameDraft.set(t.customTitle?.trim() || t.title);
+  taskRenamingId.set(id);
+  actionError.set(null);
+}
+
+export function closeRenameTask(): void {
+  if (taskRenameSaving()) return;
+  taskRenamingId.set(null);
+}
+
+export async function submitRenameTask(): Promise<void> {
+  const id = taskRenamingId();
+  const title = taskRenameDraft().trim();
+  if (!id || taskRenameSaving()) return;
+  if (!title) {
+    actionError.set("任务名字不能为空");
+    return;
+  }
+  taskRenameSaving.set(true);
+  actionError.set(null);
+  try {
+    await postTaskMeta(id, { title });
+    applyLocalMeta(id, { customTitle: title, title });
+    taskDetails.update((m) => (m[id] ? { ...m, [id]: { ...m[id], customTitle: title } } : m));
+    taskRenamingId.set(null);
+  } catch (e) {
+    actionError.set(messageOf(e));
+  } finally {
+    taskRenameSaving.set(false);
+  }
+}
+
+let searchSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let searchSyncStarted = false;
+let searchSeq = 0;
+
+/** 后端全文搜索：本地即时过滤之外，防抖 250ms 去服务端搜未加载进列表的历史任务 */
+export function startSearchSync(): void {
+  if (searchSyncStarted) return;
+  searchSyncStarted = true;
+  effect(() => {
+    if (filter() !== "archived") return;
+    fetchBoard({ archived: true, limit: 60 })
+      .then((b) => {
+        const mapped = new Map<string, Task>();
+        for (const rec of [...b.recent, ...b.needsAction]) mapped.set(rec.taskId, toTask(rec));
+        archivedCache.update((prev) => {
+          for (const t of prev) if (!mapped.has(t.id) && t.archived) mapped.set(t.id, t);
+          return [...mapped.values()];
+        });
+      })
+      .catch(() => {});
+  });
+  effect(() => {
+    const q = query().trim();
+    if (searchSyncTimer) clearTimeout(searchSyncTimer);
+    const seq = ++searchSeq;
+    if (!q || filter() === "archived") {
+      if (remoteSearchRecords().length > 0) remoteSearchRecords.set([]);
+      return;
+    }
+    searchSyncTimer = setTimeout(() => {
+      void fetchBoard({ limit: 40, q })
+        .then((b) => {
+          if (seq !== searchSeq || query().trim() !== q) return;
+          const seen = new Set<string>();
+          const merged: TaskRecord[] = [];
+          for (const rec of [...b.needsAction, ...b.recent]) {
+            if (seen.has(rec.taskId)) continue;
+            seen.add(rec.taskId);
+            merged.push(rec);
+          }
+          remoteSearchRecords.set(merged);
+        })
+        .catch(() => {});
+    }, 250);
+  });
+}
+
+// ---------------------------------------------------------------- 自动化结构化排期与运行历史
+
+export type AutoPreset = "daily" | "workdays" | "weekly" | "hourly" | "every30" | "once";
+
+export const autoFormOpen = signal(false);
+export const autoEditingId = signal<string | null>(null);
+export const autoStructTitle = signal("");
+export const autoStructBotId = signal<string | null>(null);
+export const autoStructPreset = signal<AutoPreset>("daily");
+export const autoStructTime = signal("09:00");
+export const autoStructWeekday = signal(1);
+export const autoStructRunAtText = signal("");
+export const autoRunsOpenId = signal<string | null>(null);
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+function localInputValue(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export function openAutomationEditor(a?: AutomationDto): void {
+  automationError.set(null);
+  if (!a) {
+    autoEditingId.set(null);
+    autoStructTitle.set("");
+    autoStructBotId.set(null);
+    autoStructPreset.set("daily");
+    autoStructTime.set("09:00");
+    autoStructWeekday.set(1);
+    autoStructRunAtText.set(localInputValue(Date.now() + 3600_000));
+  } else {
+    autoEditingId.set(a.id);
+    autoStructTitle.set(a.title);
+    autoStructBotId.set(a.botId ?? null);
+    autoStructTime.set(`${pad2(a.schedule.hour ?? 9)}:${pad2(a.schedule.minute ?? 0)}`);
+    autoStructWeekday.set(a.schedule.weekday ?? a.schedule.days?.[0] ?? 1);
+    const s = a.schedule;
+    if (s.freq === "interval") autoStructPreset.set((s.intervalMinutes ?? 60) <= 30 ? "every30" : "hourly");
+    else if (s.freq === "once") {
+      autoStructPreset.set("once");
+      autoStructRunAtText.set(localInputValue(s.runAt ?? Date.now() + 3600_000));
+    } else if (s.freq === "weekly" && s.days && s.days.length === 5 && [1, 2, 3, 4, 5].every((d, i) => s.days![i] === d)) {
+      autoStructPreset.set("workdays");
+    } else if (s.freq === "weekly") autoStructPreset.set("weekly");
+    else autoStructPreset.set("daily");
+  }
+  autoFormOpen.set(true);
+}
+
+function parseHm(text: string): { hour: number; minute: number } | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(text.trim());
+  if (!m) return null;
+  const hour = Number(m[1]);
+  const minute = Number(m[2]);
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return { hour, minute };
+}
+
+function buildStructuredSchedule(): AutomationScheduleDto | null {
+  const preset = autoStructPreset();
+  if (preset === "hourly") return { freq: "interval", hour: 0, minute: 0, intervalMinutes: 60 };
+  if (preset === "every30") return { freq: "interval", hour: 0, minute: 0, intervalMinutes: 30 };
+  if (preset === "once") {
+    const m = /^(\d{4})-(\d{1,2})-(\d{1,2})[\sT]+(\d{1,2}):(\d{2})$/.exec(autoStructRunAtText().trim());
+    if (!m) {
+      automationError.set("单次时间请写成「2026-12-24 09:30」这样的格式");
+      return null;
+    }
+    const ts = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).getTime();
+    if (Number.isNaN(ts) || ts < Date.now() - 60_000) {
+      automationError.set("单次时间已经过去，请换一个将来的时间");
+      return null;
+    }
+    return { freq: "once", runAt: ts, hour: 0, minute: 0 };
+  }
+  const hm = parseHm(autoStructTime());
+  if (!hm) {
+    automationError.set("时间格式请写成 HH:mm，比如 09:00");
+    return null;
+  }
+  if (preset === "workdays") return { freq: "weekly", ...hm, days: [1, 2, 3, 4, 5] };
+  if (preset === "weekly") return { freq: "weekly", ...hm, weekday: autoStructWeekday() };
+  return { freq: "daily", ...hm };
+}
+
+export async function saveAutomationStructured(): Promise<void> {
+  const title = autoStructTitle().trim();
+  if (title.length < 2) {
+    automationError.set("指令标题至少两个字");
+    return;
+  }
+  if (automationSaving()) return;
+  const schedule = buildStructuredSchedule();
+  if (!schedule) return;
+  automationSaving.set(true);
+  automationError.set(null);
+  try {
+    const editing = autoEditingId();
+    const botId = autoStructBotId();
+    if (editing) await patchAutomation(editing, { title, botId, schedule });
+    else await postAutomationStructured({ title, botId, schedule });
+    autoFormOpen.set(false);
+    autoEditingId.set(null);
+    await refreshAutomationsNow();
+  } catch (e) {
+    automationError.set(messageOf(e));
+  } finally {
+    automationSaving.set(false);
+  }
+}
+
+export function toggleAutomationRuns(id: string): void {
+  const next = autoRunsOpenId() === id ? null : id;
+  autoRunsOpenId.set(next);
+  if (next) void refreshAutomationsNow();
+}
+
+// ---------------------------------------------------------------- 系统通知：待拍板与跑完横幅（首轮只记状态不轰炸）
+
+const lastNotifStatus = new Map<string, TaskState>();
+let notifBooted = false;
+let notifListenerBound = false;
+
+function notifyBanner(key: string, title: string, body: string): void {
+  try {
+    void Notifications.permission()
+      .then((p) => {
+        if (p !== "granted") return false;
+        return Notifications.show({ id: key, title, body: body.slice(0, 140) });
+      })
+      .catch(() => false);
+  } catch {
+    // 未签名包或平台不支持系统通知时静默跳过
+  }
+}
+
+function trackTaskNotifications(list: Task[]): void {
+  const cur = new Map<string, TaskState>();
+  for (const t of list) cur.set(t.id, t.state);
+  if (!notifBooted) {
+    for (const [id, st] of cur) lastNotifStatus.set(id, st);
+    notifBooted = true;
+    return;
+  }
+  for (const t of list) {
+    const prev = lastNotifStatus.get(t.id);
+    if (t.state === "needs_approval" && prev !== "needs_approval") {
+      notifyBanner(`task-${t.id}`, "SuperBot · 等你拍板", t.title);
+    } else if ((prev === "running" || prev === "queued" || prev === "needs_approval") && (t.state === "done" || t.state === "failed")) {
+      const title = t.cancelled ? "SuperBot · 任务已取消" : t.state === "done" ? "SuperBot · 任务已完成" : "SuperBot · 任务执行失败";
+      notifyBanner(`task-${t.id}`, title, t.title);
+    }
+    lastNotifStatus.set(t.id, t.state);
+  }
+  if (lastNotifStatus.size > 600) {
+    const keep = new Set(cur.keys());
+    for (const k of lastNotifStatus.keys()) if (!keep.has(k)) lastNotifStatus.delete(k);
+  }
+}
+
+/** 点系统通知横幅 → 聚焦窗口并跳到对应任务详情；返回解绑函数 */
+export function bindNotificationPress(onFocusWindow?: () => void): () => void {
+  if (notifListenerBound) return () => {};
+  notifListenerBound = true;
+  try {
+    const unsub = Notifications.on("press", ({ id }) => {
+      if (!id.startsWith("task-")) return;
+      const taskId = id.slice(5);
+      onFocusWindow?.();
+      openTaskInDesktop(taskId);
+    });
+    return () => {
+      notifListenerBound = false;
+      try {
+        unsub();
+      } catch {}
+    };
+  } catch {
+    notifListenerBound = false;
+    return () => {};
+  }
+}
+
+export async function ensureNotificationPermission(): Promise<void> {
+  try {
+    const p = await Notifications.permission();
+    if (p === "default") await Notifications.requestPermission().catch(() => "default" as const);
+  } catch {}
 }

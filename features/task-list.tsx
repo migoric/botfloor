@@ -1,6 +1,6 @@
 import { Scroll, Text, View } from "nsh";
 import type { MenuButtonItem } from "nsh/base";
-import { Button as BaseButton, ContextMenu, MenuItem, MenuSeparator } from "nsh/base";
+import { Button as BaseButton, ContextMenu, Dialog, Input, MenuItem, MenuSeparator } from "nsh/base";
 import { BotAvatar } from "../ui/avatar";
 import { ProgressiveBlur } from "../ui/blur";
 import { Icon } from "../ui/icon";
@@ -8,12 +8,17 @@ import { springRise, waveDelay } from "../ui/motion";
 import { hapticSelection } from "../ui/native";
 import { Button } from "../ui/button";
 import {
+  actionError,
   approve,
   botById,
   botFilter,
   botMood,
+  cancelTask,
+  closeRenameTask,
   connection,
   elapsed,
+  isTaskActive,
+  openRenameTask,
   openTaskInDesktop,
   hasMoreOlder,
   loadOlderTasks,
@@ -23,8 +28,14 @@ import {
   selectedId,
   selectedTask,
   selectTask,
+  submitRenameTask,
   summaryOf,
+  taskRenameDraft,
+  taskRenameSaving,
+  taskRenamingId,
   tasks,
+  toggleArchiveTask,
+  togglePinTask,
   view,
   visibleTasks,
   type Task,
@@ -65,7 +76,11 @@ function TaskRow(props: { task: () => Task; index: number }) {
         ]
       : []),
     ...(task().state === "failed" ? [{ id: "redispatch", label: "再派一次", icon: "arrow.clockwise" }] : []),
+    ...(isTaskActive(task()) ? [{ id: "cancel", label: "取消任务", icon: "xmark.circle", destructive: true }] : []),
     { id: "detail", label: "查看详情", icon: "doc.text.magnifyingglass" },
+    { id: "pin", label: task().pinned ? "取消置顶" : "置顶", icon: "pin" },
+    { id: "rename", label: "重命名", icon: "pencil" },
+    { id: "archive", label: task().archived ? "取消归档" : "归档", icon: "archivebox" },
     {
       id: "filter-bot",
       label: bot()?.name ? `只看 ${bot()!.name}` : "只看这位专员",
@@ -77,6 +92,10 @@ function TaskRow(props: { task: () => Task; index: number }) {
     if (id === "approve") approve(task().id);
     else if (id === "reject") reject(task().id);
     else if (id === "redispatch") void redispatch(task().id);
+    else if (id === "cancel") void cancelTask(task().id);
+    else if (id === "pin") void togglePinTask(task().id);
+    else if (id === "rename") openRenameTask(task().id);
+    else if (id === "archive") void toggleArchiveTask(task().id);
     else if (id === "detail") {
       hapticSelection();
       openTaskInDesktop(task().id);
@@ -115,6 +134,10 @@ function TaskRow(props: { task: () => Task; index: number }) {
           <View class="flex-row items-center gap-1.5">
             <Text class="shrink-0 text-caption leading-4 text-muted-foreground">{bot()?.name ?? "小助"}</Text>
             <Text class="shrink-0 text-caption leading-4 text-faint">·</Text>
+            <If when={task().pinned === true}>
+              <Text class="shrink-0 text-[10px] font-medium leading-4 text-signal-ink">置顶</Text>
+              <Text class="shrink-0 text-caption leading-4 text-faint">·</Text>
+            </If>
             <If when={task().source === "automation"}>
               <View class="shrink-0 rounded bg-signal/10 px-1.5 py-px">
                 <Text class="text-[10px] font-medium leading-4 text-signal-ink">定时</Text>
@@ -135,7 +158,7 @@ function TaskRow(props: { task: () => Task; index: number }) {
             else={
               <View class="flex-row items-center gap-1.5">
                 <If when={task().state === "failed"}>
-                  <View class="size-1.5 rounded-full bg-failed" />
+                  <View class={`size-1.5 rounded-full ${task().cancelled ? "bg-faint" : "bg-failed"}`} />
                 </If>
                 <Text class="text-caption tabular-nums leading-4 text-faint">{elapsed(task())}</Text>
               </View>
@@ -184,9 +207,28 @@ function TaskRow(props: { task: () => Task; index: number }) {
         </MenuItem>
         <MenuSeparator class="mx-2 my-1 h-px bg-border/70" />
       </If>
+      <If when={isTaskActive(task())}>
+        <MenuItem testID={`menu-cancel-${task().id}`} class={MENU_ITEM} onSelect={() => void cancelTask(task().id)}>
+          <Icon name="breeze-x" class="size-3.5 tint-destructive" />
+          <Text class="text-destructive">取消任务</Text>
+        </MenuItem>
+      </If>
       <MenuItem class={MENU_ITEM} onSelect={() => selectedId.set(task().id)}>
         <Icon name="breeze-grid" class="size-3.5 tint-muted-foreground" />
         <Text>查看详情</Text>
+      </MenuItem>
+      <MenuSeparator class="mx-2 my-1 h-px bg-border/70" />
+      <MenuItem class={MENU_ITEM} onSelect={() => void togglePinTask(task().id)}>
+        <Icon name="breeze-chevron-down" class="size-3.5 tint-muted-foreground" />
+        <Text>{task().pinned ? "取消置顶" : "置顶"}</Text>
+      </MenuItem>
+      <MenuItem class={MENU_ITEM} onSelect={() => openRenameTask(task().id)}>
+        <Icon name="breeze-grid" class="size-3.5 tint-muted-foreground" />
+        <Text>重命名</Text>
+      </MenuItem>
+      <MenuItem class={MENU_ITEM} onSelect={() => void toggleArchiveTask(task().id)}>
+        <Icon name="breeze-check" class="size-3.5 tint-muted-foreground" />
+        <Text>{task().archived ? "取消归档" : "归档"}</Text>
       </MenuItem>
       <MenuSeparator class="mx-2 my-1 h-px bg-border/70" />
       <MenuItem
@@ -261,9 +303,55 @@ function Empty() {
   );
 }
 
+function RenameDialog() {
+  return (
+    <Dialog
+      open={taskRenamingId() !== null}
+      animation="fade"
+      onOpenChange={(e) => {
+        if (!e.open) closeRenameTask();
+      }}
+      backdropClass="bg-black/30"
+      accessibilityLabel="重命名任务"
+      class="relative m-auto w-[420px] max-w-[90%]"
+    >
+      <View class="gap-3 rounded-2xl border border-border/60 bg-popover p-5">
+        <Text class="text-body font-semibold text-popover-foreground">重命名任务</Text>
+        <Text class="text-caption text-muted-foreground">只改界面上的显示名，不动原始派活内容与执行记录。</Text>
+        <Input
+          testID="task-rename-input"
+          value={taskRenameDraft()}
+          onChange={({ value }) => taskRenameDraft.set(value)}
+          onSubmit={() => void submitRenameTask()}
+          submitBehavior="submit"
+          class="h-10 rounded-xl border border-border bg-background/60 px-3 text-body text-foreground placeholder:text-faint"
+        />
+        <View class="flex-row items-center justify-end gap-2 pt-1">
+          <Button label="取消" variant="ghost" size="sm" onPress={closeRenameTask} disabled={taskRenameSaving()} />
+          <Button
+            testID="task-rename-save"
+            label={taskRenameSaving() ? "保存中…" : "保存"}
+            size="sm"
+            disabled={taskRenameSaving() || taskRenameDraft().trim().length === 0}
+            onPress={() => void submitRenameTask()}
+          />
+        </View>
+      </View>
+    </Dialog>
+  );
+}
+
 export function TaskList() {
   return (
     <View class="relative min-h-0 flex-1">
+      <If when={actionError() !== null}>
+        <View class="mx-3 mb-1 flex-row items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2">
+          <Text testID="task-action-error" class="min-w-0 flex-1 text-small text-destructive">{actionError() ?? ""}</Text>
+          <BaseButton onPress={() => actionError.set(null)} class="size-5 items-center justify-center rounded-md hover:bg-destructive/10">
+            <Icon name="breeze-x" class="size-3 tint-destructive" />
+          </BaseButton>
+        </View>
+      </If>
       <Scroll class="min-h-0 flex-1" fadingEdgeLength={8}>
         <View class="pb-5 pt-1.5">
           <Skeleton />
@@ -279,6 +367,7 @@ export function TaskList() {
         </View>
       </Scroll>
       <ProgressiveBlur radius={14} height={26} edge="top" />
+      <RenameDialog />
     </View>
   );
 }
