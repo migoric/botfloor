@@ -362,6 +362,37 @@ v24 拿到 7.5 后，苹果 UI 专家点名四个细节。v25 逐项修掉，目
 - **保留**：inspector 审批卡橙线（`bg-approval`）、session 失败红线（`bg-destructive`）——这两处是语义色竖线（标记「等你批准」/「失败」），不是选中轨。
 - **验证**：`nsh check` 0 错；`nsh test` **48/48**；`screenshot-v28-tasks.png`。
 
+## v35「苹果原生效果全面落地」—— Liquid Glass、AppKit 材质、系统菜单、Haptics、原生弹簧与 GPU Shader
+
+对照 NSH 官网文档（`styling` / `animation` / `nsh-mobile` / `nsh-desktop` / `elements/shader` / `sandbox-and-capabilities`）逐项接入系统原生效果，桌面（macOS 27.2）与手机（iOS 27.2 模拟器）双端实机验收，`nsh check` 0 错、`nsh test` **48/48** 通过。
+
+- **Liquid Glass 液态玻璃**（`ui/native.ts` 的 `glassStyle()` 统一封装，始终带 `backdropFilter` 模糊与不透明回退色）：
+  - 顶栏「快捷派活」主按钮：青碧 `glassTintColor` + `"regular interactive"`，macOS 27+ 按压时玻璃膨胀、高光跟随指针（指针离开自然回弹）。
+  - 左侧 Rail 底部的快捷派活与命令面板按钮：`"regular interactive"`（浅青染色）与 `"clear interactive"`，替换原来的实心色块。
+  - `QuickPanel` 浮层改由真玻璃承载（去掉不透明 `bg-popover`，半透明底 + `blur(32px)`），手机深色下呈液态玻璃折射边光；详情「文档 / 会话」`ModeSwitch` 滑块、自动化 `GlassSwitch` 旋钮、`GlassTabs` 选中片同步升级为真玻璃。
+- **AppKit `NSVisualEffectView` 与 iOS `UIBlurEffect` 原生材质**：
+  - Rail：`macos.backdrop` 用 `sidebar` 材质、`headerView` 用在顶栏 `TitleBar`，均配 `state: "followsWindowActiveState"`（窗口失焦自动变暗），侧栏背景透明让材质透出。
+  - 任务列表顶部挂 `ProgressiveBlur`（`ui/blur.tsx`，官网 5 层半径倍增 `backdropFilter` + `maskImage` 配方），列表滑入顶栏下时由清晰渐晕开，无生硬分界线；任务右键浮层加 `popupMacos` 的 `menu` 材质与半透明底。
+  - 手机顶栏标签组和底部派活栏用 `ios.backdropMaterial`（`regular` / `thin`）+ `backdropFilter`，并叠 `colorScheme()` 自适应半透明底色修复深色下浅灰模糊条把标签字衬糊的问题。
+- **系统菜单、SF Symbol 与上下文预览**：
+  - 应用菜单栏 `Menu.setApplicationMenu` 与 `Tray` 菜单加 `symbol`（`sparkles`、`command`、`magnifyingglass`、`checkmark.circle`、`hexagon`、`bag` 等 SF Symbols）。
+  - 任务详情头部与手机详情头部新增 `MenuButton`（`task-more` / `phone-task-more`），macOS 弹原生 `NSMenu`（`Menu.popup`），iOS 弹原生 `UIMenu`（iOS 27 液态玻璃胶囊菜单，菜单项带 `checkmark.circle` / `xmark.circle` / `arrow.clockwise` SF Symbol）。
+  - 任务行 `ContextMenu` 同时传 `items`（iOS 原生 `UIContextMenuInteraction`：长按把任务卡抬起到模糊屏幕上方、带系统触感与 SF Symbol 菜单）与桌面 `MenuItem` 图标子项（右键测试契约 `role:menuitem[批准]` 不变）；手机任务卡同样接入长按系统菜单。新增自绘图标 `breeze-more.svg`。
+- **Haptics 触感**（`Haptics` 在 iOS 走 `UIFeedbackGenerator`、macOS 走触控板 `NSHapticFeedbackManager`，无触感硬件环境静默）：
+  - 分段筛选、Rail 导航、任务选中、开关、文档/会话切换触发 `Haptics.selection()`；普通与主按钮按压触发 `Haptics.impact("light" | "medium")`；`store.ts` 的审批通过 / 拒绝在请求成功后触发 `Haptics.notification("success" | "warning")`、失败触发 `"error"`，保证键盘、菜单栏、右键、手机按钮所有入口一致。
+- **原生弹簧、布局动画、轮廓投影与循环动效**：
+  - 新增 `animateLayoutNext()`（`LayoutAnimation.configureNext` 物理弹簧 `stiffness 280 / damping 28`，尊重系统 `reduceMotion`），接入任务筛选切换与专员过滤切换。
+  - 玩偶头像外层加 `filter: "drop-shadow(...)"`，沿透明绒毛轮廓投柔和阴影；实屏连拍验证加投影后 APNG 仍逐帧播放（BrandMark 0.35s 窗最大变化 411 像素、列表头像 217 像素）。
+  - `BrandMark` 叠加原生 UI 线程 MotionPreset `"float"` 慢浮动（3.2s 周期，`reduceMotion` 时静止、卸载 `stop()`）；手机标签下划线改 `spring(420, 30)`。
+- **Dock 角标、提醒弹跳与全局唤起**：
+  - `nsh.json` 增加 `"notifications": true` 能力；`Root` 里 `Notifications.setBadge(counts().approval)`（拒绝时 `.catch` 静默，不主动弹系统授权框），清掉待批即归零；窗口在后台且有新审批到达时 `Window.get("main").requestAttention()` 让 Dock 图标轻弹跳一次。已有全局热键 `shift+mod+space` 唤起快捷派活保留并实测通过。
+- **克制的 GPU Shader（Metal / wgpu 原生）**：
+  - 视图切换由 JS 弹簧位移改为 `<ShaderTransition>`（自定义 WGSL `smoothstep` 交叉溶解，`fallback="fade"`，`reduceMotion` 时 `duration=0`），GPU 上对前后两帧画面插值，不经 JS 逐帧。
+  - 新增 `ui/paper-grain.tsx`（`<Shader>` + `shadersAvailable()` 判断）：静态细颗粒纸面 + 同色系淡薄荷晨光，`paused` 不读 `nsh.time`（只在尺寸/主题变化时画一次，零常驻 GPU 开销），用在任务详情空态背景。刻意不做彩色极光/霓虹光晕，避免「AI 味」。
+  - `nativeComponent` 原生视图桥未接：官方要求应用自带 Rust crate 注册宿主视图，而本仓是纯 TSX 宿主，为嵌 Lottie 引入自定义 Rust 宿主成本与风险不成比例，留作后续真要交互式 Live2D/Rive 玩偶时再上。
+
+- **验收截图**：`screenshot-v35-tasks.png`（桌面浅色工作台与玻璃侧栏）、`screenshot-v35-hive.png`（专员名册）、`screenshot-v35-automations.png`（玻璃开关）、`screenshot-v35-quick.png`（Liquid Glass 快捷派活）、`screenshot-v35-context-menu.png`（带图标与 menu 材质的右键菜单）、`screenshot-v35-empty-shader.png`（纸面颗粒 Shader 空态）、`screenshot-v35-mobile-dark.png`（手机深色列表）、`screenshot-v35-mobile-quick.png`（手机液态玻璃浮层）、`screenshot-v35-mobile-uimenu.png`（iOS 原生 UIMenu + SF Symbol）。
+
 ## v34「Bloub 毛绒角色与移动端精修」—— 参考 MeowSora 官方头像引擎重做角色动画
 
 本机未找到 MeowSora 安装包，改用其 GitHub 官方开源库 **Bloub**（`meowsora/bloub`，MIT，`@meowsora/bloub@next` 3.0.0-rc.2）——MeowSora 自己的头像正是由它的 `PlushBot` 引擎驱动。v34 直接用官方 `PlushBot` 组件与绒毛贴图在无头 Chrome 中按 `frozenAt` 精确逐帧采样，从 640×640 RGBA 高清原帧紧凑裁切、缩放成单帧 192×192 的全彩横向精灵雪碧图（28 张共约 4.05 MB，比 GIF 更小且保留平滑绒毛渐变）。
