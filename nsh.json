@@ -3,6 +3,14 @@
   "id": "com.example.botfloor",
   "version": "1.0.0",
   "build": 1,
+  "icon": {
+    "macos": "assets/icons/app-icon-macos.png",
+    "ios": "assets/icons/app-icon.png",
+    "android": "assets/icons/app-icon.png",
+    "windows": "assets/icons/app-icon.png",
+    "linux": "assets/icons/app-icon.png",
+    "web": "assets/icons/app-icon.png"
+  },
   "theme": "theme.json",
   "tailwind": {
     "fontSize": { "caption": [11, 1.4], "small": [12, 1.45], "body": [13, 1.5], "subhead": [15, 1.4], "title": [22, 1.25], "hero": [30, 1.15] },
