@@ -325,7 +325,7 @@ function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
               </View>
             </If>
             <If when={p()?.trust === undefined}>
-              <Text class="text-small text-faint">当前连接的 superdesk 还没有放权接口，重启升级到最新后端后即可在这里逐项放权。</Text>
+              <Text class="text-small text-faint">当前连接的本地服务还没有放权接口，重启升级到最新服务后即可在这里逐项放权。</Text>
             </If>
 
             <If when={governanceError() !== null}>
@@ -335,7 +335,7 @@ function GatewaySection(props: { policy: () => GatewayPolicyDto | null }) {
         </View>
       </If>
       <If when={p() === null}>
-        <Text class="text-small text-faint">正在读取权限配置；若一直空白，请确认 superdesk 已升级到当前版本。</Text>
+        <Text class="text-small text-faint">正在读取权限配置；若一直空白，请确认本地服务已升级到当前版本。</Text>
       </If>
     </SectionCard>
   );

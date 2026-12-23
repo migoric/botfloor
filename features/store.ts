@@ -501,7 +501,7 @@ function errorOf(rec: TaskRecord): string | null {
       return "任务失败";
     }
   }
-  return rec.status === "cancelled" ? "任务已取消" : "任务失败，superdesk 没有给出原因";
+  return rec.status === "cancelled" ? "任务已取消" : "任务失败，本地服务未返回具体原因";
 }
 
 interface Derived {

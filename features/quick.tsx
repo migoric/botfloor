@@ -485,7 +485,7 @@ export function QuickPanel() {
           <Text class="min-w-0 flex-1 truncate text-caption text-faint">
             {ON_PHONE ? "「以后……」记成规矩 · 「每天早上 9 点……」建自动化" : "⏎ 派活 · 「以后……」记成规矩 · 「每天早上 9 点……」建自动化 · esc 关闭"}
           </Text>
-          <Text class="shrink-0 text-caption text-faint">superdesk</Text>
+          <Text class="shrink-0 text-caption text-faint">SuperBot</Text>
         </View>
       </View>
     </Dialog>

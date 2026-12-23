@@ -86,7 +86,7 @@ function OfflineBanner() {
     >
       <View class="flex-row items-center gap-2.5">
         <View class="size-2 shrink-0 rounded-full bg-failed" />
-        <Text class="min-w-0 flex-1 truncate text-small text-destructive">{`未连接 superdesk（${API_BASE}）`}</Text>
+        <Text class="min-w-0 flex-1 truncate text-small text-destructive">{`未连接本地服务（${API_BASE}）`}</Text>
         <If when={platform.os === "macos"}>
           <Button
             testID="offline-wake-service"

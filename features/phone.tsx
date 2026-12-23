@@ -10,6 +10,7 @@ import { riseIn, springRise, waveDelay } from "../ui/motion";
 import { glassStyle, hapticSelection } from "../ui/native";
 import { ProgressLine } from "../ui/progress";
 import { MarkdownBody } from "../ui/markdown";
+import { API_BASE } from "./api";
 import {
   approve,
   auditData,
@@ -395,7 +396,7 @@ function PhoneDetail(props: { task: () => Task }) {
                   <Button label="批准" size="lg" class="h-11 flex-1 text-subhead" onPress={() => approve(task().id)} />
                   <Button label="拒绝" size="lg" variant="secondary" class="h-11 flex-1 text-subhead" onPress={() => reject(task().id)} />
                 </View>
-                <Text class="text-xs text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
+                <Text class="text-xs text-faint">批准后继续执行挂起的那一步</Text>
               </View>
             </If>
 
@@ -492,7 +493,7 @@ function PhoneComposer() {
       }}
     >
       <If when={offline()}>
-        <Text class="px-1 text-xs text-destructive">未连接 superdesk（127.0.0.1:8788）</Text>
+        <Text class="px-1 text-xs text-destructive">{`未连接本地服务（${API_BASE}）`}</Text>
       </If>
       <If when={!offline() && dispatchError() !== null}>
         <Text testID="dispatch-error" class="px-1 text-small text-destructive">{dispatchError() ?? ""}</Text>
@@ -611,10 +612,10 @@ function PhoneList() {
         <If when={list().length === 0}>
           <View class="items-center gap-1.5 px-6 pt-20">
             <Text class="text-body font-medium text-foreground">
-              {connection() === "offline" ? "连不上 superdesk" : "这里还没有任务"}
+              {connection() === "offline" ? "连不上本地服务" : "这里还没有任务"}
             </Text>
             <Text class="text-center text-small leading-relaxed text-muted-foreground">
-              {connection() === "offline" ? "确认服务在跑：superdesk 默认监听 8788 端口" : "在下面派一个活，它会出现在这里"}
+              {connection() === "offline" ? "确认本地服务已在运行（默认端口 8788）" : "在下面派一个活，它会出现在这里"}
             </Text>
           </View>
         </If>

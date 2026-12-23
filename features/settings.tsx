@@ -137,7 +137,7 @@ function CodeDefaultsCard() {
       <View class="flex-row items-center gap-3 border-b border-border/60 pb-3.5">
         <View class="min-w-0 flex-1 gap-0.5">
           <Text class="text-body font-semibold text-foreground">默认编程参数</Text>
-          <Text class="text-caption text-muted-foreground">自动保存到 superdesk，重开 App 沿用；小助仍按任务内容与放权规则执行</Text>
+          <Text class="text-caption text-muted-foreground">自动保存，重开 App 沿用；小助仍按任务内容与放权规则执行</Text>
         </View>
         <Text class={`shrink-0 text-caption ${codeDefaultsError() !== null ? "font-medium text-destructive" : "text-faint"}`}>
           {codeDefaultsSaving() ? "保存中…" : codeDefaultsError() !== null ? "保存失败" : settingsHydrated() ? "已自动保存" : "读取中…"}
@@ -477,7 +477,7 @@ function GeneralTab() {
       <View class="gap-2.5 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>
         <Text class="text-body font-semibold text-foreground">服务连接</Text>
         <View class="flex-row items-center gap-2.5 border-b border-border/50 pb-2.5">
-          <Text class="w-24 text-small text-muted-foreground">superdesk</Text>
+          <Text class="w-24 text-small text-muted-foreground">本地服务</Text>
           <View class={`size-2 rounded-full ${connection() === "online" ? "bg-done" : connection() === "offline" ? "bg-failed" : "bg-faint"}`} />
           <Text class="text-small font-medium text-foreground">{statusText()}</Text>
           <View class="flex-1" />
@@ -551,7 +551,7 @@ function GeneralTab() {
         <View class="flex-row items-center gap-3">
           <View class="min-w-0 flex-1 gap-0.5">
             <Text class="text-body font-semibold text-foreground">系统通知</Text>
-            <Text class="text-caption text-muted-foreground">横幅提醒偏好自动保存到 superdesk，重开 App 沿用</Text>
+            <Text class="text-caption text-muted-foreground">横幅提醒偏好自动保存，重开 App 沿用</Text>
           </View>
           <Text class={`text-caption ${notificationPrefsError() !== null ? "font-medium text-destructive" : "text-faint"}`}>
             {notificationPrefsSaving() ? "保存中…" : notificationPrefsError() !== null ? "保存失败" : settingsHydrated() ? "已自动保存" : "读取中…"}
@@ -775,7 +775,7 @@ export function SettingsPanel() {
           <View class="mt-auto flex-row items-center gap-2 px-2.5">
             <View class={`size-1.5 rounded-full ${connection() === "online" ? "bg-done" : connection() === "offline" ? "bg-failed" : "bg-faint"}`} />
             <Text class="text-caption text-muted-foreground">
-              {connection() === "online" ? "superdesk 在线" : connection() === "offline" ? "superdesk 离线" : "连接中"}
+              {connection() === "online" ? "服务在线" : connection() === "offline" ? "服务离线" : "连接中"}
             </Text>
           </View>
         </View>

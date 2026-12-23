@@ -1425,7 +1425,7 @@ test("桌面：右键任务行可以直接批准", async () => {
 
 test("桌面：superdesk 连不上时如实显示未连接，不假装有数据", async () => {
   const app = await desktop({ [`GET ${BASE}/board`]: { error: "offline" } });
-  await app.waitFor("text:未连接 superdesk（http://127.0.0.1:8788）");
+  await app.waitFor("text:未连接本地服务（http://127.0.0.1:8788）");
   expect(app.texts()).toContain("这里还没有任务");
 });
 
@@ -1568,8 +1568,8 @@ test("手机：底部派活栏 POST /dispatch，新任务出现在列表", async
 
 test("手机：连不上时显示未连接和空状态", async () => {
   const app = await phone({ [`GET ${BASE}/board`]: { error: "offline" } });
-  await app.waitFor("text:未连接 superdesk（127.0.0.1:8788）");
-  expect(app.texts()).toContain("连不上 superdesk");
+  await app.waitFor("text:未连接本地服务（http://127.0.0.1:8788）");
+  expect(app.texts()).toContain("连不上本地服务");
 });
 
 test("桌面：工具栏搜索按内容过滤列表，清除后恢复", async () => {
@@ -2291,7 +2291,7 @@ test("桌面：定时没听出几点时把服务端 400 原因摆在派活框上
   await app.press("role:button[建自动化]");
   await app.waitFor("id:dispatch-error");
   expect(app.texts().some((t) => t.includes("没听出几点执行"))).toBe(true);
-  expect(app.shows(`text:未连接 superdesk（${BASE}）`)).toBe(false);
+  expect(app.shows(`text:未连接本地服务（${BASE}）`)).toBe(false);
 });
 
 test("桌面：详情页「接着交代」带着 contextId 续派，不再从零开始", async () => {

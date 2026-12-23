@@ -169,7 +169,7 @@ function ApprovalInline(props: { entry: () => SessionEntry; task: () => Task }) 
           </View>
           <View class="flex-row items-center gap-2">
             <Text class="min-w-0 flex-1 text-small leading-relaxed text-muted-foreground">
-              批准后 superdesk 会继续执行这一步
+              批准后继续执行这一步
             </Text>
             <Button label="拒绝" variant="ghost" size={TAP_SIZE} onPress={() => reject(props.task().id)} />
             <Button label="批准" size={TAP_SIZE} onPress={() => approve(props.task().id)} />
@@ -395,7 +395,7 @@ function PendingBlock(props: { task: () => Task }) {
           )}
         </Each>
         <View class="flex-row items-center gap-2">
-          <Text class="min-w-0 flex-1 text-small text-faint">批准后 superdesk 会继续执行挂起的那一步</Text>
+          <Text class="min-w-0 flex-1 text-small text-faint">批准后继续执行挂起的那一步</Text>
           <Button label="拒绝" variant="ghost" size={TAP_SIZE} onPress={() => reject(task().id)} />
           <Button label="批准" size={TAP_SIZE} onPress={() => approve(task().id)} />
         </View>
