@@ -11,7 +11,6 @@ import {
   openHive,
   openNow,
   openPalette,
-  openQuick,
   openSettings,
   openTaskView,
   view,
@@ -84,35 +83,27 @@ export function Rail() {
         </Each>
       </Tabs>
 
-      <View class="mt-auto flex-col items-center gap-2.5 pb-4">
-        <View class="flex-row items-center gap-1">
-          <BaseButton
-            testID="quick-open-rail"
-            accessibilityLabel="快捷派活"
-            onPress={() => openQuick()}
-            class="size-8 items-center justify-center rounded-lg bg-primary/[0.09] transition-colors duration-150 hover:bg-primary/15 active:scale-95"
-          >
-            <Icon name="breeze-send" class="size-[15px] tint-primary" />
-          </BaseButton>
-          <BaseButton
-            testID="open-palette-side"
-            accessibilityLabel="命令面板"
-            onPress={() => openPalette()}
-            class="size-8 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-foreground/[0.06] active:scale-95"
-          >
-            <Icon name="breeze-command" class="size-4 tint-muted-foreground" />
-          </BaseButton>
-          <BaseButton
-            testID="open-settings-side"
-            accessibilityLabel="设置"
-            onPress={() => openSettings()}
-            class="size-8 items-center justify-center rounded-lg transition-colors duration-150 hover:bg-foreground/[0.06] active:scale-95"
-          >
-            <Icon name="breeze-settings" class="size-[16px] tint-muted-foreground" />
-          </BaseButton>
-        </View>
+      <View class="mt-auto flex-col items-center gap-1 pb-4">
+        <BaseButton
+          testID="open-palette-side"
+          accessibilityLabel="命令面板"
+          onPress={() => openPalette()}
+          class="h-10 w-[60px] flex-col items-center justify-center gap-0.5 rounded-xl transition-colors duration-150 hover:bg-foreground/[0.05] active:scale-95"
+        >
+          <Icon name="breeze-command" class="size-[15px] tint-muted-foreground" />
+          <Text class="text-[10px] leading-3 text-muted-foreground">命令</Text>
+        </BaseButton>
+        <BaseButton
+          testID="open-settings-side"
+          accessibilityLabel="设置"
+          onPress={() => openSettings()}
+          class="h-10 w-[60px] flex-col items-center justify-center gap-0.5 rounded-xl transition-colors duration-150 hover:bg-foreground/[0.05] active:scale-95"
+        >
+          <Icon name="breeze-settings" class="size-4 tint-muted-foreground" />
+          <Text class="text-[10px] leading-3 text-muted-foreground">设置</Text>
+        </BaseButton>
 
-        <View class="flex-row items-center gap-1" accessibilityLabel="连接状态">
+        <View class="mt-1.5 flex-row items-center gap-1" accessibilityLabel="连接状态">
           <View class={`size-1 rounded-full ${dotClass()}`} />
           <Text class="text-[10px] leading-3 text-faint">
             {connection() === "online" ? "在线" : connection() === "offline" ? "离线" : "连接中"}
