@@ -445,8 +445,10 @@ function fakeSuperdesk(seed?: {
   changes?: Record<string, unknown>;
   diffs?: Record<string, string>;
   codeDefaults?: { engine: string; mode: string; cwd: string };
+  notifications?: { enabled: boolean; scope: string };
 }) {
   const codeDefaults = { engine: "auto", mode: "edit", cwd: "", ...(seed?.codeDefaults ?? {}) };
+  const notifications = { enabled: true, scope: "all", ...(seed?.notifications ?? {}) };
   const changesFixtures: Record<string, unknown> = { ...(seed?.changes ?? {}) };
   const diffFixtures: Record<string, string> = { ...(seed?.diffs ?? {}) };
   const records: FakeRecord[] = seed?.records ?? [doneRecord(), waitingRecord()];
@@ -1221,9 +1223,25 @@ function fakeSuperdesk(seed?: {
       if (body.cwd !== undefined) codeDefaults.cwd = body.cwd;
       return { body: { codeDefaults: { ...codeDefaults } } };
     },
+    [`GET ${BASE}/settings`]: () => ({ body: { codeDefaults: { ...codeDefaults }, notifications: { ...notifications } } }),
+    [`PATCH ${BASE}/settings`]: (request: { body?: string }) => {
+      const body = JSON.parse(request.body ?? "{}") as { notifications?: Partial<{ enabled: boolean; scope: string }> };
+      if (body.notifications !== undefined) {
+        const n = body.notifications;
+        if (n.enabled !== undefined && typeof n.enabled !== "boolean") {
+          return { status: 400, body: { error: "enabled 必须是布尔值" } };
+        }
+        if (n.scope !== undefined && !["all", "approval", "attention"].includes(n.scope)) {
+          return { status: 400, body: { error: "非法提醒范围" } };
+        }
+        if (n.enabled !== undefined) notifications.enabled = n.enabled;
+        if (n.scope !== undefined) notifications.scope = n.scope;
+      }
+      return { body: { codeDefaults: { ...codeDefaults }, notifications: { ...notifications } } };
+    },
   };
 
-  return { routes, records, botList, autoList, changesFixtures, diffFixtures, codeDefaults };
+  return { routes, records, botList, autoList, changesFixtures, diffFixtures, codeDefaults, notifications };
 }
 
 function desktop(network: any) {
@@ -2818,6 +2836,35 @@ test("桌面：默认编程参数启动时从 superdesk 恢复，修改与重置
     () => fake.codeDefaults.engine === "auto" && fake.codeDefaults.mode === "edit" && fake.codeDefaults.cwd === "",
   );
   await app.waitFor("id:code-active-summary", { state: "gone" });
+});
+
+test("桌面：通知开关与提醒范围持久化到 /settings，启动恢复且总开关关闭时不可改范围", async () => {
+  const fake = fakeSuperdesk({
+    records: [doneRecord()],
+    notifications: { enabled: false, scope: "attention" },
+  });
+  const app = await desktop(fake.routes);
+  await app.waitFor("id:dispatch");
+  await app.press("id:open-settings-side");
+  await app.press("id:settings-tab-general");
+  await app.waitFor("id:settings-notif-card");
+
+  // 总开关关闭时点范围 chip 不发请求、不改后端值
+  await app.press("id:notif-scope-all");
+  expect(fake.notifications.scope).toBe("attention");
+  expect(app.requests().filter((r) => r.method === "PATCH" && r.url.endsWith("/settings")).length).toBe(0);
+
+  // 打开总开关：落盘时保留服务端恢复的 scope = attention
+  await app.press("id:settings-notif-enabled");
+  await app.waitUntil(() => fake.notifications.enabled === true && fake.notifications.scope === "attention");
+
+  // 切到「仅待批准」并落盘
+  await app.press("id:notif-scope-approval");
+  await app.waitUntil(() => fake.notifications.scope === "approval");
+  const patches = app.requests().filter((r) => r.method === "PATCH" && r.url.endsWith("/settings"));
+  expect(patches.length).toBe(2);
+  expect(patches[1]?.body).toContain('"scope":"approval"');
+  expect(app.texts()).toContain("已自动保存");
 });
 
 test("桌面：右键可置顶、重命名（写 customTitle）与归档，归档筛选能重新看到归档任务", async () => {

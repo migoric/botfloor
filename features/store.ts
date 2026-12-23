@@ -8,6 +8,7 @@ import {
   fetchAutomations,
   fetchBoard,
   fetchBots,
+  fetchAppSettings,
   fetchCodeDefaults,
   fetchCoders,
   fetchHive,
@@ -21,6 +22,7 @@ import {
   revokeMemory,
   patchAutomation,
   patchBot,
+  patchAppSettings,
   patchCodeDefaults,
   postAutomation,
   postAutomationRun,
@@ -39,6 +41,8 @@ import {
   type AutomationDto,
   type AutomationScheduleDto,
   type CodeDefaultsDto,
+  type NotificationPrefsDto,
+  type NotificationScope,
   type CodeOptsDto,
   type ProjectDto,
   type BotDto,
@@ -2332,10 +2336,71 @@ function applyCodeDefaults(d: CodeDefaultsDto): void {
   if (typeof d.cwd === "string") codeCwd.set(d.cwd);
 }
 
-/** App 挂载时从 superdesk 拉一次落盘的默认参数；只在挂载 effect 里调用一次，不随轮询覆盖用户点击 */
+// 系统通知偏好：存 superdesk settings.json 的 notifications 字段，跨重启沿用
+export const notificationPrefs = signal<NotificationPrefsDto>({ enabled: true, scope: "all" });
+export const notificationPrefsSaving = signal(false);
+export const notificationPrefsError = signal<string | null>(null);
+
+function applyNotificationPrefs(p: NotificationPrefsDto): void {
+  if (typeof p.enabled === "boolean") notificationPrefs.set({ enabled: p.enabled, scope: notificationPrefs().scope });
+  if (p.scope === "all" || p.scope === "approval" || p.scope === "attention") {
+    notificationPrefs.set({ enabled: notificationPrefs().enabled, scope: p.scope });
+  }
+}
+
+/** App 挂载时从 superdesk 拉一次落盘偏好；只在挂载 effect 里调用一次，不随轮询覆盖用户点击 */
 export async function hydrateCodeDefaults(): Promise<void> {
+  const all = await fetchAppSettings().catch(() => null);
+  if (all) {
+    applyCodeDefaults(all.codeDefaults);
+    applyNotificationPrefs(all.notifications);
+    return;
+  }
+  // 兼容尚未提供 /settings 的旧后端
   const d = await fetchCodeDefaults().catch(() => null);
   if (d) applyCodeDefaults(d);
+}
+
+let notifSaveChain: Promise<void> = Promise.resolve();
+let notifSavePending = 0;
+
+function persistNotificationPrefsNow(): void {
+  const snapshot: NotificationPrefsDto = { ...notificationPrefs() };
+  notifSavePending += 1;
+  notificationPrefsSaving.set(true);
+  notificationPrefsError.set(null);
+  notifSaveChain = notifSaveChain.then(async () => {
+    try {
+      const saved = await patchAppSettings({ notifications: snapshot });
+      if (notifSavePending === 1) applyNotificationPrefs(saved.notifications);
+    } catch (e) {
+      notificationPrefsError.set(e instanceof Error ? e.message : String(e));
+    } finally {
+      notifSavePending -= 1;
+      if (notifSavePending === 0) notificationPrefsSaving.set(false);
+    }
+  });
+}
+
+export function setNotificationEnabled(enabled: boolean): void {
+  notificationPrefs.set({ ...notificationPrefs(), enabled });
+  persistNotificationPrefsNow();
+}
+
+export function setNotificationScope(scope: NotificationScope): void {
+  if (!notificationPrefs().enabled) return;
+  notificationPrefs.set({ ...notificationPrefs(), scope });
+  persistNotificationPrefsNow();
+}
+
+export type BannerKind = "approval" | "done" | "failed" | "cancelled";
+
+/** 按应用内通知偏好过滤横幅（纯函数便于单测）：总开关优先，scope 决定提醒范围 */
+export function bannerAllowedByPrefs(kind: BannerKind, prefs: NotificationPrefsDto = notificationPrefs()): boolean {
+  if (!prefs.enabled) return false;
+  if (prefs.scope === "approval") return kind === "approval";
+  if (prefs.scope === "attention") return kind === "approval" || kind === "failed";
+  return true;
 }
 
 let codeSaveChain: Promise<void> = Promise.resolve();
@@ -2699,7 +2764,8 @@ const lastNotifStatus = new Map<string, TaskState>();
 let notifBooted = false;
 let notifListenerBound = false;
 
-function notifyBanner(key: string, title: string, body: string): void {
+function notifyBanner(key: string, title: string, body: string, kind: BannerKind): void {
+  if (!bannerAllowedByPrefs(kind)) return;
   try {
     void Notifications.permission()
       .then((p) => {
@@ -2723,10 +2789,11 @@ function trackTaskNotifications(list: Task[]): void {
   for (const t of list) {
     const prev = lastNotifStatus.get(t.id);
     if (t.state === "needs_approval" && prev !== "needs_approval") {
-      notifyBanner(`task-${t.id}`, "SuperBot · 等你拍板", t.title);
+      notifyBanner(`task-${t.id}`, "SuperBot · 等你拍板", t.title, "approval");
     } else if ((prev === "running" || prev === "queued" || prev === "needs_approval") && (t.state === "done" || t.state === "failed")) {
       const title = t.cancelled ? "SuperBot · 任务已取消" : t.state === "done" ? "SuperBot · 任务已完成" : "SuperBot · 任务执行失败";
-      notifyBanner(`task-${t.id}`, title, t.title);
+      const kind: BannerKind = t.cancelled ? "cancelled" : t.state === "done" ? "done" : "failed";
+      notifyBanner(`task-${t.id}`, title, t.title, kind);
     }
     lastNotifStatus.set(t.id, t.state);
   }

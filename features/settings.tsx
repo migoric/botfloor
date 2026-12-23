@@ -1,5 +1,5 @@
 import { Notifications, Scroll, Text, View, effect, openUrl, signal } from "nsh";
-import { Button as BaseButton, Dialog, Input } from "nsh/base";
+import { Button as BaseButton, Dialog, Input, Switch } from "nsh/base";
 import { API_BASE } from "./api";
 import { SHADOW_CARD, SHADOW_FLOAT } from "../ui/atmosphere";
 import { Button, IconButton } from "../ui/button";
@@ -26,6 +26,9 @@ import {
   codeMode,
   codeSummaryLabel,
   connection,
+  notificationPrefs,
+  notificationPrefsError,
+  notificationPrefsSaving,
   openGovernance,
   openCoderKeyDialog,
   projectOptions,
@@ -35,6 +38,8 @@ import {
   setCodeCwd,
   setCodeEngine,
   setCodeMode,
+  setNotificationEnabled,
+  setNotificationScope,
   settingsOpen,
   settingsTab,
   submitCoderKey,
@@ -444,13 +449,43 @@ function GeneralTab() {
         </View>
       </View>
 
-      <View class="rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>
+      <View class="gap-3 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }} testID="settings-notif-card">
         <View class="flex-row items-center gap-3">
           <View class="min-w-0 flex-1 gap-0.5">
             <Text class="text-body font-semibold text-foreground">系统通知</Text>
-            <Text class="text-caption text-muted-foreground">待批准或完成时发横幅提醒，点横幅直达任务</Text>
+            <Text class="text-caption text-muted-foreground">横幅提醒偏好自动保存到 superdesk，重开 App 沿用</Text>
           </View>
-          <Text class="text-caption font-medium text-muted-foreground">{permLabel()}</Text>
+          <Text class="text-caption text-faint">{notificationPrefsSaving() ? "保存中…" : "已自动保存"}</Text>
+        </View>
+
+        <View class="flex-row items-center gap-3 rounded-xl bg-background/50 px-3 py-2.5">
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-small font-medium text-foreground">应用内桌面横幅</Text>
+            <Text class="text-caption text-muted-foreground">关闭后不再弹横幅，不影响任务执行与图标待批角标</Text>
+          </View>
+          <Switch
+            testID="settings-notif-enabled"
+            accessibilityLabel="应用内桌面横幅开关"
+            checked={notificationPrefs().enabled}
+            onChange={() => setNotificationEnabled(!notificationPrefs().enabled)}
+            class="shrink-0"
+            trackClass="h-[26px] w-[46px] flex-row items-center rounded-full bg-border px-[3px] transition-colors duration-200 checked:bg-primary"
+            thumbClass="size-[20px] rounded-full bg-white transition-transform duration-200 checked:translate-x-[20px]"
+            thumbStyle={{ boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }}
+          />
+        </View>
+
+        <View class={`gap-2 px-1 ${notificationPrefs().enabled ? "" : "opacity-45"}`}>
+          <Text class="text-small font-medium text-foreground">提醒范围</Text>
+          <View class="flex-row flex-wrap items-center gap-2">
+            <ChoiceChip testID="notif-scope-all" label="待批准与完成" on={notificationPrefs().scope === "all"} onPress={() => setNotificationScope("all")} />
+            <ChoiceChip testID="notif-scope-approval" label="仅待批准" on={notificationPrefs().scope === "approval"} onPress={() => setNotificationScope("approval")} />
+            <ChoiceChip testID="notif-scope-attention" label="待批准与失败" on={notificationPrefs().scope === "attention"} onPress={() => setNotificationScope("attention")} />
+          </View>
+        </View>
+
+        <View class="flex-row items-center gap-2.5 border-t border-border/50 pt-2.5">
+          <Text class="min-w-0 flex-1 text-caption text-muted-foreground">macOS 系统权限：{permLabel()}</Text>
           <If when={notifPerm() === "denied"} else={
             <Button
               testID="settings-notif-request"
@@ -473,6 +508,9 @@ function GeneralTab() {
             />
           </If>
         </View>
+        <If when={notificationPrefsError() !== null}>
+          <Text testID="notification-prefs-error" class="text-caption text-destructive">{notificationPrefsError() ?? ""}</Text>
+        </If>
       </View>
 
       <View class="gap-2.5 rounded-[20px] border border-border/60 bg-card p-4" style={{ boxShadow: SHADOW_CARD }}>

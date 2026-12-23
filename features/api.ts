@@ -410,6 +410,47 @@ export async function patchCodeDefaults(input: Partial<CodeDefaultsDto>): Promis
   return body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" };
 }
 
+export type NotificationScope = "all" | "approval" | "attention";
+
+export interface NotificationPrefsDto {
+  enabled: boolean;
+  scope: NotificationScope;
+}
+
+export interface AppSettingsDto {
+  codeDefaults: CodeDefaultsDto;
+  notifications: NotificationPrefsDto;
+}
+
+const DEFAULT_NOTIFICATIONS: NotificationPrefsDto = { enabled: true, scope: "all" };
+
+export async function fetchAppSettings(): Promise<AppSettingsDto> {
+  const res = await fetch(`${API_BASE}/settings`, { headers: { accept: "application/json" } });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as Partial<AppSettingsDto>;
+  return {
+    codeDefaults: body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" },
+    notifications: body.notifications ?? DEFAULT_NOTIFICATIONS,
+  };
+}
+
+export async function patchAppSettings(input: {
+  codeDefaults?: Partial<CodeDefaultsDto>;
+  notifications?: Partial<NotificationPrefsDto>;
+}): Promise<AppSettingsDto> {
+  const res = await fetch(`${API_BASE}/settings`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await httpError(res);
+  const body = (await res.json()) as Partial<AppSettingsDto>;
+  return {
+    codeDefaults: body.codeDefaults ?? { engine: "auto", mode: "edit", cwd: "" },
+    notifications: body.notifications ?? DEFAULT_NOTIFICATIONS,
+  };
+}
+
 /** 单条任务详情：含 result.trace（列表已剥离 trace）与完整 deliberation，供详情步骤/会话/圆桌渲染 */
 export async function fetchTask(taskId: string): Promise<TaskRecord> {
   const res = await fetch(`${API_BASE}/tasks/${encodeURIComponent(taskId)}`, { headers: { accept: "application/json" } });
